@@ -145,7 +145,7 @@ def main():
     destination.parent.mkdir(parents=True, exist_ok=True)
     with destination.open("w", encoding="utf-8") as handle:
         for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\\n")
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     print(json.dumps({
         "split": args.split,
         "primary_contexts": len(records),
