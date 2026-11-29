@@ -14,7 +14,7 @@ def fixture():
     }]
     annotation = {
         "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
-        "qa_pair_id": "q-1", "annotation_status": "answerable",
+        "qa_pair_id": "q-1", "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08", "annotation_status": "answerable",
         "evidence_sets": [{"set_id": "both", "spans": [
             {"chunk_index": 0, "start_char": 0, "end_char": 5, "role": "supporting"},
             {"chunk_index": 2, "start_char": 0, "end_char": 4, "role": "supporting"},
@@ -51,7 +51,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
         prepared, annotation = fixture()
         ranking = {
             "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
-            "qa_pair_id": "q-1", "condition": "bm25",
+            "qa_pair_id": "q-1", "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08", "condition": "bm25",
             "ranked_chunk_indices": [2, 1, 0],
         }
         report = score_evidence(prepared, [annotation], [ranking], ks=(1, 2, 3))

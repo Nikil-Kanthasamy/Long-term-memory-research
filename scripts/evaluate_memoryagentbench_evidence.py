@@ -11,6 +11,8 @@ from pathlib import Path
 
 IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
 VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
+PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
+VALID_TEMPORAL_ROLES = {"current", "superseded", "context_only"}
 
 
 def _qa_id(pair):
@@ -39,12 +41,14 @@ def build_prepared_index(prepared_rows):
     return index
 
 
-def validate_annotations(prepared_rows, annotations):
+def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DATASET_REVISION):
     """Validate annotation identities, statuses, evidence sets, and exact offsets."""
     prepared = build_prepared_index(prepared_rows)
     seen = set()
     for annotation in annotations:
         key = _identity(annotation)
+        if annotation.get("dataset_revision") != dataset_revision:
+            raise ValueError(f"dataset_revision mismatch for {key}")
         if key in seen:
             raise ValueError(f"duplicate annotation identity: {key}")
         seen.add(key)
@@ -89,14 +93,18 @@ def validate_annotations(prepared_rows, annotations):
                 span_key = (chunk_index, start, end)
                 if span_key in span_keys:
                     raise ValueError(f"duplicate span in evidence set for {key}")
+                if key[0] == "Conflict_Resolution" and span.get("temporal_role") not in VALID_TEMPORAL_ROLES:
+                    raise ValueError(f"FactConsolidation span requires valid temporal_role for {key}")
                 span_keys.add(span_key)
     return {"prepared_questions": len(prepared), "annotations": len(annotations),
             "unannotated_questions": len(prepared) - len(annotations)}
 
 
-def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10)):
+def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10), dataset_revision=PINNED_DATASET_REVISION):
     """Score top-K rankings against annotated sufficient evidence sets."""
-    validate_annotations(prepared_rows, annotations)
+    validate_annotations(prepared_rows, annotations, dataset_revision=dataset_revision)
+    if not ks or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks):
+        raise ValueError("ks must contain positive integers")
     prepared = build_prepared_index(prepared_rows)
     ranking_map = {}
     for ranking in rankings:
@@ -147,7 +155,8 @@ def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10)):
                 if complete_ranks:
                     bucket["evidence_set_hits"] += 1
                     bucket["mrr_sum"] += 1.0 / min(complete_ranks)
-    report = {"metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
+    report = {"dataset_revision": dataset_revision,
+              "metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
               "answerable_questions": len(answerable),
               "non_answerable_status_counts": {},
               "conditions": {}}
@@ -186,14 +195,15 @@ def main():
     parser.add_argument("--prepared", required=True, help="local prepared JSONL")
     parser.add_argument("--annotations", required=True, help="local annotation JSONL")
     parser.add_argument("--rankings", help="local ranking JSONL; omit for validation only")
+    parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
     parser.add_argument("--output", required=True, help="aggregate JSON report")
     args = parser.parse_args()
     prepared = read_jsonl(args.prepared)
     annotations = read_jsonl(args.annotations)
     if args.rankings:
-        report = score_evidence(prepared, annotations, read_jsonl(args.rankings))
+        report = score_evidence(prepared, annotations, read_jsonl(args.rankings), dataset_revision=args.dataset_revision)
     else:
-        report = {"validation": validate_annotations(prepared, annotations)}
+        report = {"validation": validate_annotations(prepared, annotations, dataset_revision=args.dataset_revision)}
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
