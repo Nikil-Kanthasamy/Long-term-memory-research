@@ -75,7 +75,6 @@ def bm25_ranked_indices(query, prepared):
 def alias_covered(normalized_chunks, aliases):
     if not aliases:
         return False
-    normalized_chunks = [normalize_answer(chunk) for chunk in chunks]
     return any(alias in chunk for alias in aliases for chunk in normalized_chunks)
 
 
@@ -102,7 +101,7 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
                 ))
             bucket = aggregates[source]["full_context"]
             bucket["questions"] += 1
-            bucket["covered"] += int(alias_covered(chunks, aliases))
+            bucket["covered"] += int(alias_covered(normalized_chunks, aliases))
 
     source_reports = {}
     total = defaultdict(lambda: {"covered": 0, "questions": 0})
