@@ -34,6 +34,10 @@ def audit_rows(rows):
     }
     sources = Counter()
     source_questions = Counter()
+    source_sessions = Counter()
+    source_turns = Counter()
+    source_answer_marked_turns = Counter()
+    source_rows_with_haystack_sessions = Counter()
     report["qa_pair_ids"] = 0
     report["qa_pair_ids_unique_within_rows"] = 0
     errors = []
@@ -107,6 +111,8 @@ def audit_rows(rows):
                 errors.append(f"{prefix}: haystack_sessions must be a list")
             else:
                 report["chunk_sessions"] += len(sessions)
+                source_sessions[source] += len(sessions)
+                source_rows_with_haystack_sessions[source] += 1
                 for session_index, session in enumerate(sessions, start=1):
                     stack = [session]
                     turn_index = 0
@@ -131,14 +137,20 @@ def audit_rows(rows):
                             )
                         elif node["has_answer"]:
                             report["answer_marked_turns"] += 1
+                            source_answer_marked_turns[source] += 1
                         if not isinstance(node.get("role"), str):
                             errors.append(
                                 f"{prefix}: session {session_index} turn {turn_index} missing string role"
                             )
                         report["turns"] += 1
+                        source_turns[source] += 1
 
     report["sources"] = dict(sorted(sources.items()))
     report["source_questions"] = dict(sorted(source_questions.items()))
+    report["source_chunk_sessions"] = dict(sorted(source_sessions.items()))
+    report["source_turns"] = dict(sorted(source_turns.items()))
+    report["source_answer_marked_turns"] = dict(sorted(source_answer_marked_turns.items()))
+    report["source_rows_with_haystack_sessions"] = dict(sorted(source_rows_with_haystack_sessions.items()))
     if errors:
         raise ValueError("MemoryAgentBench audit failed:\n- " + "\n- ".join(errors))
     return report
