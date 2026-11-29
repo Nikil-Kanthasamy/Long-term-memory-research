@@ -18,6 +18,10 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         result = score_prediction("Answer: The red fox is here.", ["red fox", "wolf"])
         self.assertEqual(result, {"exact_match": 0, "substring_exact_match": 1})
 
+    def test_rejects_empty_answer_aliases(self):
+        with self.assertRaisesRegex(ValueError, "non-empty normalized"):
+            score_prediction("Answer: anything", ["", "!!!", None])
+
     def test_scores_conditions_and_context_group_bootstrap(self):
         prepared = [{
             "split": "Accurate_Retrieval",
@@ -47,6 +51,28 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(report["conditions"]["oracle"]["substring_exact_match"]["mean"], 1.0)
         self.assertAlmostEqual(report["conditions"]["bm25"]["substring_exact_match"]["mean"], 2 / 3)
         self.assertIn("bm25_minus_oracle", report["paired_differences"])
+
+    def test_context_bootstrap_keeps_split_boundaries(self):
+        prepared = [
+            {"split": "A", "source": "eventqa", "context_index": 0,
+             "qa_pairs": [{"answers": ["same"]}]},
+            {"split": "B", "source": "eventqa", "context_index": 0,
+             "qa_pairs": [{"answers": ["same"]}]},
+        ]
+        predictions = []
+        for split in ("A", "B"):
+            for condition in ("oracle", "bm25"):
+                predictions.append({
+                    "split": split, "context_index": 0, "question_index": 0,
+                    "condition": condition, "prediction": "Answer: same",
+                })
+        report = score(prepared, predictions, seed=4, resamples=100)
+        self.assertEqual(report["contexts_scored"], 2)
+        self.assertEqual(report["conditions"]["oracle"]["contexts"], 2)
+
+    def test_rejects_nonpositive_bootstrap_resamples(self):
+        with self.assertRaisesRegex(ValueError, "resamples must be positive"):
+            score([], [], resamples=0)
 
     def test_partial_pilot_scoring_reports_coverage(self):
         prepared = [{
