@@ -59,8 +59,12 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "coverage mismatch"):
             score(prepared, [], resamples=100)
-        with self.assertRaisesRegex(ValueError, "coverage mismatch|unpaired conditions"):
-            score(prepared, [prediction], resamples=100)
+        second = {
+            "split": "Conflict_Resolution", "context_index": 0,
+            "question_index": 0, "condition": "oracle", "prediction": "new value",
+        }
+        with self.assertRaisesRegex(ValueError, "unpaired conditions"):
+            score(prepared, [prediction, second], resamples=100)
 
 
 if __name__ == "__main__":
