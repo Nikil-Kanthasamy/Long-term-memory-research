@@ -51,7 +51,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
     def test_rejects_incomplete_or_unpaired_predictions(self):
         prepared = [{
             "split": "Conflict_Resolution", "source": "factconsolidation_sh_6k",
-            "context_index": 0, "qa_pairs": [{"answers": ["new value"]}],
+            "context_index": 0, "qa_pairs": [{"answers": ["new value"]}, {"answers": ["old value"]}],
         }]
         prediction = {
             "split": "Conflict_Resolution", "context_index": 0,
@@ -63,8 +63,9 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             "split": "Conflict_Resolution", "context_index": 0,
             "question_index": 0, "condition": "oracle", "prediction": "new value",
         }
+        third = {**prediction, "question_index": 1, "prediction": "old value"}
         with self.assertRaisesRegex(ValueError, "unpaired conditions"):
-            score(prepared, [prediction, second], resamples=100)
+            score(prepared, [prediction, second, third], resamples=100)
 
 
 if __name__ == "__main__":
