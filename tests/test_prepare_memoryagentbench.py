@@ -1,0 +1,77 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from prepare_memoryagentbench import chunk_text_into_sentences, prepare_rows
+
+
+def row(source, context, questions, answers):
+    return {
+        "context": context,
+        "questions": questions,
+        "answers": answers,
+        "metadata": {
+            "source": source,
+            "qa_pair_ids": [f"id-{i}" for i in range(len(questions))],
+            "question_types": ["temporal"] * len(questions),
+        },
+    }
+
+
+class MemoryAgentBenchPreparationTests(unittest.TestCase):
+    def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
+        sentences = ["one", "two", "three", "four"]
+        chunks = chunk_text_into_sentences(
+            "ignored", chunk_size=5,
+            sentence_splitter=lambda _: sentences,
+            token_counter=lambda sentence: 3,
+        )
+        self.assertEqual(chunks, ["one", "two", "three", "four"])
+
+    def test_chunker_groups_sentences_without_exceeding_limit(self):
+        sentences = ["aa", "bb", "cc", "dd"]
+        chunks = chunk_text_into_sentences(
+            "ignored", chunk_size=4,
+            sentence_splitter=lambda _: sentences,
+            token_counter=lambda sentence: 2,
+        )
+        self.assertEqual(chunks, ["aa bb", "cc dd"])
+
+    def test_chunker_keeps_oversize_sentence_and_does_not_emit_empty_chunk(self):
+        chunks = chunk_text_into_sentences(
+            "ignored", chunk_size=2,
+            sentence_splitter=lambda _: ["long sentence", "ok"],
+            token_counter=lambda sentence: 3 if sentence.startswith("long") else 1,
+        )
+        self.assertEqual(chunks, ["long sentence", "ok"])
+
+    def test_prepare_keeps_contexts_grouped_filters_reused_sources(self):
+        rows = [
+            row("eventqa_65536", "A. B. C.", ["Q1", "Q2"], [["A1"], ["A2"]]),
+            row("longmemeval_s*", "old reused", ["Q3"], [["A3"]]),
+            row("factconsolidation_sh_6k", "D. E.", ["Q4"], [["A4"]]),
+        ]
+        prepared = prepare_rows(
+            rows, "Accurate_Retrieval", chunk_size=10,
+            sentence_splitter=lambda text: text.split(),
+            token_counter=lambda sentence: 1,
+        )
+        self.assertEqual([item["source"] for item in prepared],
+                         ["eventqa_65536", "factconsolidation_sh_6k"])
+        self.assertEqual(len(prepared), 2)
+        self.assertEqual(len(prepared[0]["qa_pairs"]), 2)
+        self.assertEqual(prepared[0]["qa_pairs"][1]["qa_pair_ids"], "id-1")
+        self.assertEqual(prepared[0]["context_index"], 0)
+        self.assertEqual(prepared[1]["context_index"], 2)
+
+    def test_rejects_misaligned_answers(self):
+        rows = [row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"]])]
+        with self.assertRaisesRegex(ValueError, "misaligned"):
+            prepare_rows(rows, "Accurate_Retrieval",
+                         sentence_splitter=lambda text: text.split(),
+                         token_counter=lambda sentence: 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
