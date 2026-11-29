@@ -1,0 +1,243 @@
+"""Score local MemoryAgentBench predictions with official deterministic metrics.
+
+Prediction JSONL fields: split, context_index, question_index, condition, prediction.
+Prepared benchmark JSONL and predictions contain benchmark text; keep both local.
+The report contains aggregate metrics only and uses context-group bootstrap units.
+"""
+import argparse
+import json
+import random
+import re
+import string
+from collections import defaultdict
+from pathlib import Path
+
+ARTICLE_RE = re.compile(r"\\b(a|an|the)\\b")
+
+
+def normalize_answer(text):
+    """Match MemoryAgentBench's official normalize_answer implementation."""
+    text = str(text).lower()
+    text = "".join(char for char in text if char not in string.punctuation)
+    text = ARTICLE_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def parse_output(text, answer_prefix="Answer:"):
+    """Match the official first-line answer parser."""
+    text = str(text)
+    match = re.search(
+        rf"(?:{re.escape(answer_prefix)})(.*)(?:\\n|$)",
+        text, flags=re.IGNORECASE,
+    )
+    if match:
+        extracted = match.group(1).strip()
+        return re.sub(
+            rf"^{re.escape(answer_prefix)}", "", extracted,
+            flags=re.IGNORECASE,
+        ).strip()
+    match = re.search(r"(?:^)(.*)(?:\\n|$)", text)
+    return match.group(1).strip() if match else None
+
+
+def _aliases(values):
+    flattened = []
+    for value in values:
+        if isinstance(value, list):
+            flattened.extend(_aliases(value))
+        elif isinstance(value, str):
+            flattened.append(value)
+    return flattened
+
+
+def score_prediction(prediction, aliases):
+    parsed = parse_output(prediction)
+    normalized_prediction = normalize_answer(parsed or "")
+    normalized_aliases = [normalize_answer(value) for value in _aliases(aliases)]
+    if not normalized_aliases:
+        raise ValueError("Each question must have at least one string answer alias")
+    exact = max(normalized_prediction == alias for alias in normalized_aliases)
+    substring = max(alias in normalized_prediction for alias in normalized_aliases)
+    return {"exact_match": int(exact), "substring_exact_match": int(substring)}
+
+
+def _read_jsonl(path):
+    rows = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
+    return rows
+
+
+def _percentile(sorted_values, probability):
+    index = min(len(sorted_values) - 1, int(probability * len(sorted_values)))
+    return sorted_values[index]
+
+
+def _cluster_bootstrap(rows, metric, seed, resamples):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[(row["source"], row["context_index"])].append(row[metric])
+    cluster_ids = sorted(groups)
+    if not cluster_ids:
+        return [None, None]
+    rng = random.Random(seed)
+    samples = []
+    for _ in range(resamples):
+        selected = [rng.choice(cluster_ids) for _ in cluster_ids]
+        values = [value for cluster in selected for value in groups[cluster]]
+        samples.append(sum(values) / len(values))
+    samples.sort()
+    return [_percentile(samples, 0.025), _percentile(samples, 0.975)]
+
+
+def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
+    gold = {}
+    for context in prepared_rows:
+        source = context["source"]
+        context_index = context["context_index"]
+        for question_index, pair in enumerate(context["qa_pairs"]):
+            key = (context["split"], context_index, question_index)
+            if key in gold:
+                raise ValueError(f"Duplicate prepared QA key: {key}")
+            gold[key] = {
+                "source": source,
+                "context_index": context_index,
+                "answers": pair["answers"],
+            }
+
+    predictions = defaultdict(dict)
+    for row_number, row in enumerate(prediction_rows, start=1):
+        try:
+            key = (row["split"], int(row["context_index"]), int(row["question_index"]))
+            condition = str(row["condition"]).strip()
+            prediction = row["prediction"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"prediction row {row_number}: invalid fields") from exc
+        if key not in gold:
+            raise ValueError(f"prediction row {row_number}: unknown QA key {key}")
+        if not condition or not isinstance(prediction, str):
+            raise ValueError(f"prediction row {row_number}: condition/prediction invalid")
+        if condition in predictions[key]:
+            raise ValueError(f"prediction row {row_number}: duplicate condition for {key}")
+        predictions[key][condition] = prediction
+
+    if set(predictions) != set(gold):
+        missing = len(set(gold) - set(predictions))
+        extra = len(set(predictions) - set(gold))
+        raise ValueError(f"prediction coverage mismatch: missing={missing}, extra={extra}")
+    conditions = sorted({condition for row in predictions.values() for condition in row})
+    for key, condition_predictions in predictions.items():
+        if set(condition_predictions) != set(conditions):
+            raise ValueError(f"unpaired conditions for QA key {key}")
+
+    scored = {condition: [] for condition in conditions}
+    for key, condition_predictions in predictions.items():
+        reference = gold[key]
+        for condition, prediction in condition_predictions.items():
+            metrics = score_prediction(prediction, reference["answers"])
+            scored[condition].append({
+                "source": reference["source"],
+                "context_index": reference["context_index"],
+                "exact_match": metrics["exact_match"],
+                "substring_exact_match": metrics["substring_exact_match"],
+            })
+
+    report = {
+        "benchmark": "MemoryAgentBench",
+        "scoring": "official normalize_answer + first-line parse_output; max over answer aliases",
+        "bootstrap_unit": "source/context row; resample context groups with replacement",
+        "bootstrap_seed": seed,
+        "bootstrap_resamples": resamples,
+        "questions": len(gold),
+        "contexts": len({(v["source"], v["context_index"]) for v in gold.values()}),
+        "conditions": {},
+        "paired_differences": {},
+    }
+    for condition, rows in scored.items():
+        metrics = {}
+        for metric in ("substring_exact_match", "exact_match"):
+            metrics[metric] = {
+                "mean": sum(row[metric] for row in rows) / len(rows),
+                "ci95_context_bootstrap": _cluster_bootstrap(
+                    rows, metric, seed, resamples
+                ),
+            }
+        by_source = {}
+        for source in sorted({row["source"] for row in rows}):
+            subset = [row for row in rows if row["source"] == source]
+            by_source[source] = {
+                metric: sum(row[metric] for row in subset) / len(subset)
+                for metric in ("substring_exact_match", "exact_match")
+            }
+        metrics["by_source"] = by_source
+        metrics["questions"] = len(rows)
+        metrics["contexts"] = len({
+            (row["source"], row["context_index"]) for row in rows
+        })
+        report["conditions"][condition] = metrics
+
+    if len(conditions) >= 2:
+        baseline = conditions[0]
+        baseline_map = {
+            (row["source"], row["context_index"], index): row
+            for index, row in enumerate(scored[baseline])
+        }
+        for condition in conditions[1:]:
+            other_map = {
+                (row["source"], row["context_index"], index): row
+                for index, row in enumerate(scored[condition])
+            }
+            differences = []
+            for left, right in zip(scored[baseline], scored[condition]):
+                differences.append({
+                    "source": left["source"],
+                    "context_index": left["context_index"],
+                    "substring_exact_match": right["substring_exact_match"] - left["substring_exact_match"],
+                    "exact_match": right["exact_match"] - left["exact_match"],
+                })
+            del baseline_map, other_map
+            paired = {}
+            for metric in ("substring_exact_match", "exact_match"):
+                paired[metric] = {
+                    "mean_difference": sum(row[metric] for row in differences) / len(differences),
+                    "ci95_context_bootstrap": _cluster_bootstrap(
+                        differences, metric, seed, resamples
+                    ),
+                }
+            report["paired_differences"][f"{condition}_minus_{baseline}"] = paired
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared", required=True)
+    parser.add_argument("--predictions", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--seed", type=int, default=20261129)
+    parser.add_argument("--bootstrap-resamples", type=int, default=20000)
+    args = parser.parse_args()
+    if args.bootstrap_resamples < 100:
+        parser.error("--bootstrap-resamples must be at least 100")
+    report = score(
+        _read_jsonl(args.prepared), _read_jsonl(args.predictions),
+        seed=args.seed, resamples=args.bootstrap_resamples,
+    )
+    destination = Path(args.output)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps({
+        "questions": report["questions"],
+        "contexts": report["contexts"],
+        "conditions": report["conditions"],
+        "output": str(destination),
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()
