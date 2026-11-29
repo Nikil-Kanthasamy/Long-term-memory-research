@@ -75,6 +75,9 @@ Neither task alone establishes general-purpose personal-assistant quality. Memor
 
 - Hu, Y., Wang, Y., and McAuley, J. *Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions*. ICLR 2026. https://arxiv.org/abs/2507.05257
 - Official implementation and protocol: https://github.com/HUST-AI-HYZ/MemoryAgentBench
+- Official row-to-QA and chunk construction: https://github.com/HUST-AI-HYZ/MemoryAgentBench/blob/main/conversation_creator.py
+- Official sentence-boundary token chunker: https://github.com/HUST-AI-HYZ/MemoryAgentBench/blob/main/utils/eval_other_utils.py
+- Official EventQA / FactConsolidation task configurations: https://github.com/HUST-AI-HYZ/MemoryAgentBench/tree/main/configs/data_conf
 - Official dataset card and schema: https://huggingface.co/datasets/ai-hyz/MemoryAgentBench
 
 
