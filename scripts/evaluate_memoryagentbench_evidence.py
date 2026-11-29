@@ -133,7 +133,13 @@ def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10), dataset_
         "gold_chunks_total": 0, "mrr_sum": 0.0,
     }))
     answerable = [a for a in annotations if a["annotation_status"] == "answerable"]
-    subgroup_totals = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: {\n        "questions": 0, "evidence_set_hits": 0, "gold_chunks_retrieved": 0,\n        "gold_chunks_total": 0, "mrr_sum": 0.0,\n    })))\n    full_context_checked = 0\n    full_context_violations = 0\n    conditions = sorted({condition for _, condition in ranking_map})
+    subgroup_totals = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: {
+        "questions": 0, "evidence_set_hits": 0, "gold_chunks_retrieved": 0,
+        "gold_chunks_total": 0, "mrr_sum": 0.0,
+    })))
+    full_context_checked = 0
+    full_context_violations = 0
+    conditions = sorted({condition for _, condition in ranking_map})
     for annotation in answerable:
         key = _identity(annotation)
         context = prepared[key][0]\n        full_context_checked += 1\n        all_context_chunks = set(range(len(context["chunks"])))\n        if not any({span["chunk_index"] for span in evidence_set["spans"]}.issubset(all_context_chunks) for evidence_set in annotation["evidence_sets"]):\n            full_context_violations += 1\n        source = str(context.get("source", "unknown"))\n        context_size = str(context.get("chunk_size", "unspecified"))\n        subgroup = subgroup_totals[source][context_size]\n        for condition in conditions:
