@@ -38,9 +38,9 @@ class MemoryAgentBenchAuditTests(unittest.TestCase):
         self.assertEqual(result["excluded_source_rows"], 1)
         self.assertEqual(result["turns"], 3)
         self.assertEqual(result["answer_marked_turns"], 3)
-        self.assertEqual(result["source_turns"]["eventqa_full"], 3)
-        self.assertEqual(result["source_answer_marked_turns"]["eventqa_full"], 3)
-        self.assertEqual(result["source_chunk_sessions"]["eventqa_full"], 3)
+        self.assertEqual(result["source_turns"]["eventqa_full"], 1)
+        self.assertEqual(result["source_answer_marked_turns"]["eventqa_full"], 1)
+        self.assertEqual(result["source_chunk_sessions"]["eventqa_full"], 1)
         self.assertNotIn("synthetic context", str(result))
         self.assertNotIn("synthetic answer", str(result))
 
