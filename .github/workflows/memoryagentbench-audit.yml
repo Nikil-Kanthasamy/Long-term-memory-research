@@ -29,12 +29,17 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install optional dataset reader
-        run: python -m pip install "datasets>=3,<5"
+      - name: Install optional dataset and preparation dependencies
+        run: python -m pip install "datasets>=3,<5" nltk tiktoken
 
       - name: Export pinned benchmark splits
         run: |
           python scripts/export_memoryagentbench.py --output-dir data/memoryagentbench-local
+
+      - name: Prepare primary-source chunks and QA pairs
+        run: |
+          python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-prepared/accurate-retrieval.jsonl
+          python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Conflict_Resolution.jsonl --split Conflict_Resolution --output data/memoryagentbench-prepared/conflict-resolution.jsonl
 
       - name: Audit both splits
         run: |
