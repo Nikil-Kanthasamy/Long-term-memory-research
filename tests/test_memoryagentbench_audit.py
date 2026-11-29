@@ -47,9 +47,20 @@ class MemoryAgentBenchAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "align one-to-one"):
             audit_rows([row])
 
-    def test_rejects_duplicate_pair_ids_across_context_rows(self):
-        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id"):
-            audit_rows([make_row(pair_id="same"), make_row(pair_id="same")])
+    def test_allows_reused_pair_ids_across_context_rows(self):
+        result = audit_rows([make_row(pair_id="same"), make_row(pair_id="same")])
+        self.assertEqual(result["qa_pair_ids"], 2)
+        self.assertEqual(result["qa_pair_ids_unique_within_rows"], 2)
+
+    def test_rejects_duplicate_pair_ids_within_one_context_row(self):
+        row = make_row()
+        row["questions"] = ["q1", "q2"]
+        row["answers"] = [["a1"], ["a2"]]
+        row["metadata"]["qa_pair_ids"] = ["same", "same"]
+        row["metadata"]["question_dates"] = ["2024-01-01", "2024-01-02"]
+        row["metadata"]["question_types"] = ["temporal", "temporal"]
+        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id within row"):
+            audit_rows([row])
 
     def test_accepts_nested_haystack_session_annotation(self):
         result = audit_rows([make_row()])
