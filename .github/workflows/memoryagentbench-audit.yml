@@ -75,7 +75,7 @@ jobs:
               "Raw JSONL benchmark exports are intentionally not uploaded or committed.",
               "Only aggregate counts and structural audit reports are retained.",
           ])
-          Path("${{ github.step_summary }}").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
 
       - name: Upload aggregate audit reports only
