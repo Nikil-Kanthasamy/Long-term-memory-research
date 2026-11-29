@@ -1,0 +1,67 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from score_memoryagentbench import normalize_answer, parse_output, score_prediction, score
+
+
+class MemoryAgentBenchScoringTests(unittest.TestCase):
+    def test_normalization_matches_official_article_punctuation_rule(self):
+        self.assertEqual(normalize_answer("The cat, is here!"), "cat is here")
+
+    def test_answer_parser_uses_first_line(self):
+        self.assertEqual(parse_output("Answer: Paris\\nExplanation: France"), "Paris")
+        self.assertEqual(parse_output("Paris\\nMore text"), "Paris")
+
+    def test_official_substring_and_exact_metrics(self):
+        result = score_prediction("Answer: The red fox is here.", ["red fox", "wolf"])
+        self.assertEqual(result, {"exact_match": 0, "substring_exact_match": 1})
+
+    def test_scores_conditions_and_context_group_bootstrap(self):
+        prepared = [{
+            "split": "Accurate_Retrieval",
+            "source": "eventqa_full",
+            "context_index": 0,
+            "qa_pairs": [
+                {"answers": ["Paris"]},
+                {"answers": ["London"]},
+            ],
+        }, {
+            "split": "Accurate_Retrieval",
+            "source": "eventqa_full",
+            "context_index": 1,
+            "qa_pairs": [{"answers": ["Rome"]}],
+        }]
+        predictions = [
+            {"split": "Accurate_Retrieval", "context_index": 0, "question_index": 0, "condition": "oracle", "prediction": "Answer: Paris"},
+            {"split": "Accurate_Retrieval", "context_index": 0, "question_index": 1, "condition": "oracle", "prediction": "Answer: London"},
+            {"split": "Accurate_Retrieval", "context_index": 1, "question_index": 0, "condition": "oracle", "prediction": "Answer: Rome"},
+            {"split": "Accurate_Retrieval", "context_index": 0, "question_index": 0, "condition": "bm25", "prediction": "Answer: Paris"},
+            {"split": "Accurate_Retrieval", "context_index": 0, "question_index": 1, "condition": "bm25", "prediction": "Answer: no idea"},
+            {"split": "Accurate_Retrieval", "context_index": 1, "question_index": 0, "condition": "bm25", "prediction": "Answer: Rome"},
+        ]
+        report = score(prepared, predictions, seed=7, resamples=100)
+        self.assertEqual(report["questions"], 3)
+        self.assertEqual(report["contexts"], 2)
+        self.assertEqual(report["conditions"]["oracle"]["substring_exact_match"]["mean"], 1.0)
+        self.assertAlmostEqual(report["conditions"]["bm25"]["substring_exact_match"]["mean"], 2 / 3)
+        self.assertIn("bm25_minus_oracle", report["paired_differences"])
+
+    def test_rejects_incomplete_or_unpaired_predictions(self):
+        prepared = [{
+            "split": "Conflict_Resolution", "source": "factconsolidation_sh_6k",
+            "context_index": 0, "qa_pairs": [{"answers": ["new value"]}],
+        }]
+        prediction = {
+            "split": "Conflict_Resolution", "context_index": 0,
+            "question_index": 0, "condition": "bm25", "prediction": "new value",
+        }
+        with self.assertRaisesRegex(ValueError, "coverage mismatch"):
+            score(prepared, [], resamples=100)
+        with self.assertRaisesRegex(ValueError, "coverage mismatch|unpaired conditions"):
+            score(prepared, [prediction], resamples=100)
+
+
+if __name__ == "__main__":
+    unittest.main()
