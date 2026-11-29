@@ -42,8 +42,8 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             {"split": "Accurate_Retrieval", "context_index": 1, "question_index": 0, "condition": "bm25", "prediction": "Answer: Rome"},
         ]
         report = score(prepared, predictions, seed=7, resamples=100)
-        self.assertEqual(report["questions"], 3)
-        self.assertEqual(report["contexts"], 2)
+        self.assertEqual(report["questions_scored"], 3)
+        self.assertEqual(report["contexts_scored"], 2)
         self.assertEqual(report["conditions"]["oracle"]["substring_exact_match"]["mean"], 1.0)
         self.assertAlmostEqual(report["conditions"]["bm25"]["substring_exact_match"]["mean"], 2 / 3)
         self.assertIn("bm25_minus_oracle", report["paired_differences"])
