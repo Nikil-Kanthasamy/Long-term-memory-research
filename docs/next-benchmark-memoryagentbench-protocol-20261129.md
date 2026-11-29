@@ -17,7 +17,7 @@ A new benchmark should therefore contribute capabilities and data that are not j
 - Official code: https://github.com/HUST-AI-HYZ/MemoryAgentBench
 - Dataset: https://huggingface.co/datasets/ai-hyz/MemoryAgentBench
 - Declared dataset and code license: MIT (verify the exact upstream revision and license files before redistribution).
-- Dataset card revision inspected: `7ea0669`
+- Data-bearing Hugging Face revision pinned for the initial audit: `00d1946269e29b41eed74511997afa8171b91e08` (the dataset-card README was subsequently updated at `7ea0669`; the parquet data files were last changed at the pinned data revision).
 - Dataset card reports four splits: Accurate_Retrieval (22 context examples), Test_Time_Learning (6), Long_Range_Understanding (110), and Conflict_Resolution (8).
 
 ## First evaluation targets
@@ -51,7 +51,7 @@ Do not use LLM-as-judge scores as the only metric. First reproduce the official 
 
 - The MemoryAgentBench dataset includes reformulated data from existing benchmarks as well as new EventQA and FactConsolidation datasets. Filter to the new-source examples for the primary independent evaluation; report any reused-source examples separately.
 - Do not use the LongMemEval-derived portion as evidence of external generalization, because LongMemEval has already been used in this repository.
-- The dataset card reports 22 Accurate_Retrieval examples and 8 Conflict_Resolution examples, but these are context-level rows, not necessarily question counts. The number of independent context groups is small; use grouped reporting and avoid overconfident significance claims.
+- At the pinned data revision, the dataset card reports 22 Accurate_Retrieval rows and 8 Conflict_Resolution rows, but these are context-level rows, not necessarily question counts. The Hugging Face card's nested schema includes context, aligned question/answer arrays, source labels, QA-pair IDs, and nested haystack sessions. The number of independent context groups is small; use grouped reporting and avoid overconfident significance claims.
 - Preserve the official incremental order and metadata. A static full-context dump would no longer test test-time memory updates.
 - Download the dataset at evaluation time; do not commit conversation text or user-like histories to this repository.
 - Pin the immutable Hugging Face revision and record checksums, license metadata, code revision, model/prompt, and any exclusions.
@@ -66,7 +66,7 @@ Neither task alone establishes general-purpose personal-assistant quality. Memor
 ## Implementation sequence
 
 1. Inspect the pinned dataset rows and source metadata; establish the exact EventQA and FactConsolidation subsets and query counts.
-2. Implement a data-only audit that checks group IDs, chunk ordering, question-answer alignment, answerability, and annotation coverage.
+2. Export each split to JSONL with Hugging Face Datasets and run `python scripts/audit_memoryagentbench.py <split.jsonl> --split Accurate_Retrieval --output <audit.json>`. The standard-library audit checks source counts, question/answer alignment, duplicate QA-pair IDs, optional metadata alignment, nested session-turn structure, and answer-marked turns; its output contains aggregate metadata only and never writes benchmark text. It is a structural audit, not proof of chronological correctness or answerability.
 3. Add deterministic baseline evaluation for incremental BM25 retrieval and versioned-fact conflict resolution.
 4. Add tests for future-chunk leakage, group splits, duplicate facts, and update ordering.
 5. Run the benchmark once with frozen settings and publish all exclusions and per-task outcomes.
@@ -76,3 +76,15 @@ Neither task alone establishes general-purpose personal-assistant quality. Memor
 - Hu, Y., Wang, Y., and McAuley, J. *Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions*. ICLR 2026. https://arxiv.org/abs/2507.05257
 - Official implementation and protocol: https://github.com/HUST-AI-HYZ/MemoryAgentBench
 - Official dataset card and schema: https://huggingface.co/datasets/ai-hyz/MemoryAgentBench
+
+
+## Data-audit implementation status
+
+A standard-library JSONL audit utility and synthetic unit tests are now in the repository:
+
+- `scripts/audit_memoryagentbench.py`
+- `tests/test_memoryagentbench_audit.py`
+
+The audit deliberately separates the three new-source labels (`event_qa`, `fact_mh`, `fact_sh`) from all other sources. It reports context-row and question counts separately, validates question/answer and `qa_pair_ids` alignment, detects duplicate pair IDs across rows, traverses the nested `haystack_sessions` structure, and reports `has_answer` annotations. It does not retain or emit context, question, answer, or turn text.
+
+**Not yet done:** the actual upstream parquet files have not yet been exported and audited. Therefore no actual EventQA/FactConsolidation row counts, question counts, or annotation coverage are claimed here. The pinned revision is the data-bearing commit; the current dataset card may continue to change independently.
