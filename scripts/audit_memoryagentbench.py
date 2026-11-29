@@ -9,7 +9,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-PRIMARY_SOURCES = {"event_qa", "fact_mh", "fact_sh"}
+PRIMARY_SOURCE_PREFIXES = ("eventqa_", "factconsolidation_")
 
 
 def _is_string_list(value):
@@ -70,7 +70,7 @@ def audit_rows(rows):
         report["questions"] += len(questions)
         sources[source] += 1
         source_questions[source] += len(questions)
-        if source in PRIMARY_SOURCES:
+        if source.startswith(PRIMARY_SOURCE_PREFIXES):
             report["primary_source_rows"] += 1
             report["primary_source_questions"] += len(questions)
         else:
