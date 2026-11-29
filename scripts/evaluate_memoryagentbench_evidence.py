@@ -133,11 +133,10 @@ def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10), dataset_
         "gold_chunks_total": 0, "mrr_sum": 0.0,
     }))
     answerable = [a for a in annotations if a["annotation_status"] == "answerable"]
-    conditions = sorted({condition for _, condition in ranking_map})
+    subgroup_totals = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: {\n        "questions": 0, "evidence_set_hits": 0, "gold_chunks_retrieved": 0,\n        "gold_chunks_total": 0, "mrr_sum": 0.0,\n    })))\n    full_context_checked = 0\n    full_context_violations = 0\n    conditions = sorted({condition for _, condition in ranking_map})
     for annotation in answerable:
         key = _identity(annotation)
-        context = prepared[key][0]
-        for condition in conditions:
+        context = prepared[key][0]\n        full_context_checked += 1\n        all_context_chunks = set(range(len(context["chunks"])))\n        if not any({span["chunk_index"] for span in evidence_set["spans"]}.issubset(all_context_chunks) for evidence_set in annotation["evidence_sets"]):\n            full_context_violations += 1\n        source = str(context.get("source", "unknown"))\n        context_size = str(context.get("chunk_size", "unspecified"))\n        subgroup = subgroup_totals[source][context_size]\n        for condition in conditions:
             ranked = ranking_map.get((key, condition))
             if ranked is None:
                 raise ValueError(f"missing ranking for annotated QA and condition: {key}, {condition}")
@@ -148,24 +147,20 @@ def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10), dataset_
                 bucket["questions"] += 1
                 top = set(ranked[:k])
                 bucket["gold_chunks_retrieved"] += len(distinct_gold & top)
-                bucket["gold_chunks_total"] += len(distinct_gold)
-                complete_ranks = []
+                bucket["gold_chunks_total"] += len(distinct_gold)\n                sub_bucket = subgroup[condition][k]\n                sub_bucket["questions"] += 1\n                sub_bucket["gold_chunks_retrieved"] += len(distinct_gold & top)\n                sub_bucket["gold_chunks_total"] += len(distinct_gold)\n                complete_ranks = []
                 for evidence_set in annotation["evidence_sets"]:
                     required = {span["chunk_index"] for span in evidence_set["spans"]}
                     if required and required.issubset(ranks) and all(ranks[i] <= k for i in required):
                         complete_ranks.append(max(ranks[i] for i in required))
-                if complete_ranks:
-                    bucket["evidence_set_hits"] += 1
-                    bucket["mrr_sum"] += 1.0 / min(complete_ranks)
+                if complete_ranks:\n                    bucket["evidence_set_hits"] += 1\n                    bucket["mrr_sum"] += 1.0 / min(complete_ranks)\n                    sub_bucket["evidence_set_hits"] += 1\n                    sub_bucket["mrr_sum"] += 1.0 / min(complete_ranks)
     report = {"dataset_revision": dataset_revision,
               "metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
               "answerable_questions": len(answerable),
-              "non_answerable_status_counts": {},
-              "conditions": {}}
+              "non_answerable_status_counts": {},\n              "full_context_ceiling": {"questions_checked": full_context_checked, "inconsistent_questions": full_context_violations, "coverage": (full_context_checked - full_context_violations) / full_context_checked if full_context_checked else None},\n              "source_context_size_subgroups": {},\n              "conditions": {}}
     for status in sorted(VALID_STATUSES - {"answerable"}):
         report["non_answerable_status_counts"][status] = sum(
             a["annotation_status"] == status for a in annotations)
-    for condition, by_k in sorted(totals.items()):
+    for source, by_size in sorted(subgroup_totals.items()):\n        report["source_context_size_subgroups"][source] = {}\n        for context_size, by_condition in sorted(by_size.items()):\n            report["source_context_size_subgroups"][source][context_size] = {}\n            for condition, by_k in sorted(by_condition.items()):\n                report["source_context_size_subgroups"][source][context_size][condition] = {}\n                for k, counts in sorted(by_k.items()):\n                    n = counts["questions"]\n                    report["source_context_size_subgroups"][source][context_size][condition][f"top_{k}"] = {\n                        "questions": n,\n                        "evidence_set_hit_rate": counts["evidence_set_hits"] / n if n else 0.0,\n                        "gold_chunk_recall": counts["gold_chunks_retrieved"] / counts["gold_chunks_total"] if counts["gold_chunks_total"] else 0.0,\n                        "evidence_set_mrr": counts["mrr_sum"] / n if n else 0.0,\n                    }\n    for condition, by_k in sorted(totals.items()):
         report["conditions"][condition] = {}
         for k, counts in sorted(by_k.items()):
             n = counts["questions"]
