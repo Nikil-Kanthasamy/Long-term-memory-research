@@ -96,7 +96,7 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
     return [_percentile(samples, 0.025), _percentile(samples, 0.975)]
 
 
-def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
+def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False):
     gold = {}
     for context in prepared_rows:
         source = context["source"]
@@ -127,10 +127,20 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
             raise ValueError(f"prediction row {row_number}: duplicate condition for {key}")
         predictions[key][condition] = prediction
 
-    if set(predictions) != set(gold):
+    unknown = set(predictions) - set(gold)
+    if unknown:
+        raise ValueError(f"prediction coverage mismatch: unknown QA keys={len(unknown)}")
+    prepared_question_count = len(gold)
+    prepared_context_count = len({
+        (value["source"], value["context_index"]) for value in gold.values()
+    })
+    if allow_partial:
+        if not predictions:
+            raise ValueError("prediction coverage mismatch: no predictions supplied")
+        gold = {key: value for key, value in gold.items() if key in predictions}
+    elif set(predictions) != set(gold):
         missing = len(set(gold) - set(predictions))
-        extra = len(set(predictions) - set(gold))
-        raise ValueError(f"prediction coverage mismatch: missing={missing}, extra={extra}")
+        raise ValueError(f"prediction coverage mismatch: missing={missing}, extra=0")
     conditions = sorted({condition for row in predictions.values() for condition in row})
     for key, condition_predictions in predictions.items():
         if set(condition_predictions) != set(conditions):
@@ -155,8 +165,11 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
         "bootstrap_unit": "source/context row; resample context groups with replacement",
         "bootstrap_seed": seed,
         "bootstrap_resamples": resamples,
-        "questions": len(gold),
-        "contexts": len({(v["source"], v["context_index"]) for v in gold.values()}),
+        "questions_prepared": prepared_question_count,
+        "contexts_prepared": prepared_context_count,
+        "questions_scored": len(gold),
+        "contexts_scored": len({(v["source"], v["context_index"]) for v in gold.values()}),
+        "coverage_fraction": len(gold) / prepared_question_count if prepared_question_count else 0.0,
         "conditions": {},
         "paired_differences": {},
     }
@@ -218,6 +231,7 @@ def main():
     parser.add_argument("--predictions", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--seed", type=int, default=20261129)
+    parser.add_argument("--allow-partial", action="store_true", help="score only QA keys present in predictions; report coverage")
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
     args = parser.parse_args()
     if args.bootstrap_resamples < 100:
@@ -225,13 +239,15 @@ def main():
     report = score(
         _read_jsonl(args.prepared), _read_jsonl(args.predictions),
         seed=args.seed, resamples=args.bootstrap_resamples,
+        allow_partial=args.allow_partial,
     )
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
-        "questions": report["questions"],
-        "contexts": report["contexts"],
+        "questions_scored": report["questions_scored"],
+        "contexts_scored": report["contexts_scored"],
+        "coverage_fraction": report["coverage_fraction"],
         "conditions": report["conditions"],
         "output": str(destination),
     }, indent=2))
