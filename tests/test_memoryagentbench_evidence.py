@@ -62,6 +62,18 @@ class EvidenceAnnotationTests(unittest.TestCase):
         self.assertAlmostEqual(top["top_3"]["gold_chunk_recall"], 1.0)
         self.assertAlmostEqual(top["top_3"]["evidence_set_mrr"], 1 / 3)
 
+    def test_rejects_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        annotation["dataset_revision"] = "wrong-revision"
+        with self.assertRaisesRegex(ValueError, "dataset_revision mismatch"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_ranking_with_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        ranking = {"split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0, "qa_pair_id": "q-1", "dataset_revision": "wrong-revision", "condition": "bm25", "ranked_chunk_indices": [2, 1, 0]}
+        with self.assertRaisesRegex(ValueError, "ranking dataset_revision mismatch"):
+            score_evidence(prepared, [annotation], [ranking])
+
     def test_nonanswerable_question_is_not_scored_as_retrieval_failure(self):
         prepared, annotation = fixture()
         annotation["annotation_status"] = "insufficient_context"

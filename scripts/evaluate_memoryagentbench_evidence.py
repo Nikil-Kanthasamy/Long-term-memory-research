@@ -109,6 +109,8 @@ def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10), dataset_
     ranking_map = {}
     for ranking in rankings:
         key = _identity(ranking)
+        if ranking.get("dataset_revision") != dataset_revision:
+            raise ValueError(f"ranking dataset_revision mismatch for {key}")
         condition = ranking.get("condition")
         indices = ranking.get("ranked_chunk_indices")
         if key not in prepared:
