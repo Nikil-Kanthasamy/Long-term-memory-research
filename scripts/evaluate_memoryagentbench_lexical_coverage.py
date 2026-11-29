@@ -9,7 +9,7 @@ import argparse
 import json
 import re
 import string
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
@@ -39,27 +39,27 @@ def prepare_bm25_documents(documents):
     tokenize = lambda value: re.findall(r"[a-z0-9_]+", str(value).lower())
     tokens = [tokenize(document) for document in documents]
     lengths = [len(doc) for doc in tokens]
-    document_terms = [set(doc) for doc in tokens]
+    frequencies = [Counter(doc) for doc in tokens]
+    document_terms = [set(freq) for freq in frequencies]
     dfs = defaultdict(int)
     for terms in document_terms:
         for term in terms:
             dfs[term] += 1
-    return tokens, lengths, document_terms, dict(dfs), (sum(lengths) / len(lengths) if lengths else 0.0)
+    normalized_chunks = [normalize_answer(document) for document in documents]
+    return frequencies, lengths, document_terms, dict(dfs), (sum(lengths) / len(lengths) if lengths else 0.0), normalized_chunks
 
 
 def bm25_ranked_indices(query, prepared):
     """Return BM25-ranked chunk indices using cached document statistics."""
     import math
-    tokens, lengths, document_terms, dfs, avg_len = prepared
+    frequencies, lengths, document_terms, dfs, avg_len, _ = prepared
     terms = set(re.findall(r"[a-z0-9_]+", str(query).lower()))
     count = len(tokens)
     if not count or not terms:
         return list(range(count))
     scores = []
-    for index, (doc, length, present) in enumerate(zip(tokens, lengths, document_terms)):
-        freqs = defaultdict(int)
-        for term in doc:
-            freqs[term] += 1
+    for index, (length, present) in enumerate(zip(lengths, document_terms)):
+        freqs = frequencies[index]
         score = 0.0
         for term in terms:
             freq = freqs.get(term, 0)
@@ -72,7 +72,7 @@ def bm25_ranked_indices(query, prepared):
     return [index for _, index in scores]
 
 
-def alias_covered(chunks, aliases):
+def alias_covered(normalized_chunks, aliases):
     if not aliases:
         return False
     normalized_chunks = [normalize_answer(chunk) for chunk in chunks]
@@ -86,6 +86,7 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
         if not chunks:
             raise ValueError("prepared context has no chunks")
         prepared_documents = prepare_bm25_documents(chunks)
+        normalized_chunks = prepared_documents[5]
         source = context["source"]
         for pair in context["qa_pairs"]:
             aliases = flatten_aliases(pair.get("answers", []))
@@ -97,7 +98,7 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
                 bucket = aggregates[source][key]
                 bucket["questions"] += 1
                 bucket["covered"] += int(alias_covered(
-                    [chunks[i] for i in ranked_indices[:k]], aliases
+                    [normalized_chunks[i] for i in ranked_indices[:k]], aliases
                 ))
             bucket = aggregates[source]["full_context"]
             bucket["questions"] += 1
