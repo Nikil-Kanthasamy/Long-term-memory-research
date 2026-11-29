@@ -34,31 +34,42 @@ def flatten_aliases(values):
     return result
 
 
-def bm25_scores(query, documents):
-    """Small dependency-free Okapi BM25 implementation."""
+def prepare_bm25_documents(documents):
+    """Tokenize each chunk once per context and cache corpus statistics."""
     tokenize = lambda value: re.findall(r"[a-z0-9_]+", str(value).lower())
-    terms = set(tokenize(query))
-    docs = [tokenize(doc) for doc in documents]
-    count = len(docs)
+    tokens = [tokenize(document) for document in documents]
+    lengths = [len(doc) for doc in tokens]
+    document_terms = [set(doc) for doc in tokens]
+    dfs = defaultdict(int)
+    for terms in document_terms:
+        for term in terms:
+            dfs[term] += 1
+    return tokens, lengths, document_terms, dict(dfs), (sum(lengths) / len(lengths) if lengths else 0.0)
+
+
+def bm25_ranked_indices(query, prepared):
+    """Return BM25-ranked chunk indices using cached document statistics."""
+    import math
+    tokens, lengths, document_terms, dfs, avg_len = prepared
+    terms = set(re.findall(r"[a-z0-9_]+", str(query).lower()))
+    count = len(tokens)
     if not count or not terms:
-        return [0.0] * count
-    lengths = [len(doc) for doc in docs]
-    avg_len = sum(lengths) / count or 1.0
-    dfs = {term: sum(term in set(doc) for doc in docs) for term in terms}
+        return list(range(count))
     scores = []
-    for doc, length in zip(docs, lengths):
+    for index, (doc, length, present) in enumerate(zip(tokens, lengths, document_terms)):
         freqs = defaultdict(int)
         for term in doc:
             freqs[term] += 1
         score = 0.0
         for term in terms:
-            freq = freqs[term]
+            freq = freqs.get(term, 0)
             if not freq:
                 continue
-            idf = __import__("math").log(1 + (count - dfs[term] + 0.5) / (dfs[term] + 0.5))
-            score += idf * freq * 2.5 / (freq + 1.5 * (0.25 + 0.75 * length / avg_len))
-        scores.append(score)
-    return scores
+            idf = math.log(1 + (count - dfs.get(term, 0) + 0.5) / (dfs.get(term, 0) + 0.5))
+            score += idf * freq * 2.5 / (freq + 1.5 * (0.25 + 0.75 * length / (avg_len or 1.0)))
+        scores.append((score, index))
+    scores.sort(key=lambda pair: (-pair[0], pair[1]))
+    return [index for _, index in scores]
 
 
 def alias_covered(chunks, aliases):
@@ -74,13 +85,13 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
         chunks = context["chunks"]
         if not chunks:
             raise ValueError("prepared context has no chunks")
+        prepared_documents = prepare_bm25_documents(chunks)
         source = context["source"]
         for pair in context["qa_pairs"]:
             aliases = flatten_aliases(pair.get("answers", []))
             if not aliases:
                 raise ValueError("question has no non-empty normalized answer aliases")
-            scores = bm25_scores(pair["question"], chunks)
-            ranked_indices = sorted(range(len(chunks)), key=lambda i: (-scores[i], i))
+            ranked_indices = bm25_ranked_indices(pair["question"], prepared_documents)
             for k in ks:
                 key = f"bm25_top_{k}"
                 bucket = aggregates[source][key]
