@@ -48,6 +48,21 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertAlmostEqual(report["conditions"]["bm25"]["substring_exact_match"]["mean"], 2 / 3)
         self.assertIn("bm25_minus_oracle", report["paired_differences"])
 
+    def test_partial_pilot_scoring_reports_coverage(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0,
+            "qa_pairs": [{"answers": ["Paris"]}, {"answers": ["London"]}],
+        }]
+        predictions = [{
+            "split": "Accurate_Retrieval", "context_index": 0,
+            "question_index": 0, "condition": "bm25", "prediction": "Answer: Paris",
+        }]
+        report = score(prepared, predictions, allow_partial=True, resamples=100)
+        self.assertEqual(report["questions_prepared"], 2)
+        self.assertEqual(report["questions_scored"], 1)
+        self.assertEqual(report["coverage_fraction"], 0.5)
+
     def test_rejects_incomplete_or_unpaired_predictions(self):
         prepared = [{
             "split": "Conflict_Resolution", "source": "factconsolidation_sh_6k",
