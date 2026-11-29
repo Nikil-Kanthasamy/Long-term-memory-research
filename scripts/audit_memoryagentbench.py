@@ -104,28 +104,30 @@ def audit_rows(rows):
             else:
                 report["chunk_sessions"] += len(sessions)
                 for session_index, session in enumerate(sessions, start=1):
-                    if not isinstance(session, list):
-                        errors.append(
-                            f"{prefix}: haystack session {session_index} must be a list"
-                        )
-                        continue
-                    for turn_index, turn in enumerate(session, start=1):
-                        if not isinstance(turn, dict):
+                    stack = [session]
+                    turn_index = 0
+                    while stack:
+                        node = stack.pop()
+                        if isinstance(node, list):
+                            stack.extend(reversed(node))
+                            continue
+                        turn_index += 1
+                        if not isinstance(node, dict):
                             errors.append(
-                                f"{prefix}: session {session_index} turn {turn_index} must be an object"
+                                f"{prefix}: session {session_index} item {turn_index} must be a turn object"
                             )
                             continue
-                        if not isinstance(turn.get("content"), str):
+                        if not isinstance(node.get("content"), str):
                             errors.append(
                                 f"{prefix}: session {session_index} turn {turn_index} missing string content"
                             )
-                        if not isinstance(turn.get("has_answer"), bool):
+                        if not isinstance(node.get("has_answer"), bool):
                             errors.append(
                                 f"{prefix}: session {session_index} turn {turn_index} has invalid has_answer"
                             )
-                        elif turn["has_answer"]:
+                        elif node["has_answer"]:
                             report["answer_marked_turns"] += 1
-                        if not isinstance(turn.get("role"), str):
+                        if not isinstance(node.get("role"), str):
                             errors.append(
                                 f"{prefix}: session {session_index} turn {turn_index} missing string role"
                             )
