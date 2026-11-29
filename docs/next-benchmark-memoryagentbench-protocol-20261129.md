@@ -85,9 +85,11 @@ A standard-library JSONL audit utility and synthetic unit tests are now in the r
 - `scripts/audit_memoryagentbench.py`
 - `tests/test_memoryagentbench_audit.py`
 
-The audit deliberately separates the three new-source labels (`event_qa`, `fact_mh`, `fact_sh`) from all other sources. It reports context-row and question counts separately, validates question/answer and `qa_pair_ids` alignment, detects duplicate pair IDs across rows, traverses the nested `haystack_sessions` structure, and reports `has_answer` annotations. It does not retain or emit context, question, answer, or turn text.
+The audit deliberately separates the three new-source labels (`event_qa`, `fact_mh`, `fact_sh`) from all other sources. The official harness maps Accurate Retrieval (`event_qa`, alongside the reused RULER sources) and Conflict Resolution (`fact_mh`, `fact_sh`) to `substring_exact_match`; LRU and TTL use strict `exact_match`, so those metrics must not be conflated. It reports context-row and question counts separately, validates question/answer and `qa_pair_ids` alignment, detects duplicate pair IDs across rows, traverses the nested `haystack_sessions` structure, and reports `has_answer` annotations. It does not retain or emit context, question, answer, or turn text.
 
 **Not yet done:** the actual upstream parquet files have not yet been exported and audited. Therefore no actual EventQA/FactConsolidation row counts, question counts, or annotation coverage are claimed here. The pinned revision is the data-bearing commit; the current dataset card may continue to change independently.
 
 
 The exporter is implemented as `scripts/export_memoryagentbench.py`. It writes only to the locally ignored `data/` directory; do not commit exported JSONL because it contains benchmark context, questions, and answers. The audit outputs aggregate counts and should be stored under the ignored `results/` directory.
+
+Official metric mapping is documented in the upstream benchmark README: EventQA and FactConsolidation use `substring_exact_match`; the strict `exact_match` metric applies to other task families such as LRU and TTL. The project will report the official metric plus a stricter exact-match diagnostic to expose any verbosity-related scoring sensitivity.
