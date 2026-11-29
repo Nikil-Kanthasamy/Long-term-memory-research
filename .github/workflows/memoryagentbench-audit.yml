@@ -75,7 +75,10 @@ jobs:
               ])
               for source, rows in report["sources"].items():
                   questions = report["source_questions"].get(source, 0)
-                  lines.append(f"| {source} | {rows} | {questions} |")
+                  sessions = report["source_chunk_sessions"].get(source, 0)
+              turns = report["source_turns"].get(source, 0)
+              marked = report["source_answer_marked_turns"].get(source, 0)
+              lines.append(f"| {source} | {rows} | {questions} | {sessions} | {turns} | {marked} |")
               lines.append("")
           lines.extend([
               "Raw JSONL benchmark exports are intentionally not uploaded or committed.",
