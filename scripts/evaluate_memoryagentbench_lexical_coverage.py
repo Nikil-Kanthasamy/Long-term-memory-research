@@ -54,7 +54,7 @@ def bm25_ranked_indices(query, prepared):
     import math
     frequencies, lengths, document_terms, dfs, avg_len, _ = prepared
     terms = set(re.findall(r"[a-z0-9_]+", str(query).lower()))
-    count = len(tokens)
+    count = len(frequencies)
     if not count or not terms:
         return list(range(count))
     scores = []
