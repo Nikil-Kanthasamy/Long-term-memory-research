@@ -11,8 +11,8 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(normalize_answer("The cat, is here!"), "cat is here")
 
     def test_answer_parser_uses_first_line(self):
-        self.assertEqual(parse_output("Answer: Paris\\nExplanation: France"), "Paris")
-        self.assertEqual(parse_output("Paris\\nMore text"), "Paris")
+        self.assertEqual(parse_output("Answer: Paris\nExplanation: France"), "Paris")
+        self.assertEqual(parse_output("Paris\nMore text"), "Paris")
 
     def test_official_substring_and_exact_metrics(self):
         result = score_prediction("Answer: The red fox is here.", ["red fox", "wolf"])
