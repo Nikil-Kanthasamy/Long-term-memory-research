@@ -1,0 +1,67 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from audit_memoryagentbench import audit_rows
+
+
+def make_row(source="event_qa", pair_id="qa-1"):
+    return {
+        "context": "private synthetic context",
+        "questions": ["synthetic question"],
+        "answers": [["synthetic answer", "alias"]],
+        "metadata": {
+            "source": source,
+            "qa_pair_ids": [pair_id],
+            "question_dates": ["2024-01-01"],
+            "question_types": ["temporal"],
+            "haystack_sessions": [
+                [[
+                    {"content": "synthetic turn", "has_answer": True, "role": "user"}
+                ]]
+            ],
+        },
+    }
+
+
+class MemoryAgentBenchAuditTests(unittest.TestCase):
+    def test_counts_primary_sources_without_emitting_text(self):
+        rows = [make_row(), make_row("fact_mh", "qa-2"), make_row("longmemeval", "qa-3")]
+        result = audit_rows(rows)
+        self.assertEqual(result["rows"], 3)
+        self.assertEqual(result["questions"], 3)
+        self.assertEqual(result["sources"]["event_qa"], 1)
+        self.assertEqual(result["sources"]["fact_mh"], 1)
+        self.assertEqual(result["primary_source_rows"], 2)
+        self.assertEqual(result["primary_source_questions"], 2)
+        self.assertEqual(result["excluded_source_rows"], 1)
+        self.assertEqual(result["turns"], 3)
+        self.assertEqual(result["answer_marked_turns"], 3)
+        self.assertNotIn("synthetic context", str(result))
+        self.assertNotIn("synthetic answer", str(result))
+
+    def test_rejects_question_answer_misalignment(self):
+        row = make_row()
+        row["answers"] = []
+        with self.assertRaisesRegex(ValueError, "align one-to-one"):
+            audit_rows([row])
+
+    def test_rejects_duplicate_pair_ids_across_context_rows(self):
+        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id"):
+            audit_rows([make_row(pair_id="same"), make_row(pair_id="same")])
+
+    def test_accepts_nested_haystack_session_annotation(self):
+        result = audit_rows([make_row()])
+        self.assertEqual(result["chunk_sessions"], 1)
+        self.assertEqual(result["turns"], 1)
+
+    def test_rejects_missing_source(self):
+        row = make_row()
+        del row["metadata"]["source"]
+        with self.assertRaisesRegex(ValueError, "metadata.source"):
+            audit_rows([row])
+
+
+if __name__ == "__main__":
+    unittest.main()
