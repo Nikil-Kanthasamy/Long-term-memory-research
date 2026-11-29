@@ -2,6 +2,11 @@ name: MemoryAgentBench pinned export and audit
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - research/long-term-memory-starter
+    paths:
+      - .github/workflows/memoryagentbench-audit.yml
 
 permissions:
   contents: read
