@@ -107,3 +107,17 @@ Official metric mapping is documented in the upstream benchmark README: EventQA 
 ## Official chunk preparation implementation
 
 `scripts/prepare_memoryagentbench.py` now mirrors the upstream `chunk_text_into_sentences` behavior: NLTK sentence boundaries, `tiktoken.encoding_for_model("gpt-4o-mini")`, a 4,096-token target, and ordered sentence packing. It filters to `eventqa_*` and `factconsolidation_*` rows, emits one record per original context row, and keeps that row's QA pairs together with question metadata. The pure preparation function accepts injected sentence/token functions so tests run without downloading NLTK data or installing benchmark dependencies. This is a chunk-preparation step only; it does not call a model, answer questions, or claim benchmark performance.
+
+
+## Deterministic answer scoring
+
+`scripts/score_memoryagentbench.py` scores local prediction JSONL against the prepared QA groups. It reproduces the upstream answer normalization (lowercase, ASCII punctuation removal, article removal, whitespace collapse), first-line `Answer:` parsing, and max-over-aliases behavior. It reports official SubEM (`substring_exact_match`) and normalized exact match separately, by source, plus context-row bootstrap intervals and paired context-cluster differences. Prediction coverage must match across all conditions; duplicate or unpaired QA predictions are rejected. Only aggregate metrics are written to the report. Example:
+
+```bash
+python scripts/score_memoryagentbench.py \
+  --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+  --predictions data/memoryagentbench-predictions.jsonl \
+  --output results/memoryagentbench-accurate-retrieval-scores.json
+```
+
+The scorer does not generate predictions or imply any results; it is ready for use once a fixed reader produces the local prediction file.
