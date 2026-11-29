@@ -121,3 +121,21 @@ python scripts/score_memoryagentbench.py \
 ```
 
 The scorer does not generate predictions or imply any results; it is ready for use once a fixed reader produces the local prediction file.
+
+
+## Budget-limited reader pilot
+
+`scripts/run_memoryagentbench_reader.py` provides an opt-in Gemini reader comparison. It uses the repository's configured `GEMINI_MODEL` (default `gemini-2.5-flash`) and fixed reader instructions for both conditions: all chunks (`oracle`) versus BM25 top-k chunks. The default is intentionally restricted to one context and one question per context, so it makes two generation requests. It does not run automatically in CI. Install `tiktoken`, set `GEMINI_API_KEY`, and run:
+
+```bash
+python scripts/run_memoryagentbench_reader.py \
+  --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+  --output data/memoryagentbench-predictions.jsonl
+python scripts/score_memoryagentbench.py \
+  --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+  --predictions data/memoryagentbench-predictions.jsonl \
+  --output results/memoryagentbench-reader-pilot.json \
+  --allow-partial
+```
+
+The reader estimates input size with the GPT-4o tokenizer as a conservative guard; it is not Gemini's exact token count. Raw predictions are benchmark-derived text and remain in ignored `data/`; scoring writes aggregate metrics only. The pilot is a pipeline smoke test, not a benchmark result. Increase `--max-contexts` and `--limit-per-context` only after reviewing expected request count and token cost. A complete run requires paired predictions for every question under every condition and should omit `--allow-partial`.
