@@ -12,7 +12,7 @@ import string
 from collections import defaultdict
 from pathlib import Path
 
-ARTICLE_RE = re.compile(r"\\b(a|an|the)\\b")
+ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
 
 def normalize_answer(text):
@@ -27,7 +27,7 @@ def parse_output(text, answer_prefix="Answer:"):
     """Match the official first-line answer parser."""
     text = str(text)
     match = re.search(
-        rf"(?:{re.escape(answer_prefix)})(.*)(?:\\n|$)",
+        rf"(?:{re.escape(answer_prefix)})(.*)(?:\n|$)",
         text, flags=re.IGNORECASE,
     )
     if match:
@@ -36,7 +36,7 @@ def parse_output(text, answer_prefix="Answer:"):
             rf"^{re.escape(answer_prefix)}", "", extracted,
             flags=re.IGNORECASE,
         ).strip()
-    match = re.search(r"(?:^)(.*)(?:\\n|$)", text)
+    match = re.search(r"(?:^)(.*)(?:\n|$)", text)
     return match.group(1).strip() if match else None
 
 
@@ -142,6 +142,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
         for condition, prediction in condition_predictions.items():
             metrics = score_prediction(prediction, reference["answers"])
             scored[condition].append({
+                "qa_key": key,
                 "source": reference["source"],
                 "context_index": reference["context_index"],
                 "exact_match": metrics["exact_match"],
@@ -184,24 +185,19 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
 
     if len(conditions) >= 2:
         baseline = conditions[0]
-        baseline_map = {
-            (row["source"], row["context_index"], index): row
-            for index, row in enumerate(scored[baseline])
-        }
+        baseline_map = {row["qa_key"]: row for row in scored[baseline]}
         for condition in conditions[1:]:
-            other_map = {
-                (row["source"], row["context_index"], index): row
-                for index, row in enumerate(scored[condition])
-            }
+            other_map = {row["qa_key"]: row for row in scored[condition]}
             differences = []
-            for left, right in zip(scored[baseline], scored[condition]):
+            for key in sorted(baseline_map):
+                left = baseline_map[key]
+                right = other_map[key]
                 differences.append({
                     "source": left["source"],
                     "context_index": left["context_index"],
                     "substring_exact_match": right["substring_exact_match"] - left["substring_exact_match"],
                     "exact_match": right["exact_match"] - left["exact_match"],
                 })
-            del baseline_map, other_map
             paired = {}
             for metric in ("substring_exact_match", "exact_match"):
                 paired[metric] = {
@@ -230,7 +226,7 @@ def main():
     )
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "questions": report["questions"],
         "contexts": report["contexts"],
