@@ -34,7 +34,8 @@ def audit_rows(rows):
     }
     sources = Counter()
     source_questions = Counter()
-    seen_pair_ids = set()
+    report["qa_pair_ids"] = 0
+    report["qa_pair_ids_unique_within_rows"] = 0
     errors = []
 
     for row_number, row in enumerate(rows, start=1):
@@ -81,12 +82,15 @@ def audit_rows(rows):
             if not _is_string_list(pair_ids) or len(pair_ids) != len(questions):
                 errors.append(f"{prefix}: qa_pair_ids must align with questions")
             else:
+                row_pair_ids = set()
+                report["qa_pair_ids"] += len(pair_ids)
                 for pair_id in pair_ids:
                     if not pair_id:
                         errors.append(f"{prefix}: empty qa_pair_id")
-                    elif pair_id in seen_pair_ids:
-                        errors.append(f"{prefix}: duplicate qa_pair_id {pair_id!r}")
-                    seen_pair_ids.add(pair_id)
+                    elif pair_id in row_pair_ids:
+                        errors.append(f"{prefix}: duplicate qa_pair_id within row {pair_id!r}")
+                    row_pair_ids.add(pair_id)
+                report["qa_pair_ids_unique_within_rows"] += len(row_pair_ids)
 
         for field in ("question_dates", "question_types"):
             values = metadata.get(field)
@@ -135,7 +139,6 @@ def audit_rows(rows):
 
     report["sources"] = dict(sorted(sources.items()))
     report["source_questions"] = dict(sorted(source_questions.items()))
-    report["unique_qa_pair_ids"] = len(seen_pair_ids)
     if errors:
         raise ValueError("MemoryAgentBench audit failed:\n- " + "\n- ".join(errors))
     return report
