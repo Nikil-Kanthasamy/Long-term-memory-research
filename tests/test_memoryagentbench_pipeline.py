@@ -31,9 +31,9 @@ class MemoryAgentBenchPipelineTests(unittest.TestCase):
         )
         def fake_generate(prompt, system, max_output_tokens):
             self.assertIn("precise benchmark qa reader", system.lower())
-            if "QUESTION:\\nWhat is the capital of France?" in prompt:
+            if "QUESTION:\nWhat is the capital of France?" in prompt:
                 return "Answer: Paris"
-            if "QUESTION:\\nWhat is the capital of England?" in prompt:
+            if "QUESTION:\nWhat is the capital of England?" in prompt:
                 return "Answer: London"
             return "Answer: unknown"
 
