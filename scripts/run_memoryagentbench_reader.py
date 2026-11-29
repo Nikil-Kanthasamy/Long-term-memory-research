@@ -41,16 +41,16 @@ def select_condition_context(condition, question, chunks, top_k=5):
 
 
 def build_reader_prompt(question, selected_chunks):
-    memory = "\\n\\n".join(
-        f"[Memory chunk {rank + 1}; original chunk {index}]\\n{text}"
+    memory = "\n\n".join(
+        f"[Memory chunk {rank + 1}; original chunk {index}]\n{text}"
         for rank, (index, text, _score) in enumerate(selected_chunks)
     )
     return (
         "Use only the memory chunks below to answer the question. "
         "Do not infer missing facts or use outside knowledge. "
-        "Return a short answer, not an explanation.\\n\\n"
-        f"MEMORY:\\n{memory or '(no chunks retrieved)'}\\n\\n"
-        f"QUESTION:\\n{question}\\n\\nAnswer:"
+        "Return a short answer, not an explanation.\n\n"
+        f"MEMORY:\n{memory or '(no chunks retrieved)'}\n\n"
+        f"QUESTION:\n{question}\n\nAnswer:"
     )
 
 
@@ -132,7 +132,7 @@ def main():
     destination.parent.mkdir(parents=True, exist_ok=True)
     with destination.open("w", encoding="utf-8") as handle:
         for prediction in predictions:
-            handle.write(json.dumps(prediction, ensure_ascii=False) + "\\n")
+            handle.write(json.dumps(prediction, ensure_ascii=False) + "\n")
     print(json.dumps({
         "predictions": len(predictions),
         "contexts": min(len(prepared), args.max_contexts),
