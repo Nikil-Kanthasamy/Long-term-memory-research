@@ -30,7 +30,7 @@ class MemoryAgentBenchPipelineTests(unittest.TestCase):
             encoding_for_model=lambda _model: FakeEncoding()
         )
         def fake_generate(prompt, system, max_output_tokens):
-            self.assertIn("precise benchmark QA reader", system.lower())
+            self.assertIn("precise benchmark qa reader", system.lower())
             if "capital of France" in prompt:
                 return "Answer: Paris"
             if "capital of England" in prompt:
