@@ -8,6 +8,9 @@ on:
     paths:
       - .github/workflows/memoryagentbench-audit.yml
       - scripts/audit_memoryagentbench.py
+      - scripts/prepare_memoryagentbench.py
+      - scripts/evaluate_memoryagentbench_lexical_coverage.py
+      - tests/test_memoryagentbench_lexical_coverage.py
 
 permissions:
   contents: read
@@ -40,6 +43,11 @@ jobs:
         run: |
           python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-prepared/accurate-retrieval.jsonl
           python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Conflict_Resolution.jsonl --split Conflict_Resolution --output data/memoryagentbench-prepared/conflict-resolution.jsonl
+
+      - name: Evaluate lexical evidence coverage
+        run: |
+          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-lexical-coverage.json
+          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl --output results/memoryagentbench-conflict-resolution-lexical-coverage.json
 
       - name: Audit both splits
         run: |
@@ -87,7 +95,32 @@ jobs:
                       f"| {source} | {rows} | {questions} | {sessions} | {turns} | {marked} |"
                   )
               lines.append("")
+          coverage_paths = [
+              Path("results/memoryagentbench-accurate-retrieval-lexical-coverage.json"),
+              Path("results/memoryagentbench-conflict-resolution-lexical-coverage.json"),
+          ]
           lines.extend([
+              "",
+              "### Literal answer-alias coverage (lexical diagnostic only)",
+              "",
+              "This measures whether a normalized gold answer alias appears in a BM25-ranked chunk. It is not semantic evidence recall or answer accuracy.",
+              "",
+              "| Split | Source | Questions | BM25@1 | BM25@5 | BM25@10 | Full context |",
+              "|---|---|---:|---:|---:|---:|---:|",
+          ])
+          for path in coverage_paths:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              split = path.name.replace("memoryagentbench-", "").replace("-lexical-coverage.json", "")
+              for source, measures in report["sources"].items():
+                  lines.append(
+                      f"| {split} | {source} | {measures['full_context']['questions']} "
+                      f"| {measures['bm25_top_1']['coverage']:.3f} "
+                      f"| {measures['bm25_top_5']['coverage']:.3f} "
+                      f"| {measures['bm25_top_10']['coverage']:.3f} "
+                      f"| {measures['full_context']['coverage']:.3f} |"
+                  )
+          lines.extend([
+              "",
               "Raw JSONL benchmark exports are intentionally not uploaded or committed.",
               "Only aggregate counts and structural audit reports are retained.",
           ])
@@ -100,6 +133,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: memoryagentbench-aggregate-audits
-          path: results/memoryagentbench-*-audit.json
+          path: results/memoryagentbench-*.json
           if-no-files-found: error
           retention-days: 14
