@@ -1,0 +1,204 @@
+"""Validate human evidence annotations and score ranked chunk lists.
+
+All inputs may contain benchmark text and must remain local. Reports contain
+aggregate counts only. Ranking JSONL records contain stable QA identifiers and
+ordered chunk indices, never retrieved text.
+"""
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
+VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
+
+
+def _qa_id(pair):
+    value = pair.get("qa_pair_id", pair.get("qa_pair_ids"))
+    if value is None:
+        raise ValueError("prepared QA pair is missing qa_pair_id metadata")
+    return str(value)
+
+
+def _identity(record):
+    return tuple(record.get(field) for field in IDENTITY_FIELDS)
+
+
+def build_prepared_index(prepared_rows):
+    index = {}
+    for context in prepared_rows:
+        chunks = context.get("chunks")
+        if not isinstance(chunks, list) or not chunks or not all(isinstance(x, str) for x in chunks):
+            raise ValueError("prepared context must contain a non-empty string chunks list")
+        for pair in context.get("qa_pairs", []):
+            key = (context.get("split"), context.get("source"),
+                   context.get("context_index"), _qa_id(pair))
+            if key in index:
+                raise ValueError(f"duplicate prepared QA identity: {key}")
+            index[key] = (context, pair)
+    return index
+
+
+def validate_annotations(prepared_rows, annotations):
+    """Validate annotation identities, statuses, evidence sets, and exact offsets."""
+    prepared = build_prepared_index(prepared_rows)
+    seen = set()
+    for annotation in annotations:
+        key = _identity(annotation)
+        if key in seen:
+            raise ValueError(f"duplicate annotation identity: {key}")
+        seen.add(key)
+        if key not in prepared:
+            raise ValueError(f"annotation does not match a prepared QA pair: {key}")
+        if annotation.get("annotation_status") not in VALID_STATUSES:
+            raise ValueError(f"invalid annotation_status for {key}")
+        context, _ = prepared[key]
+        chunks = context["chunks"]
+        evidence_sets = annotation.get("evidence_sets")
+        if not isinstance(evidence_sets, list):
+            raise ValueError(f"evidence_sets must be a list for {key}")
+        if annotation["annotation_status"] == "answerable" and not evidence_sets:
+            raise ValueError(f"answerable annotation has no evidence sets: {key}")
+        if annotation["annotation_status"] != "answerable" and evidence_sets:
+            raise ValueError(f"non-answerable annotation must have empty evidence_sets: {key}")
+        if annotation["annotation_status"] != "answerable" and not annotation.get("reason_code"):
+            raise ValueError(f"non-answerable annotation needs reason_code: {key}")
+        set_ids = set()
+        for evidence_set in evidence_sets:
+            set_id = evidence_set.get("set_id")
+            if not isinstance(set_id, str) or not set_id or set_id in set_ids:
+                raise ValueError(f"missing or duplicate evidence set id for {key}")
+            set_ids.add(set_id)
+            spans = evidence_set.get("spans")
+            if not isinstance(spans, list) or not spans:
+                raise ValueError(f"evidence set has no spans for {key}")
+            span_keys = set()
+            for span in spans:
+                chunk_index = span.get("chunk_index")
+                start = span.get("start_char")
+                end = span.get("end_char")
+                if (isinstance(chunk_index, bool) or not isinstance(chunk_index, int)
+                        or not 0 <= chunk_index < len(chunks)):
+                    raise ValueError(f"invalid chunk_index for {key}")
+                if (isinstance(start, bool) or not isinstance(start, int)
+                        or isinstance(end, bool) or not isinstance(end, int)
+                        or not 0 <= start < end <= len(chunks[chunk_index])):
+                    raise ValueError(f"invalid character offsets for {key}")
+                if span.get("role") not in (None, "supporting"):
+                    raise ValueError(f"unsupported span role for {key}")
+                span_key = (chunk_index, start, end)
+                if span_key in span_keys:
+                    raise ValueError(f"duplicate span in evidence set for {key}")
+                span_keys.add(span_key)
+    return {"prepared_questions": len(prepared), "annotations": len(annotations),
+            "unannotated_questions": len(prepared) - len(annotations)}
+
+
+def score_evidence(prepared_rows, annotations, rankings, ks=(1, 5, 10)):
+    """Score top-K rankings against annotated sufficient evidence sets."""
+    validate_annotations(prepared_rows, annotations)
+    prepared = build_prepared_index(prepared_rows)
+    ranking_map = {}
+    for ranking in rankings:
+        key = _identity(ranking)
+        condition = ranking.get("condition")
+        indices = ranking.get("ranked_chunk_indices")
+        if key not in prepared:
+            raise ValueError(f"ranking does not match a prepared QA pair: {key}")
+        if not isinstance(condition, str) or not condition:
+            raise ValueError("ranking condition must be a non-empty string")
+        if not isinstance(indices, list):
+            raise ValueError(f"ranked_chunk_indices must be a list for {key}")
+        chunk_count = len(prepared[key][0]["chunks"])
+        if (any(isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < chunk_count for i in indices)
+                or len(indices) != len(set(indices))):
+            raise ValueError(f"invalid or duplicate ranked chunk index for {key}")
+        rank_key = (key, condition)
+        if rank_key in ranking_map:
+            raise ValueError(f"duplicate ranking condition for {key}: {condition}")
+        ranking_map[rank_key] = indices
+
+    totals = defaultdict(lambda: defaultdict(lambda: {
+        "questions": 0, "evidence_set_hits": 0, "gold_chunks_retrieved": 0,
+        "gold_chunks_total": 0, "mrr_sum": 0.0,
+    }))
+    answerable = [a for a in annotations if a["annotation_status"] == "answerable"]
+    conditions = sorted({condition for _, condition in ranking_map})
+    for annotation in answerable:
+        key = _identity(annotation)
+        context = prepared[key][0]
+        for condition in conditions:
+            ranked = ranking_map.get((key, condition))
+            if ranked is None:
+                raise ValueError(f"missing ranking for annotated QA and condition: {key}, {condition}")
+            ranks = {chunk_index: rank + 1 for rank, chunk_index in enumerate(ranked)}
+            distinct_gold = {span["chunk_index"] for es in annotation["evidence_sets"] for span in es["spans"]}
+            for k in ks:
+                bucket = totals[condition][k]
+                bucket["questions"] += 1
+                top = set(ranked[:k])
+                bucket["gold_chunks_retrieved"] += len(distinct_gold & top)
+                bucket["gold_chunks_total"] += len(distinct_gold)
+                complete_ranks = []
+                for evidence_set in annotation["evidence_sets"]:
+                    required = {span["chunk_index"] for span in evidence_set["spans"]}
+                    if required and required.issubset(ranks) and all(ranks[i] <= k for i in required):
+                        complete_ranks.append(max(ranks[i] for i in required))
+                if complete_ranks:
+                    bucket["evidence_set_hits"] += 1
+                    bucket["mrr_sum"] += 1.0 / min(complete_ranks)
+    report = {"metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
+              "answerable_questions": len(answerable),
+              "non_answerable_status_counts": {},
+              "conditions": {}}
+    for status in sorted(VALID_STATUSES - {"answerable"}):
+        report["non_answerable_status_counts"][status] = sum(
+            a["annotation_status"] == status for a in annotations)
+    for condition, by_k in sorted(totals.items()):
+        report["conditions"][condition] = {}
+        for k, counts in sorted(by_k.items()):
+            n = counts["questions"]
+            report["conditions"][condition][f"top_{k}"] = {
+                "questions": n,
+                "evidence_set_hit_rate": counts["evidence_set_hits"] / n if n else 0.0,
+                "gold_chunk_recall": (counts["gold_chunks_retrieved"] / counts["gold_chunks_total"]
+                                      if counts["gold_chunks_total"] else 0.0),
+                "evidence_set_mrr": counts["mrr_sum"] / n if n else 0.0,
+            }
+    return report
+
+
+def read_jsonl(path):
+    rows = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_no}: invalid JSON") from exc
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared", required=True, help="local prepared JSONL")
+    parser.add_argument("--annotations", required=True, help="local annotation JSONL")
+    parser.add_argument("--rankings", help="local ranking JSONL; omit for validation only")
+    parser.add_argument("--output", required=True, help="aggregate JSON report")
+    args = parser.parse_args()
+    prepared = read_jsonl(args.prepared)
+    annotations = read_jsonl(args.annotations)
+    if args.rankings:
+        report = score_evidence(prepared, annotations, read_jsonl(args.rankings))
+    else:
+        report = {"validation": validate_annotations(prepared, annotations)}
+    destination = Path(args.output)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()
