@@ -184,9 +184,11 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000):
         report["conditions"][condition] = metrics
 
     if len(conditions) >= 2:
-        baseline = conditions[0]
+        baseline = "oracle" if "oracle" in conditions else conditions[0]
         baseline_map = {row["qa_key"]: row for row in scored[baseline]}
-        for condition in conditions[1:]:
+        for condition in conditions:
+            if condition == baseline:
+                continue
             other_map = {row["qa_key"]: row for row in scored[condition]}
             differences = []
             for key in sorted(baseline_map):
