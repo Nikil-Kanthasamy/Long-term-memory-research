@@ -66,7 +66,7 @@ Neither task alone establishes general-purpose personal-assistant quality. Memor
 ## Implementation sequence
 
 1. Inspect the pinned dataset rows and source metadata; establish the exact EventQA and FactConsolidation subsets and query counts.
-2. Export each split to JSONL with Hugging Face Datasets and run `python scripts/audit_memoryagentbench.py <split.jsonl> --split Accurate_Retrieval --output <audit.json>`. The standard-library audit checks source counts, question/answer alignment, duplicate QA-pair IDs, optional metadata alignment, nested session-turn structure, and answer-marked turns; its output contains aggregate metadata only and never writes benchmark text. It is a structural audit, not proof of chronological correctness or answerability.
+2. Install the optional reader (`python -m pip install 'datasets>=3,<5'`), then export the pinned upstream data locally with `python scripts/export_memoryagentbench.py --output-dir data/memoryagentbench-local`. The exporter pins revision `00d1946269e29b41eed74511997afa8171b91e08` and defaults to `Accurate_Retrieval` and `Conflict_Resolution`. Run `python scripts/audit_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output results/memoryagentbench-accurate-retrieval-audit.json` (and repeat for Conflict_Resolution). The standard-library audit checks source counts, question/answer alignment, duplicate QA-pair IDs, optional metadata alignment, nested session-turn structure, and answer-marked turns; its output contains aggregate metadata only and never writes benchmark text. It is a structural audit, not proof of chronological correctness or answerability.
 3. Add deterministic baseline evaluation for incremental BM25 retrieval and versioned-fact conflict resolution.
 4. Add tests for future-chunk leakage, group splits, duplicate facts, and update ordering.
 5. Run the benchmark once with frozen settings and publish all exclusions and per-task outcomes.
@@ -88,3 +88,6 @@ A standard-library JSONL audit utility and synthetic unit tests are now in the r
 The audit deliberately separates the three new-source labels (`event_qa`, `fact_mh`, `fact_sh`) from all other sources. It reports context-row and question counts separately, validates question/answer and `qa_pair_ids` alignment, detects duplicate pair IDs across rows, traverses the nested `haystack_sessions` structure, and reports `has_answer` annotations. It does not retain or emit context, question, answer, or turn text.
 
 **Not yet done:** the actual upstream parquet files have not yet been exported and audited. Therefore no actual EventQA/FactConsolidation row counts, question counts, or annotation coverage are claimed here. The pinned revision is the data-bearing commit; the current dataset card may continue to change independently.
+
+
+The exporter is implemented as `scripts/export_memoryagentbench.py`. It writes only to the locally ignored `data/` directory; do not commit exported JSONL because it contains benchmark context, questions, and answers. The audit outputs aggregate counts and should be stored under the ignored `results/` directory.
