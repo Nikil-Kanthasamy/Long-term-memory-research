@@ -54,8 +54,11 @@ def score_prediction(prediction, aliases):
     parsed = parse_output(prediction)
     normalized_prediction = normalize_answer(parsed or "")
     normalized_aliases = [normalize_answer(value) for value in _aliases(aliases)]
-    if not normalized_aliases:
-        raise ValueError("Each question must have at least one string answer alias")
+    if not normalized_aliases or not any(normalized_aliases):
+        raise ValueError(
+            "Each question must have at least one non-empty normalized string answer alias"
+        )
+    normalized_aliases = [alias for alias in normalized_aliases if alias]
     exact = max(normalized_prediction == alias for alias in normalized_aliases)
     substring = max(alias in normalized_prediction for alias in normalized_aliases)
     return {"exact_match": int(exact), "substring_exact_match": int(substring)}
@@ -82,7 +85,7 @@ def _percentile(sorted_values, probability):
 def _cluster_bootstrap(rows, metric, seed, resamples):
     groups = defaultdict(list)
     for row in rows:
-        groups[(row["source"], row["context_index"])].append(row[metric])
+        groups[(row.get("split"), row["source"], row["context_index"])].append(row[metric])
     cluster_ids = sorted(groups)
     if not cluster_ids:
         return [None, None]
@@ -97,6 +100,8 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
 
 
 def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False):
+    if resamples < 1:
+        raise ValueError("resamples must be positive")
     gold = {}
     for context in prepared_rows:
         source = context["source"]
@@ -132,7 +137,8 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
         raise ValueError(f"prediction coverage mismatch: unknown QA keys={len(unknown)}")
     prepared_question_count = len(gold)
     prepared_context_count = len({
-        (value["source"], value["context_index"]) for value in gold.values()
+        (key[0], value["source"], value["context_index"])
+        for key, value in gold.items()
     })
     if allow_partial:
         if not predictions:
@@ -153,6 +159,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
             metrics = score_prediction(prediction, reference["answers"])
             scored[condition].append({
                 "qa_key": key,
+                "split": key[0],
                 "source": reference["source"],
                 "context_index": reference["context_index"],
                 "exact_match": metrics["exact_match"],
@@ -168,7 +175,10 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
         "questions_prepared": prepared_question_count,
         "contexts_prepared": prepared_context_count,
         "questions_scored": len(gold),
-        "contexts_scored": len({(v["source"], v["context_index"]) for v in gold.values()}),
+        "contexts_scored": len({
+            (key[0], value["source"], value["context_index"])
+            for key, value in gold.items()
+        }),
         "coverage_fraction": len(gold) / prepared_question_count if prepared_question_count else 0.0,
         "conditions": {},
         "paired_differences": {},
@@ -192,7 +202,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
         metrics["by_source"] = by_source
         metrics["questions"] = len(rows)
         metrics["contexts"] = len({
-            (row["source"], row["context_index"]) for row in rows
+            (row["split"], row["source"], row["context_index"]) for row in rows
         })
         report["conditions"][condition] = metrics
 
@@ -208,6 +218,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                 left = baseline_map[key]
                 right = other_map[key]
                 differences.append({
+                    "split": left["split"],
                     "source": left["source"],
                     "context_index": left["context_index"],
                     "substring_exact_match": right["substring_exact_match"] - left["substring_exact_match"],
