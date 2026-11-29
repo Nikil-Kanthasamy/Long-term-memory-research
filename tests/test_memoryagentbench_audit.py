@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from audit_memoryagentbench import audit_rows
 
 
-def make_row(source="event_qa", pair_id="qa-1"):
+def make_row(source="eventqa_full", pair_id="qa-1"):
     return {
         "context": "private synthetic context",
         "questions": ["synthetic question"],
@@ -27,12 +27,12 @@ def make_row(source="event_qa", pair_id="qa-1"):
 
 class MemoryAgentBenchAuditTests(unittest.TestCase):
     def test_counts_primary_sources_without_emitting_text(self):
-        rows = [make_row(), make_row("fact_mh", "qa-2"), make_row("longmemeval", "qa-3")]
+        rows = [make_row(), make_row("factconsolidation_mh_32k", "qa-2"), make_row("longmemeval_s*", "qa-3")]
         result = audit_rows(rows)
         self.assertEqual(result["rows"], 3)
         self.assertEqual(result["questions"], 3)
-        self.assertEqual(result["sources"]["event_qa"], 1)
-        self.assertEqual(result["sources"]["fact_mh"], 1)
+        self.assertEqual(result["sources"]["eventqa_full"], 1)
+        self.assertEqual(result["sources"]["factconsolidation_mh_32k"], 1)
         self.assertEqual(result["primary_source_rows"], 2)
         self.assertEqual(result["primary_source_questions"], 2)
         self.assertEqual(result["excluded_source_rows"], 1)
