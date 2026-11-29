@@ -12,7 +12,7 @@ import string
 from collections import defaultdict
 from pathlib import Path
 
-ARTICLE_RE = re.compile(r"\\b(a|an|the)\\b")
+ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
 
 def normalize_answer(text):
