@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
-    iter_requests,
+    iter_requests, replay_chunks_with_extraction,
 )
 import run_memoryagentbench_reader as reader
 
@@ -109,6 +109,24 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertEqual(len(rows), 2)
             self.assertEqual({row["condition"] for row in rows}, {"oracle", "bm25"})
             generate.assert_called_once()
+
+    def test_extraction_replay_preserves_correction_lineage_in_chunk_order(self):
+        chunks = ["I currently use TensorFlow for the project.",
+                  "Correction: I now use PyTorch for the project."]
+        first = {"content": "Uses TensorFlow for the project", "category": "project"}
+        second = {"content": "Uses PyTorch for the project", "category": "project", "supersedes_id": 1}
+        with patch("src.ltm.memory.extract_memories", side_effect=[[first], [second]]), \
+             patch("src.ltm.memory.embed", return_value=None):
+            events = replay_chunks_with_extraction(self.store, "alice", chunks)
+        self.assertEqual([event["chunk_index"] for event in events], [0, 1])
+        self.assertEqual([event["memories_saved"] for event in events], [1, 1])
+        active = self.store.active_memories("alice")
+        self.assertEqual([row["content"] for row in active], ["Uses PyTorch for the project"])
+        history = self.store.memory_history("alice", active[0]["id"])
+        self.assertEqual([row["content"] for row in history], [
+            "Uses TensorFlow for the project", "Uses PyTorch for the project"
+        ])
+        self.assertEqual(len(self.store.search_turns("alice", "project")), 2)
 
     def test_sqlite_memory_store_arm_replays_chunks_in_order_and_retrieves(self):
         prepared = [{
