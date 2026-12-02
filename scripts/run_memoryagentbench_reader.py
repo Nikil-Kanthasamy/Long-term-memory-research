@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.config import load_env_file
 from src.ltm.llm import generate
+from src.ltm.memory import remember
 from src.ltm.longmemeval import _bm25_scores
 from src.ltm.store import MemoryStore
 
@@ -48,6 +49,25 @@ def replay_chunks_into_store(store, user_id, chunks):
         )
         memory_to_chunk.setdefault(memory_id, index)
     return memory_to_chunk
+
+
+def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None):
+    """Replay chunks in source order through the real extraction/versioning pipeline.
+
+    The default path calls Gemini-backed remember. Tests can inject a
+    deterministic function. Each chunk becomes its own turn so extracted facts
+    retain provenance and later corrections can supersede earlier memories.
+    """
+    ingest = remember_fn or remember
+    events = []
+    for index, chunk in enumerate(chunks):
+        turn_id, saved_count = ingest(store, user_id, chunk)
+        events.append({
+            "chunk_index": index,
+            "turn_id": turn_id,
+            "memories_saved": saved_count,
+        })
+    return events
 
 
 def select_condition_context(condition, question, chunks, top_k=5,
