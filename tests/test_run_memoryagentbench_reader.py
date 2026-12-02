@@ -4,7 +4,6 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
@@ -14,7 +13,6 @@ from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
 )
 import run_memoryagentbench_reader as reader
-)
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
