@@ -171,7 +171,9 @@ def score_evidence(
 
     totals = defaultdict(lambda: defaultdict(_empty_counts))
     subgroup_totals = defaultdict(
-        lambda: defaultdict(lambda: defaultdict(_empty_counts))
+        lambda: defaultdict(
+            lambda: defaultdict(lambda: defaultdict(_empty_counts))
+        )
     )
     answerable = [row for row in annotations if row["annotation_status"] == "answerable"]
     conditions = sorted({condition for _, condition in ranking_map})
