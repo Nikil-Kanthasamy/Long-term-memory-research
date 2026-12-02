@@ -4,7 +4,7 @@ import json
 import random
 from pathlib import Path
 
-from .content import create_content, editorial_review
+from .content import create_content, editorial_review, revise_content
 
 RATING_FIELDS = (
     "relevance", "personalization", "factual_consistency", "style_consistency",
@@ -57,9 +57,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             result = create_content(store, user_id, use_memory=use_memory, **common)
             blind_id = next(blind_id_iter)
             filename = f"{blind_id}.md"
-            (drafts_dir / filename).write_text(
-                result["content"].rstrip() + "\n", encoding="utf-8"
-            )
+            final_content = result["content"]
             record = {
                 "blind_draft_id": blind_id,
                 "case_id": case.get("id", f"case-{index:03d}"),
@@ -71,9 +69,28 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 "memory_ids": result["memory_ids"],
             }
             if condition == "memory_plus_review":
-                record["editorial_review"] = editorial_review(
-                    result["content"], generator=generator
+                review = editorial_review(result["content"], generator=generator)
+                review_text = json.dumps(review, ensure_ascii=False, indent=2)
+                pre_review_path = output / "intermediate"
+                pre_review_path.mkdir(parents=True, exist_ok=True)
+                pre_review_filename = f"{blind_id}.pre-review.md"
+                (pre_review_path / pre_review_filename).write_text(
+                    result["content"].rstrip() + "\n", encoding="utf-8"
                 )
+                final_content = revise_content(
+                    result["content"],
+                    "Apply the following editorial review to improve the draft. "
+                    "Preserve supported facts, do not introduce unsupported claims, "
+                    "and keep the original brief, audience, and tone.\n\n"
+                    + review_text,
+                    generator=generator,
+                )
+                record["editorial_review"] = review
+                record["pre_review_draft_file"] = f"intermediate/{pre_review_filename}"
+            (drafts_dir / filename).write_text(
+                final_content.rstrip() + "\n", encoding="utf-8"
+            )
+            record["review_applied"] = condition == "memory_plus_review"
             records.append(record)
 
     with (output / "manifest.jsonl").open("w", encoding="utf-8") as handle:
