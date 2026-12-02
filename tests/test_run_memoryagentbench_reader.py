@@ -1,5 +1,10 @@
+import json
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
@@ -7,6 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
+)
+import run_memoryagentbench_reader as reader
 )
 
 
@@ -69,6 +76,40 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertGreater(plan["estimated_input_tokens_gpt4o"], 0)
         self.assertIsNone(plan["price_estimate"])
         generate.assert_not_called()
+
+    def test_cli_resume_loads_checkpoint_and_appends_only_missing_prediction(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            prepared_path = Path(tmp) / "prepared.jsonl"
+            output_path = Path(tmp) / "predictions.jsonl"
+            prepared_path.write_text(
+                json.dumps(prepared[0]) + "\\n", encoding="utf-8"
+            )
+            existing = {
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
+                "condition": "oracle", "prediction": "Answer: Paris",
+            }
+            output_path.write_text(json.dumps(existing) + "\\n", encoding="utf-8")
+            fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+            args = [
+                "reader", "--prepared", str(prepared_path),
+                "--output", str(output_path), "--resume",
+            ]
+            with patch("sys.argv", args), \\
+                 patch.object(reader, "load_encoding", return_value=fake_encoding), \\
+                 patch.object(reader, "load_env_file"), \\
+                 patch.object(reader, "generate", return_value="Answer: Paris") as generate, \\
+                 redirect_stdout(StringIO()):
+                reader.main()
+            rows = reader.load_jsonl(output_path)
+            self.assertEqual(len(rows), 2)
+            self.assertEqual({row["condition"] for row in rows}, {"oracle", "bm25"})
+            generate.assert_called_once()
 
     def test_prompt_contains_question_and_chunk_evidence(self):
         prompt = build_reader_prompt("Where is Paris?", [(2, "Paris is in France.", 1.2)])
