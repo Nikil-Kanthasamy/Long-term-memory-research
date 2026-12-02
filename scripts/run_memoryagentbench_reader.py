@@ -197,7 +197,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
 def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                  max_contexts=1, limit_per_context=1, max_input_tokens=900000,
                  completed_keys=None, encoding=None):
-    """Estimate all remaining calls/tokens without making any model requests."""
+    """Estimate answer and extraction requests without making model calls."""
     if min(top_k, max_contexts, limit_per_context, max_input_tokens) < 1:
         raise ValueError("top_k, limits, and max_input_tokens must be positive")
     encoding = encoding or load_encoding()
@@ -208,34 +208,62 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
     }
     skipped = 0
     total_tokens = 0
+    contexts_needing_extraction = set()
     for identity, metadata, prompt in iter_requests(
         prepared, conditions, top_k, max_contexts, limit_per_context
     ):
         if identity in completed_keys:
             skipped += 1
             continue
-        estimated_tokens = len(encoding.encode(SYSTEM + "\n" + prompt))
-        if estimated_tokens > max_input_tokens:
+        estimate = len(encoding.encode(SYSTEM + "\n" + prompt))
+        if estimate > max_input_tokens:
             raise ValueError(
-                f"{metadata['condition']} prompt estimate {estimated_tokens} exceeds "
+                f"{metadata['condition']} prompt estimate {estimate} exceeds "
                 f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
             )
         bucket = by_condition[metadata["condition"]]
         bucket["requests"] += 1
-        bucket["estimated_input_tokens_gpt4o"] += estimated_tokens
-        total_tokens += estimated_tokens
+        bucket["estimated_input_tokens_gpt4o"] += estimate
+        total_tokens += estimate
+        if metadata["condition"] == "ltm_extracted_memory":
+            contexts_needing_extraction.add((
+                metadata["split"], metadata.get("source"), metadata["context_index"]
+            ))
+
+    extraction = {"requests": 0, "estimated_input_tokens_gpt4o": 0}
+    extraction_contexts = 0
+    if "ltm_extracted_memory" in conditions:
+        for context in prepared[:max_contexts]:
+            key = (context.get("split"), context.get("source"), context.get("context_index"))
+            if key not in contexts_needing_extraction:
+                continue
+            extraction_contexts += 1
+            for chunk in context["chunks"]:
+                estimate = len(encoding.encode(
+                    EXTRACTION_SYSTEM + "\nEXISTING ACTIVE MEMORIES: []\n\nNEW CONVERSATION:\n" + chunk
+                ))
+                extraction["requests"] += 1
+                extraction["estimated_input_tokens_gpt4o"] += estimate
+        total_tokens += extraction["estimated_input_tokens_gpt4o"]
+
+    qa_requests = sum(item["requests"] for item in by_condition.values())
     return {
         "contexts_in_scope": min(len(prepared), max_contexts),
         "conditions": list(conditions),
         "completed_requests_skipped": skipped,
-        "remaining_requests": sum(x["requests"] for x in by_condition.values()),
+        "remaining_requests": qa_requests + extraction["requests"],
+        "remaining_qa_requests": qa_requests,
+        "extraction": {
+            **extraction,
+            "contexts_replayed": extraction_contexts,
+            "note": "Extraction token estimate uses an empty active-memory list; actual prompts may be larger as memory accumulates.",
+        },
         "estimated_input_tokens_gpt4o": total_tokens,
         "by_condition": by_condition,
         "tokenizer": "gpt-4o-mini via tiktoken; estimate only, not Gemini's exact tokenizer",
         "price_estimate": None,
         "price_note": "No price estimate: actual Gemini model/pricing and tokenizer must be confirmed separately.",
     }
-
 
 def run(prepared, conditions=("oracle", "bm25"), top_k=5,
         max_contexts=1, limit_per_context=1, max_input_tokens=900000,
@@ -244,7 +272,8 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
     completed_keys = set(completed_keys or ())
     predictions = []
     for identity, metadata, prompt in iter_requests(
-        prepared, conditions, top_k, max_contexts, limit_per_context
+        prepared, conditions, top_k, max_contexts, limit_per_context,
+        replay_extraction=True,
     ):
         if identity in completed_keys:
             continue
