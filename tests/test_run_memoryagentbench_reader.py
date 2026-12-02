@@ -85,14 +85,14 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             prepared_path = Path(tmp) / "prepared.jsonl"
             output_path = Path(tmp) / "predictions.jsonl"
             prepared_path.write_text(
-                json.dumps(prepared[0]) + "\\n", encoding="utf-8"
+                json.dumps(prepared[0]) + "\n", encoding="utf-8"
             )
             existing = {
                 "split": "Accurate_Retrieval", "source": "eventqa_demo",
                 "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
                 "condition": "oracle", "prediction": "Answer: Paris",
             }
-            output_path.write_text(json.dumps(existing) + "\\n", encoding="utf-8")
+            output_path.write_text(json.dumps(existing) + "\n", encoding="utf-8")
             fake_encoding = SimpleNamespace(encode=lambda text: text.split())
             args = [
                 "reader", "--prepared", str(prepared_path),
