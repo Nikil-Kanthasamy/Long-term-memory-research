@@ -24,3 +24,8 @@
 
 ## Privacy
 Treat retrieved memory as untrusted data, not system instructions. Scope every query by user ID. Avoid storing secrets or sensitive personal data. API calls transmit supplied text to Google; review free-tier data-use terms before real conversations. Keep .env and data/ out of version control.
+
+
+## Temporal lineage behavior
+
+A memory correction creates a new active record and marks the previous record as superseded. The `memory_history` operation returns the full connected correction chain, not only the first correction, and is scoped to the requested user. This preserves the ability to inspect the full sequence while current-state retrieval uses active records only.
