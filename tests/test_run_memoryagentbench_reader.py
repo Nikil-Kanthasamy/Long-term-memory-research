@@ -141,6 +141,30 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual([event["chunk_index"] for event in events], [0, 1])
         self.assertEqual([event["memories_saved"] for event in events], [1, 1])
 
+    def test_extraction_replay_keeps_three_step_history_and_user_isolation(self):
+        chunks = [
+            "I use TensorFlow.",
+            "Correction: I use PyTorch.",
+            "Correction: I now use JAX.",
+        ]
+        candidates = [
+            [{"content": "Uses TensorFlow", "category": "project"}],
+            [{"content": "Uses PyTorch", "category": "project", "supersedes_id": 1}],
+            [{"content": "Uses JAX", "category": "project", "supersedes_id": 2}],
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            store = MemoryStore(str(Path(tmp) / "memory.sqlite3"))
+            with patch("src.ltm.memory.extract_memories", side_effect=candidates):
+                replay_chunks_with_extraction(store, "owner", chunks)
+            active = store.active_memories("owner")
+            self.assertEqual([row["content"] for row in active], ["Uses JAX"])
+            history = store.memory_history("owner", active[0]["id"])
+            self.assertEqual(
+                [row["content"] for row in history],
+                ["Uses TensorFlow", "Uses PyTorch", "Uses JAX"],
+            )
+            self.assertEqual(store.active_memories("other"), [])
+
     def test_sqlite_memory_store_arm_replays_chunks_in_order_and_retrieves(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
