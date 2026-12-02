@@ -59,9 +59,6 @@ def select_condition_context(condition, question, chunks, top_k=5,
     if condition == "ltm_lexical_store":
         if memory_store is None:
             raise ValueError("ltm_lexical_store requires an incrementally populated store")
-        memory_to_chunk = {
-            row["id"]: index for index, row in enumerate(chunks)
-        } if False else None
         results = memory_store.search(user_id, question, limit=top_k, mode="lexical")
         return [
             (memory["chunk_index"], memory["content"], memory["score"])
