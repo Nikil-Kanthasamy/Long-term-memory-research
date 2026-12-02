@@ -14,6 +14,7 @@ from run_memoryagentbench_reader import (
     iter_requests, replay_chunks_with_extraction,
 )
 import run_memoryagentbench_reader as reader
+from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
@@ -115,18 +116,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                   "Correction: I now use PyTorch for the project."]
         first = {"content": "Uses TensorFlow for the project", "category": "project"}
         second = {"content": "Uses PyTorch for the project", "category": "project", "supersedes_id": 1}
-        with patch("src.ltm.memory.extract_memories", side_effect=[[first], [second]]), \
-             patch("src.ltm.memory.embed", return_value=None):
-            events = replay_chunks_with_extraction(self.store, "alice", chunks)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = MemoryStore(str(Path(tmp) / "memory.sqlite3"))
+            with patch("src.ltm.memory.extract_memories", side_effect=[[first], [second]]), \
+                 patch("src.ltm.memory.embed", return_value=None):
+                events = replay_chunks_with_extraction(store, "alice", chunks)
+            active = store.active_memories("alice")
+            self.assertEqual([row["content"] for row in active], ["Uses PyTorch for the project"])
+            history = store.memory_history("alice", active[0]["id"])
+            self.assertEqual([row["content"] for row in history], [
+                "Uses TensorFlow for the project", "Uses PyTorch for the project"
+            ])
+            self.assertEqual(len(store.search_turns("alice", "project")), 2)
         self.assertEqual([event["chunk_index"] for event in events], [0, 1])
         self.assertEqual([event["memories_saved"] for event in events], [1, 1])
-        active = self.store.active_memories("alice")
-        self.assertEqual([row["content"] for row in active], ["Uses PyTorch for the project"])
-        history = self.store.memory_history("alice", active[0]["id"])
-        self.assertEqual([row["content"] for row in history], [
-            "Uses TensorFlow for the project", "Uses PyTorch for the project"
-        ])
-        self.assertEqual(len(self.store.search_turns("alice", "project")), 2)
 
     def test_sqlite_memory_store_arm_replays_chunks_in_order_and_retrieves(self):
         prepared = [{
