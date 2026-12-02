@@ -39,6 +39,24 @@ class MemoryStoreTests(unittest.TestCase):
         old = self.store.add_memory("bob", "Private fact")
         with self.assertRaises(ValueError):
             self.store.add_memory("alice", "Replacement", supersedes_id=old)
+    def test_memory_history_follows_entire_supersession_chain(self):
+        first = self.store.add_memory("alice", "Uses TensorFlow")
+        second = self.store.add_memory("alice", "Uses PyTorch", supersedes_id=first)
+        third = self.store.add_memory("alice", "Uses JAX", supersedes_id=second)
+        history = self.store.memory_history("alice", first)
+        self.assertEqual([row["id"] for row in history], [first, second, third])
+        self.assertEqual(self.store.memory_history("alice", third), history)
+    def test_memory_history_is_user_scoped(self):
+        first = self.store.add_memory("alice", "Alice original")
+        second = self.store.add_memory("alice", "Alice corrected", supersedes_id=first)
+        self.store.add_memory("bob", "Bob independent")
+        self.assertEqual(
+            [row["id"] for row in self.store.memory_history("bob", first)], []
+        )
+        self.assertEqual(
+            [row["id"] for row in self.store.memory_history("alice", second)],
+            [first, second],
+        )
     def test_temporal_filter(self):
         self.store.add_memory("alice", "Old project status", valid_from="2020-01-01T00:00:00+00:00",
                               valid_until="2021-01-01T00:00:00+00:00")
