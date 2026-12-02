@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -35,7 +36,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle"),
             ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "bm25"),
         }
-        with unittest.mock.patch("run_memoryagentbench_reader.generate") as generate:
+        with patch("run_memoryagentbench_reader.generate") as generate:
             predictions = run(
                 prepared, completed_keys=completed,
                 on_prediction=lambda row: self.fail("completed prediction was rerun"),
