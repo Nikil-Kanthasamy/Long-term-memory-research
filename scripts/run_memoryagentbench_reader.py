@@ -127,7 +127,7 @@ def load_encoding():
     return tiktoken.encoding_for_model("gpt-4o-mini")
 
 
-def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False):
+def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False, completed_keys=None):
     if len(set(conditions)) != len(conditions):
         raise ValueError("conditions must not contain duplicates")
     for context in prepared[:max_contexts]:
@@ -142,7 +142,15 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
 
         # The official protocol delivers all ordered chunks before querying the
         # context's QA pairs. Recreate that sequence with the actual SQLite store.
-        needs_store = bool({"ltm_lexical_store", "ltm_extracted_memory"} & set(conditions))
+        completed_keys = set(completed_keys or ())
+        extracted_work_remaining = any(
+            (context.get("split"), context.get("source"), context.get("context_index"),
+             str(pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))),
+             "ltm_extracted_memory") not in completed_keys
+            for question_index, pair in enumerate(qa_pairs[:limit_per_context])
+        )
+        needs_store = ("ltm_lexical_store" in conditions or
+                       ("ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining))
         temp = tempfile.TemporaryDirectory() if needs_store else None
         try:
             memory_store = None
@@ -152,7 +160,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                 memory_store = MemoryStore(str(Path(temp.name) / "benchmark.sqlite3"))
                 if "ltm_lexical_store" in conditions:
                     memory_to_chunk = replay_chunks_into_store(memory_store, user_id, chunks)
-                if "ltm_extracted_memory" in conditions and replay_extraction:
+                if "ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining:
                     events = replay_chunks_with_extraction(memory_store, user_id, chunks)
                     turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
                     memory_to_chunk.update({
@@ -273,7 +281,7 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
     predictions = []
     for identity, metadata, prompt in iter_requests(
         prepared, conditions, top_k, max_contexts, limit_per_context,
-        replay_extraction=True,
+        replay_extraction=True, completed_keys=completed_keys,
     ):
         if identity in completed_keys:
             continue
