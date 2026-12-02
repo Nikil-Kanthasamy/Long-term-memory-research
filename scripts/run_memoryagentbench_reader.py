@@ -54,14 +54,24 @@ def build_reader_prompt(question, selected_chunks):
     )
 
 
+def prediction_key(row):
+    """Stable identity for resuming without duplicating a paid request."""
+    return (
+        row.get("split"), row.get("source"), row.get("context_index"),
+        str(row.get("qa_pair_id")), row.get("condition"),
+    )
+
+
 def run(prepared, conditions=("oracle", "bm25"), top_k=5,
-        max_contexts=1, limit_per_context=1, max_input_tokens=900000):
+        max_contexts=1, limit_per_context=1, max_input_tokens=900000,
+        completed_keys=None, on_prediction=None):
     try:
         import tiktoken
     except ImportError as exc:
         raise SystemExit("Install optional token-estimation dependency: pip install tiktoken") from exc
     encoding = tiktoken.encoding_for_model("gpt-4o-mini")
     predictions = []
+    completed_keys = set(completed_keys or ())
     for context in prepared[:max_contexts]:
         chunks = context.get("chunks")
         qa_pairs = context.get("qa_pairs")
@@ -71,7 +81,12 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
             raise ValueError("prepared context has no QA pairs")
         for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
             question = pair["question"]
+            pair_id = pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))
             for condition in conditions:
+                identity = (context.get("split"), context.get("source"),
+                            context.get("context_index"), str(pair_id), condition)
+                if identity in completed_keys:
+                    continue
                 selected = select_condition_context(
                     condition, question, chunks, top_k=top_k
                 )
@@ -87,14 +102,20 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
                     system=SYSTEM,
                     max_output_tokens=128,
                 )
-                predictions.append({
+                prediction = {
                     "split": context["split"],
+                    "source": context.get("source"),
                     "context_index": context["context_index"],
                     "question_index": question_index,
+                    "qa_pair_id": str(pair_id),
                     "condition": condition,
                     "prediction": output,
                     "estimated_input_tokens_gpt4o": estimated_tokens,
-                })
+                }
+                predictions.append(prediction)
+                completed_keys.add(identity)
+                if on_prediction is not None:
+                    on_prediction(prediction)
     return predictions
 
 
@@ -102,6 +123,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--output", required=True, help="raw predictions JSONL under data/")
+    parser.add_argument("--resume", action="store_true",
+                        help="resume from existing JSONL output and append each completed prediction")
     parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25"),
                         default=["oracle", "bm25"])
     parser.add_argument("--top-k", type=int, default=5)
@@ -135,6 +158,8 @@ def main():
             handle.write(json.dumps(prediction, ensure_ascii=False) + "\n")
     print(json.dumps({
         "predictions": len(predictions),
+        "new_predictions": len(new_predictions),
+        "resumed": bool(args.resume),
         "contexts": min(len(prepared), args.max_contexts),
         "conditions": args.conditions,
         "output": str(destination),
