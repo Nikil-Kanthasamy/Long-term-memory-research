@@ -132,6 +132,36 @@ class MemoryStore:
             cur = db.execute("DELETE FROM memories WHERE user_id=? AND id=?", (user_id, memory_id))
             return cur.rowcount > 0
 
+    def delete_turn(self, user_id, turn_id):
+        """Erase a raw turn and every memory in its connected supersession lineage.
+
+        The operation is user-scoped and atomic. Removing a predecessor also
+        removes corrected descendants so the erased source cannot remain
+        represented by later versions of the same fact.
+        """
+        with self.connect() as db:
+            turn = db.execute(
+                "SELECT id FROM turns WHERE user_id=? AND id=?",
+                (user_id, int(turn_id)),
+            ).fetchone()
+            if turn is None:
+                return False
+            db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
+                    SELECT id, supersedes_id FROM memories
+                    WHERE user_id=? AND source_turn_id=?
+                    UNION
+                    SELECT m.id, m.supersedes_id FROM memories AS m
+                    JOIN lineage AS l
+                      ON m.supersedes_id=l.id OR l.supersedes_id=m.id
+                    WHERE m.user_id=?
+                )
+                DELETE FROM memories WHERE user_id=? AND id IN (
+                    SELECT id FROM lineage
+                )""", (user_id, int(turn_id), user_id, user_id))
+            db.execute("DELETE FROM turns WHERE user_id=? AND id=?",
+                       (user_id, int(turn_id)))
+            return True
+
     def search_turns(self, user_id, query, limit=5):
         query_terms = set(_terms(query))
         with self.connect() as db:
