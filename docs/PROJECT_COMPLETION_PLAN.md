@@ -1,0 +1,151 @@
+# Project completion plan
+
+**Project:** Long-Term Memory Model with content-creation integration  
+**Working branch:** `research/long-term-memory-starter`  
+**Status reviewed:** 3 December 2026  
+**Purpose:** define the remaining work and the evidence required before calling this project complete.
+
+This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
+
+## 1. Current baseline
+
+| Area | Current state | What remains before completion |
+|---|---|---|
+| Persistent store | SQLite conversation and memory records, migrations, user-scoped search | Full lifecycle/security review, migration tests, backup/restore and deletion verification |
+| Memory extraction | Gemini-based durable-fact extraction and consolidation | Error visibility, extraction quality evaluation, adversarial and correction tests |
+| Temporal memory | Versioning, supersession, validity windows, history/timeline | Strong chronological conflict-resolution tests and benchmark evidence |
+| Retrieval | BM25 default; semantic embeddings optional; LongMemEval-S, LoCoMo, PRAGMA research | Keep defaults evidence-led; evaluate answer quality separately from retrieval |
+| Content creation | Eight formats, optional memory context, revision, advisory review | Human quality ratings, factuality/privacy red-team tests, end-to-end release validation |
+| From-scratch LM | Small byte/BPE decoder-only Transformer, local training and memory prompting | Improve instruction following and unseen-fact generalization; do not integrate as default until it passes gates |
+| MemoryAgentBench | Pinned export, source audit, chunk preparation, lexical diagnostic, annotation schema/scorer, tiny reader pilot | Complete frozen EventQA and FactConsolidation answer evaluation; human evidence annotations still outstanding |
+| Packaging and release | CLI, docs, unit-test workflow, research branch and open PR | Reproducible install, full CI, privacy review, release notes, reviewed merge to `main` |
+
+### Important existing evidence
+
+- Cross-benchmark retrieval experiments show that retrieval changes are task-dependent. BM25 remains the default; neither broad nor selective stopword variants nor BM25+Jaccard RRF should be promoted globally on current evidence.
+- The from-scratch model is a research prototype, not a production content model. Earlier unseen-fact tests did not demonstrate exact-answer generalization. Retrieval finding the answer in memory is not proof the generator understood or used it.
+- The content-quality pilot has eight synthetic briefs. It defines a blind human-rating workflow but has no completed human ratings and therefore no evidence that memory improves content quality.
+- MemoryAgentBench's primary subset contains 15 EventQA context groups / 1,500 questions and 8 FactConsolidation context groups / 800 questions. Context groups—not individual questions—are the independent grouping unit. The existing tiny reader pilot is a pipeline smoke test, not benchmark performance.
+
+## 2. Workstreams and acceptance gates
+
+### A. Stabilize and protect the baseline
+
+**Acceptance criteria**
+- All standard-library unit tests pass on the active branch.
+- Optional PyTorch tests run in their dedicated workflow and are reported separately when dependencies are unavailable.
+- Every bug fix adds or restores a regression test.
+- No benchmark data, personal memory data, API keys, model checkpoints, or corpora are committed.
+- CI artifacts contain aggregate metrics only unless the artifact has been explicitly reviewed as safe.
+
+**Current action completed (3 Dec 2026):** repaired a malformed MemoryAgentBench evidence evaluator, restored the removed dataset-revision regression tests, fixed nested subgroup aggregation, and observed the branch unit-test workflow pass: [run 46957192073](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/46957192073).
+
+### B. Complete memory lifecycle correctness
+
+**Required test matrix**
+- Same-user retrieval and strict cross-user isolation.
+- Add, retrieve, deduplicate, supersede, inspect history, forget/delete, and restart persistence.
+- Old facts remain auditable but do not override current facts in present-state answers.
+- Historical questions can still retrieve superseded values with temporal context.
+- Invalid, stale, cross-user, and repeated supersession IDs are rejected safely.
+- Database migrations work from every supported prior schema.
+- Extraction/API failures are visible to callers and logs; a stored conversation turn must not silently look like successful memory extraction.
+- Hostile text in conversation/memory is treated as data, not executable instructions.
+
+**Release gate:** all behaviors covered by deterministic tests, with no external model calls required for the core storage/retrieval test suite.
+
+### C. Complete MemoryAgentBench
+
+**Frozen primary scope**
+- EventQA: 15 context groups / 1,500 questions.
+- FactConsolidation: 8 context groups / 800 questions.
+- Dataset revision: `00d1946269e29b41eed74511997afa8171b91e08`.
+- Keep all questions from a context group together. Preserve upstream chunk order and do not expose future chunks during incremental replay.
+
+**Required evaluation**
+1. Freeze code revision, prompts, model ID, decoding settings, retriever settings, chunking, and dataset revision.
+2. Make the reader resumable and checkpoint each prediction so interruptions do not cause duplicate paid calls.
+3. Record per-condition prediction coverage and estimated token/request budget before a full run.
+4. Run the official SubEM metric and strict normalized exact match for each condition, separately by task/source and context-size group.
+5. Report stale-answer, unsupported-answer, abstention, and update-correctness diagnostics for FactConsolidation.
+6. Keep oracle/full-context and retrieved-context results separate; do not describe answer score as retrieval recall.
+7. Complete blinded human evidence annotations before publishing evidence-retrieval metrics. Use at least two independent annotators on the pilot and adjudicate disagreements. Annotation files and benchmark text remain local.
+8. Report uncertainty at context-group level and state the small number of independent groups.
+
+**Cost boundary:** the full two-condition reader comparison over 2,300 QA pairs implies up to 4,600 generation requests before retries. Do not start that run without a reviewed request/token budget and available API credentials. Begin with a small smoke run, verify coverage/scoring, then execute the frozen full run.
+
+**Release gate:** complete paired predictions for every included QA key under every condition, valid official scoring, transparent exclusions, and no benchmark text in public artifacts.
+
+### D. Evaluate memory-aware content creation
+
+**Existing capability:** blog, article, social, email, newsletter, report, script, and product-description formats; memory retrieval can be disabled; drafts can be revised and editorially reviewed.
+
+**Required evaluation**
+- Run the existing synthetic pilot with a fresh test database and record model/version, prompt/config, date, request count, token use, latency, and estimated cost.
+- Obtain independent blind ratings for relevance, personalization, factual consistency, style consistency, completeness, readability, and unsupported-claim count.
+- Keep the provenance manifest hidden from reviewers and publish only aggregate results.
+- Add a distinct condition in which the advisory review is actually applied to revise a draft; the current `memory_plus_review` condition creates a review artifact but does not revise the draft.
+- Expand the brief set before making broad claims. Eight synthetic briefs are only a workflow pilot.
+- Add tests for private-memory leakage, irrelevant-memory interference, prompt injection, unsupported factual claims, and `--no-memory` behavior.
+
+**Release gate:** no quality-improvement claim until ratings are complete, paired analysis is reviewed, and limitations/sample size are reported.
+
+### E. Decide and validate the trained-model integration
+
+The current content creator uses the configured Gemini API. The separate local Transformer is not yet a suitable replacement. Do not wire an unreliable prototype into the default user-facing path simply to claim integration.
+
+**Required path**
+1. Define target use: memory extraction, memory-grounded QA, content drafting, or a narrower component. These are different tasks and need separate metrics.
+2. Establish a frozen hosted-model baseline on held-out tasks.
+3. Improve the local model with an appropriate licensed corpus, tokenizer, instruction data, and memory-grounding training.
+4. Evaluate exact match / token F1 / factual consistency on both familiar and unseen fact values, with no-memory, relevant-memory, and irrelevant-memory controls.
+5. Demonstrate that relevant memory improves held-out performance without increasing unsupported answers or privacy leakage.
+6. Add a model-provider interface so local and hosted models can be compared without changing memory-store semantics.
+7. Keep Gemini as the safe fallback until the local model passes the agreed acceptance threshold.
+
+**Release gate:** a reproducible held-out improvement and safety check, not merely a successful training run or retrieval hit.
+
+### F. Security, privacy, and operational readiness
+
+- Document exactly what is sent to hosted embedding and generation APIs for add, ask, content create, revise, and review.
+- Verify API-key handling, log redaction, local database permissions, and user-scoped access.
+- Test forget/delete semantics against both active records and raw conversation history; document what deletion does and does not erase.
+- Add backup/restore guidance and database migration/rollback notes.
+- State clearly that `--no-memory` prevents memory retrieval but does not make hosted generation local.
+- Add a synthetic end-to-end demo with no real personal data.
+- Record supported Python versions, optional dependencies, model IDs, and reproducible commands.
+
+**Release gate:** a documented privacy/data-flow review and successful clean-environment installation/demo.
+
+### G. Integrate and release
+
+- Keep development on `research/long-term-memory-starter` until the gates above are met.
+- Keep the open PR to `main` updated, but do not merge while CI is red or major evaluation is incomplete.
+- Reconcile README claims with actual test/evaluation evidence.
+- Publish a final report with architecture, reproducibility, benchmark results, negative results, limitations, privacy/data flow, setup, and future work.
+- Tag a release only after a reviewed merge and a clean CI run on the release commit.
+
+## 3. Execution order
+
+The work should proceed as parallel workstreams where possible, but release gates remain ordered:
+
+1. **Baseline repair and regression protection** — currently repaired; verify the green run remains the latest branch status.
+2. **Memory lifecycle hardening** — close correctness and privacy gaps while benchmark preparation proceeds.
+3. **MemoryAgentBench execution readiness** — resumable reader, cost/coverage preflight, frozen protocol, and human annotation workflow.
+4. **Content evaluation** — run the synthetic workflow, collect ratings, and improve the experiment design.
+5. **Trained-model decision and integration** — improve and evaluate the local model; keep it experimental until it passes.
+6. **Security, packaging, documentation, and release** — final end-to-end verification and reviewed merge.
+
+## 4. Definition of project completion
+
+The project is complete only when all of the following are true:
+
+- Core memory lifecycle and privacy guarantees have deterministic regression coverage.
+- Standard and optional-model CI workflows are green and their skips are disclosed.
+- MemoryAgentBench has a complete, reproducible, correctly scored frozen evaluation; human evidence metrics are only published after annotation/adjudication.
+- Content creation has a completed human evaluation or is explicitly released as an unevaluated experimental feature.
+- The local trained model is either validated against held-out memory-grounding tasks and integrated behind a provider interface, or clearly retained as a separate research prototype with no unsupported performance claim.
+- A clean install, synthetic end-to-end demo, data-flow/privacy documentation, and final technical report are available.
+- The research branch is merged to `main` only after review and green CI.
+
+**No single benchmark score is the definition of success.** The final system must show reliable memory updates, retrieval, grounded generation, privacy boundaries, and reproducibility—and must clearly label any experimental component that has not met those standards.
