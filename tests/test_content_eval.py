@@ -51,6 +51,12 @@ class ContentEvaluationTests(unittest.TestCase):
                 ["no_memory", "memory", "memory_plus_review"],
             )
             self.assertIn("editorial_review", records[-1])
+            self.assertTrue(records[-1]["review_applied"])
+            self.assertTrue((Path(tmp) / records[-1]["pre_review_draft_file"]).exists())
+            reviewed_path = Path(tmp) / records[-1]["draft_file"]
+            self.assertEqual(reviewed_path.read_text(encoding="utf-8").strip(),
+                             "Reviewed and improved draft")
+            self.assertEqual(generator.call_count, 5)
 
     def test_review_condition_can_be_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
