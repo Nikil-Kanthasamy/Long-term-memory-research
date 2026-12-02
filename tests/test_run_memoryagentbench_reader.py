@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
-    rank_chunks, select_condition_context, build_reader_prompt, run,
+    rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
 )
 
 
@@ -46,6 +46,28 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     on_prediction=lambda row: self.fail("completed prediction was rerun"),
                 )
         self.assertEqual(predictions, [])
+        generate.assert_not_called()
+
+    def test_preflight_counts_remaining_requests_and_tokens_without_generation(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        completed = {
+            ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle"),
+        }
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.generate") as generate:
+            plan = estimate_run(
+                prepared, completed_keys=completed, encoding=fake_encoding
+            )
+        self.assertEqual(plan["remaining_requests"], 1)
+        self.assertEqual(plan["completed_requests_skipped"], 1)
+        self.assertEqual(plan["by_condition"]["oracle"]["requests"], 0)
+        self.assertEqual(plan["by_condition"]["bm25"]["requests"], 1)
+        self.assertGreater(plan["estimated_input_tokens_gpt4o"], 0)
+        self.assertIsNone(plan["price_estimate"])
         generate.assert_not_called()
 
     def test_prompt_contains_question_and_chunk_evidence(self):
