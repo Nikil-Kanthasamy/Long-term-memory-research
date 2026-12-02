@@ -1,8 +1,11 @@
 """Memory extraction, versioning, retrieval, and grounded answering."""
 import json
+import logging
 import re
 from .llm import embed, generate
 from .store import MemoryStore, now
+
+logger = logging.getLogger(__name__)
 
 EXTRACTION_SYSTEM = """You maintain a user's long-term memory. Extract only durable facts explicitly stated.
 Return a JSON array. Each object must include content, category (profile, preference, goal,
@@ -41,7 +44,13 @@ def remember(store, user_id, text):
     try:
         candidates = extract_memories(text, existing)
     except Exception:
-        candidates = []
+        # The raw turn is intentionally retained, but callers must know that
+        # extraction did not complete; silently returning zero looks successful.
+        logger.exception(
+            "Memory extraction failed for user_id=%s turn_id=%s; raw turn retained",
+            user_id, turn_id,
+        )
+        raise
     saved = 0
     superseded_ids = set()
     for item in candidates:
