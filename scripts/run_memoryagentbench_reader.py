@@ -51,7 +51,8 @@ def replay_chunks_into_store(store, user_id, chunks):
 
 
 def select_condition_context(condition, question, chunks, top_k=5,
-                             memory_store=None, user_id="memoryagentbench"):
+                             memory_store=None, memory_to_chunk=None,
+                             user_id="memoryagentbench"):
     if condition == "oracle":
         return [(index, chunk, None) for index, chunk in enumerate(chunks)]
     if condition == "bm25":
@@ -59,9 +60,11 @@ def select_condition_context(condition, question, chunks, top_k=5,
     if condition == "ltm_lexical_store":
         if memory_store is None:
             raise ValueError("ltm_lexical_store requires an incrementally populated store")
+        if memory_to_chunk is None:
+            raise ValueError("ltm_lexical_store requires a memory-to-chunk map")
         results = memory_store.search(user_id, question, limit=top_k, mode="lexical")
         return [
-            (memory["chunk_index"], memory["content"], memory["score"])
+            (memory_to_chunk[memory["id"]], memory["content"], memory["score"])
             for memory in results
         ]
     raise ValueError(f"unknown condition: {condition}")
@@ -142,6 +145,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
                     selected = select_condition_context(
                         condition, question, chunks, top_k=top_k,
                         memory_store=memory_store,
+                        memory_to_chunk=memory_to_chunk,
                     )
                     prompt = build_reader_prompt(question, selected)
                     identity = (
