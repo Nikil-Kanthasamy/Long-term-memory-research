@@ -16,6 +16,8 @@ def main():
     ask = sub.add_parser("ask"); ask.add_argument("--user", required=True); ask.add_argument("--question", required=True)
     gen = sub.add_parser("generate"); gen.add_argument("--user", required=True); gen.add_argument("--prompt", required=True)
     forget = sub.add_parser("forget"); forget.add_argument("--user", required=True); forget.add_argument("--memory-id", required=True, type=int)
+    forget_turn = sub.add_parser("forget-turn", help="Erase a raw conversation turn and its derived memory lineage")
+    forget_turn.add_argument("--user", required=True); forget_turn.add_argument("--turn-id", required=True, type=int)
     history = sub.add_parser("history"); history.add_argument("--user", required=True); history.add_argument("--query", required=True)
     timeline = sub.add_parser("timeline"); timeline.add_argument("--user", required=True); timeline.add_argument("--memory-id", required=True, type=int)
     evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output")
@@ -56,7 +58,12 @@ def main():
         context = "\n".join("- " + m["content"] for m in memories)
         print(generate(f"Relevant long-term memories:\n{context or '(none)'}\n\nTask:\n{args.prompt}"))
     elif args.command == "forget":
-        print("Deleted." if store.delete_memory(args.user, args.memory_id) else "Memory not found.")
+        print("Memory deleted. Its source conversation turn, if any, remains; use forget-turn for source erasure."
+              if store.delete_memory(args.user, args.memory_id) else "Memory not found.")
+    elif args.command == "forget-turn":
+        print("Conversation turn and derived memory lineage erased."
+              if store.delete_turn(args.user, args.turn_id)
+              else "Conversation turn not found.")
     elif args.command == "history":
         for turn in store.search_turns(args.user, args.query, limit=top_k()):
             print(f"[turn {turn['id']}] {turn['created_at']} (score={turn['score']:.3f}) {turn['text']}")
