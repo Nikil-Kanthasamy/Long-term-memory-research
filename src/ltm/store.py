@@ -112,16 +112,12 @@ class MemoryStore:
         accidental cycles from causing unbounded recursion.
         """
         with self.connect() as db:
-            rows = db.execute("""WITH RECURSIVE lineage(id) AS (
-                    SELECT id FROM memories WHERE user_id=? AND id=?
+            rows = db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
+                    SELECT id, supersedes_id FROM memories WHERE user_id=? AND id=?
                     UNION
-                    SELECT m.id FROM memories AS m
+                    SELECT m.id, m.supersedes_id FROM memories AS m
                     JOIN lineage AS l
-                      ON m.supersedes_id=l.id OR m.id=(
-                          SELECT child.id FROM memories AS child
-                          WHERE child.user_id=m.user_id AND child.supersedes_id=l.id
-                          LIMIT 1
-                      )
+                      ON m.supersedes_id=l.id OR l.supersedes_id=m.id
                     WHERE m.user_id=?
                 )
                 SELECT m.* FROM memories AS m
