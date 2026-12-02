@@ -51,7 +51,7 @@ def replay_chunks_into_store(store, user_id, chunks):
     return memory_to_chunk
 
 
-def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None):
+def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None):
     """Replay chunks in source order through the real extraction/versioning pipeline.
 
     The default path calls Gemini-backed remember. Tests can inject a
@@ -62,11 +62,16 @@ def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None):
     events = []
     for index, chunk in enumerate(chunks):
         turn_id, saved_count = ingest(store, user_id, chunk)
-        events.append({
+        event = {
             "chunk_index": index,
             "turn_id": turn_id,
             "memories_saved": saved_count,
-        })
+        }
+        events.append(event)
+        if on_chunk is not None:
+            # Callback runs only after this chunk has been ingested, making it
+            # possible to assert the exact memory state at every replay boundary.
+            on_chunk(event, store)
     return events
 
 
