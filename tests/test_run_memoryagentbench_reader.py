@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
+    iter_requests,
 )
 import run_memoryagentbench_reader as reader
 
@@ -108,6 +109,30 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertEqual(len(rows), 2)
             self.assertEqual({row["condition"] for row in rows}, {"oracle", "bm25"})
             generate.assert_called_once()
+
+    def test_sqlite_memory_store_arm_replays_chunks_in_order_and_retrieves(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 8,
+            "chunks": [
+                "Paris is the capital of France.",
+                "London is the capital of England.",
+            ],
+            "qa_pairs": [{
+                "qa_pair_id": "q-france",
+                "question": "What is the capital of France?",
+            }],
+        }]
+        requests = list(iter_requests(
+            prepared, ("ltm_lexical_store",), top_k=1,
+            max_contexts=1, limit_per_context=1,
+        ))
+        self.assertEqual(len(requests), 1)
+        identity, metadata, prompt = requests[0]
+        self.assertEqual(identity[-1], "ltm_lexical_store")
+        self.assertEqual(metadata["condition"], "ltm_lexical_store")
+        self.assertIn("Paris is the capital of France.", prompt)
+        self.assertNotIn("London is the capital of England.", prompt)
 
     def test_prompt_contains_question_and_chunk_evidence(self):
         prompt = build_reader_prompt("Where is Paris?", [(2, "Paris is in France.", 1.2)])
