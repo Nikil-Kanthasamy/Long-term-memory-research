@@ -178,7 +178,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                     raise ValueError("each QA pair must include a non-empty question")
                 pair_id = pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))
                 for condition in conditions:
-                    if condition == "ltm_extracted_memory" and not replay_extraction:
+                    if condition == "ltm_extracted_memory" and (not replay_extraction or not extracted_work_remaining):
                         selected = [(index, chunk, None) for index, chunk in enumerate(chunks)]
                     else:
                         selected = select_condition_context(
