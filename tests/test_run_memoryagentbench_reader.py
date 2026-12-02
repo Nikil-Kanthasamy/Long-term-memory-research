@@ -165,6 +165,74 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertIn("Paris is the capital of France.", prompt)
         self.assertNotIn("London is the capital of England.", prompt)
 
+    def test_extracted_memory_preflight_counts_chunk_extraction_and_answer_calls(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 11,
+            "chunks": ["I use TensorFlow.", "Correction: I use PyTorch."],
+            "qa_pairs": [{"qa_pair_id": "q-11", "question": "Which framework do I use?"}],
+        }]
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.generate") as generate:
+            plan = estimate_run(
+                prepared, conditions=("ltm_extracted_memory",),
+                encoding=fake_encoding,
+            )
+        self.assertEqual(plan["remaining_qa_requests"], 1)
+        self.assertEqual(plan["extraction"]["requests"], 2)
+        self.assertEqual(plan["remaining_requests"], 3)
+        self.assertEqual(plan["extraction"]["contexts_replayed"], 1)
+        generate.assert_not_called()
+
+    def test_extracted_memory_runner_uses_active_corrected_facts(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 12,
+            "chunks": ["I use TensorFlow.", "Correction: I use PyTorch."],
+            "qa_pairs": [{"qa_pair_id": "q-12", "question": "Which framework do I use?"}],
+        }]
+        observed_prompts = []
+        def fake_remember(store, user_id, chunk):
+            turn_id = store.add_turn(user_id, chunk)
+            if "TensorFlow" in chunk:
+                store.add_memory(user_id, "Uses TensorFlow", source_turn_id=turn_id)
+                return turn_id, 1
+            previous = store.active_memories(user_id)[0]
+            store.add_memory(
+                user_id, "Uses PyTorch", source_turn_id=turn_id,
+                supersedes_id=previous["id"],
+            )
+            return turn_id, 1
+
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember) as remember_mock:
+            with patch("run_memoryagentbench_reader.generate",
+                       side_effect=lambda prompt, **kwargs: observed_prompts.append(prompt) or "Answer: PyTorch"):
+                predictions = run(
+                    prepared, conditions=("ltm_extracted_memory",),
+                    encoding=fake_encoding,
+                )
+        self.assertEqual(len(predictions), 1)
+        self.assertEqual(remember_mock.call_count, 2)
+        self.assertIn("Uses PyTorch", observed_prompts[0])
+        self.assertNotIn("Uses TensorFlow", observed_prompts[0])
+
+    def test_completed_extracted_condition_does_not_replay_paid_extraction(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 13, "chunks": ["A fact."],
+            "qa_pairs": [{"qa_pair_id": "q-13", "question": "What fact?"}],
+        }]
+        completed = {("Accurate_Retrieval", "eventqa_demo", 13, "q-13", "ltm_extracted_memory")}
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.remember") as remember_mock:
+            predictions = run(
+                prepared, conditions=("ltm_extracted_memory",),
+                completed_keys=completed, encoding=fake_encoding,
+            )
+        self.assertEqual(predictions, [])
+        remember_mock.assert_not_called()
+
     def test_prompt_contains_question_and_chunk_evidence(self):
         prompt = build_reader_prompt("Where is Paris?", [(2, "Paris is in France.", 1.2)])
         self.assertIn("Where is Paris?", prompt)
