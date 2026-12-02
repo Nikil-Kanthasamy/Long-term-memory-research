@@ -3,7 +3,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from run_memoryagentbench_reader import rank_chunks, select_condition_context, build_reader_prompt
+from run_memoryagentbench_reader import (
+    rank_chunks, select_condition_context, build_reader_prompt, run,
+)
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
@@ -22,6 +24,24 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         selected = select_condition_context("bm25", "Paris France", chunks, top_k=1)
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0][0], 0)
+
+    def test_run_skips_completed_prediction_keys(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        completed = {
+            ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle"),
+            ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "bm25"),
+        }
+        with unittest.mock.patch("run_memoryagentbench_reader.generate") as generate:
+            predictions = run(
+                prepared, completed_keys=completed,
+                on_prediction=lambda row: self.fail("completed prediction was rerun"),
+            )
+        self.assertEqual(predictions, [])
+        generate.assert_not_called()
 
     def test_prompt_contains_question_and_chunk_evidence(self):
         prompt = build_reader_prompt("Where is Paris?", [(2, "Paris is in France.", 1.2)])
