@@ -1,5 +1,6 @@
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
 
@@ -36,11 +37,14 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle"),
             ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "bm25"),
         }
-        with patch("run_memoryagentbench_reader.generate") as generate:
-            predictions = run(
-                prepared, completed_keys=completed,
-                on_prediction=lambda row: self.fail("completed prediction was rerun"),
-            )
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        fake_tiktoken = SimpleNamespace(encoding_for_model=lambda _name: fake_encoding)
+        with patch.dict("sys.modules", {"tiktoken": fake_tiktoken}):
+            with patch("run_memoryagentbench_reader.generate") as generate:
+                predictions = run(
+                    prepared, completed_keys=completed,
+                    on_prediction=lambda row: self.fail("completed prediction was rerun"),
+                )
         self.assertEqual(predictions, [])
         generate.assert_not_called()
 
