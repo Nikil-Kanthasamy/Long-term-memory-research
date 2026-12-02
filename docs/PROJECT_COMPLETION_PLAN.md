@@ -64,7 +64,7 @@ This repository contains several related research tracks. They must not be colla
 
 **Required evaluation**
 1. Freeze code revision, prompts, model ID, decoding settings, retriever settings, chunking, and dataset revision.
-2. Implement a resumable reader and no-call budget preflight. **Implemented for the static reader pilot:** `--resume` loads completed prediction identities and appends/flushed each new prediction; `--preflight-only` estimates remaining requests and GPT-4o-mini-tokenizer input tokens without calling Gemini. This is not yet the required chronological incremental replay harness.
+2. Implement a resumable reader, no-call budget preflight, and an application retrieval arm. **Implemented pilot:** `--resume` loads completed prediction identities and appends/flushed each new prediction; `--preflight-only` estimates remaining requests and GPT-4o-mini-tokenizer input tokens without calling Gemini; `ltm_lexical_store` inserts prepared chunks one at a time in order into the actual SQLite memory store and queries its lexical retriever after ingestion. This arm tests ordered storage/retrieval only—not LLM extraction, fact consolidation, or full temporal replay.
 3. Record per-condition prediction coverage and estimated token/request budget before a full run.
 4. Run the official SubEM metric and strict normalized exact match for each condition, separately by task/source and context-size group.
 5. Report stale-answer, unsupported-answer, abstention, and update-correctness diagnostics for FactConsolidation.
