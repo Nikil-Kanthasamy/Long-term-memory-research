@@ -6,6 +6,7 @@ Raw predictions contain benchmark text and must remain local under data/. Run
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ if str(ROOT) not in sys.path:
 from src.ltm.config import load_env_file
 from src.ltm.llm import generate
 from src.ltm.longmemeval import _bm25_scores
+from src.ltm.store import MemoryStore
 
 SYSTEM = (
     "You are a precise benchmark QA reader. Treat the supplied memory as evidence, "
@@ -31,11 +33,40 @@ def rank_chunks(question, chunks, top_k=5):
     return [(index, chunks[index], scores[index]) for index in ranked[:top_k]]
 
 
-def select_condition_context(condition, question, chunks, top_k=5):
+def replay_chunks_into_store(store, user_id, chunks):
+    """Ingest prepared chunks one at a time, preserving their upstream order.
+
+    Returns a memory-ID to original chunk-index map. This exercises the
+    repository's persistent lexical memory store, not LLM extraction.
+    """
+    memory_to_chunk = {}
+    for index, chunk in enumerate(chunks):
+        turn_id = store.add_turn(user_id, chunk)
+        memory_id = store.add_memory(
+            user_id, chunk, category="benchmark_chunk", importance=0.5,
+            confidence=1.0, source_turn_id=turn_id,
+        )
+        memory_to_chunk.setdefault(memory_id, index)
+    return memory_to_chunk
+
+
+def select_condition_context(condition, question, chunks, top_k=5,
+                             memory_store=None, user_id="memoryagentbench"):
     if condition == "oracle":
         return [(index, chunk, None) for index, chunk in enumerate(chunks)]
     if condition == "bm25":
         return rank_chunks(question, chunks, top_k=top_k)
+    if condition == "ltm_lexical_store":
+        if memory_store is None:
+            raise ValueError("ltm_lexical_store requires an incrementally populated store")
+        memory_to_chunk = {
+            row["id"]: index for index, row in enumerate(chunks)
+        } if False else None
+        results = memory_store.search(user_id, question, limit=top_k, mode="lexical")
+        return [
+            (memory["chunk_index"], memory["content"], memory["score"])
+            for memory in results
+        ]
     raise ValueError(f"unknown condition: {condition}")
 
 
@@ -83,28 +114,54 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
             raise ValueError("prepared context has no QA pairs")
         if "split" not in context or "context_index" not in context:
             raise ValueError("prepared context must include split and context_index")
-        for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
-            question = pair.get("question")
-            if not isinstance(question, str) or not question.strip():
-                raise ValueError("each QA pair must include a non-empty question")
-            pair_id = pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))
-            for condition in conditions:
-                selected = select_condition_context(
-                    condition, question, chunks, top_k=top_k
+
+        # The official protocol delivers all ordered chunks before querying the
+        # context's QA pairs. Recreate that sequence with the actual SQLite store.
+        temp = tempfile.TemporaryDirectory() if "ltm_lexical_store" in conditions else None
+        try:
+            memory_store = None
+            memory_to_chunk = {}
+            if temp is not None:
+                memory_store = MemoryStore(str(Path(temp.name) / "benchmark.sqlite3"))
+                memory_to_chunk = replay_chunks_into_store(
+                    memory_store, "memoryagentbench", chunks
                 )
-                prompt = build_reader_prompt(question, selected)
-                identity = (
-                    context.get("split"), context.get("source"),
-                    context.get("context_index"), str(pair_id), condition,
-                )
-                yield identity, {
-                    "split": context["split"],
-                    "source": context.get("source"),
-                    "context_index": context["context_index"],
-                    "question_index": question_index,
-                    "qa_pair_id": str(pair_id),
-                    "condition": condition,
-                }, prompt
+                # Add the source chunk index to each result without changing the
+                # production store schema.
+                original_search = memory_store.search
+                def search_with_chunk_index(user_id, question, **kwargs):
+                    results = original_search(user_id, question, **kwargs)
+                    for result in results:
+                        result["chunk_index"] = memory_to_chunk[result["id"]]
+                    return results
+                memory_store.search = search_with_chunk_index
+
+            for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
+                question = pair.get("question")
+                if not isinstance(question, str) or not question.strip():
+                    raise ValueError("each QA pair must include a non-empty question")
+                pair_id = pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))
+                for condition in conditions:
+                    selected = select_condition_context(
+                        condition, question, chunks, top_k=top_k,
+                        memory_store=memory_store,
+                    )
+                    prompt = build_reader_prompt(question, selected)
+                    identity = (
+                        context.get("split"), context.get("source"),
+                        context.get("context_index"), str(pair_id), condition,
+                    )
+                    yield identity, {
+                        "split": context["split"],
+                        "source": context.get("source"),
+                        "context_index": context["context_index"],
+                        "question_index": question_index,
+                        "qa_pair_id": str(pair_id),
+                        "condition": condition,
+                    }, prompt
+        finally:
+            if temp is not None:
+                temp.cleanup()
 
 
 def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
@@ -203,7 +260,7 @@ def main():
                         help="resume from existing JSONL output and append each completed prediction")
     parser.add_argument("--preflight-only", action="store_true",
                         help="estimate remaining requests/tokens without calling Gemini or writing predictions")
-    parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25"),
+    parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25", "ltm_lexical_store"),
                         default=["oracle", "bm25"])
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--max-contexts", type=int, default=1)
