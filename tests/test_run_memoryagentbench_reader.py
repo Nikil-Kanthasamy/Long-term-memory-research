@@ -184,6 +184,21 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual(plan["extraction"]["contexts_replayed"], 1)
         generate.assert_not_called()
 
+    def test_extraction_preflight_enforces_per_request_token_ceiling(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 14, "chunks": ["A long enough chunk."],
+            "qa_pairs": [{"qa_pair_id": "q-14", "question": "What fact?"}],
+        }]
+        def fake_encode(text):
+            return ["token"] * (2 if text.startswith("You maintain a user's long-term memory") else 1)
+        with self.assertRaisesRegex(ValueError, "extraction prompt estimate"):
+            estimate_run(
+                prepared, conditions=("ltm_extracted_memory",),
+                max_input_tokens=1,
+                encoding=SimpleNamespace(encode=fake_encode),
+            )
+
     def test_extracted_memory_runner_uses_active_corrected_facts(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
