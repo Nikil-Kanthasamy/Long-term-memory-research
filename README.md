@@ -60,7 +60,7 @@ Question -> semantic / keyword retrieval
              Gemini generation
 ~~~
 
-See docs/architecture.md, docs/research-plan.md, and docs/reading-list.md.
+See [the end-to-end project completion plan](docs/PROJECT_COMPLETION_PLAN.md), docs/architecture.md, docs/research-plan.md, and docs/reading-list.md.
 
 ## CLI
 - add --user ID --text TEXT: persist a turn and extract memories.
