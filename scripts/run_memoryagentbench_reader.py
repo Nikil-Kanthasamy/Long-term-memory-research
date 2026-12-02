@@ -1,8 +1,7 @@
-"""Run a budget-limited Gemini reader pilot on prepared MemoryAgentBench groups.
+"""Run a budget-limited, resumable Gemini reader on prepared MemoryAgentBench groups.
 
-This script makes paid/hosted model requests. Default scope is deliberately tiny:
-one context and one question per context, with oracle and BM25 conditions. Raw
-predictions contain benchmark text and must remain local under data/.
+Raw predictions contain benchmark text and must remain local under data/. Run
+--preflight-only before a paid run to estimate requests and input tokens.
 """
 import argparse
 import json
@@ -41,16 +40,16 @@ def select_condition_context(condition, question, chunks, top_k=5):
 
 
 def build_reader_prompt(question, selected_chunks):
-    memory = "\n\n".join(
-        f"[Memory chunk {rank + 1}; original chunk {index}]\n{text}"
+    memory = "\\n\\n".join(
+        f"[Memory chunk {rank + 1}; original chunk {index}]\\n{text}"
         for rank, (index, text, _score) in enumerate(selected_chunks)
     )
     return (
         "Use only the memory chunks below to answer the question. "
         "Do not infer missing facts or use outside knowledge. "
-        "Return a short answer, not an explanation.\n\n"
-        f"MEMORY:\n{memory or '(no chunks retrieved)'}\n\n"
-        f"QUESTION:\n{question}\n\nAnswer:"
+        "Return a short answer, not an explanation.\\n\\n"
+        f"MEMORY:\\n{memory or '(no chunks retrieved)'}\\n\\n"
+        f"QUESTION:\\n{question}\\n\\nAnswer:"
     )
 
 
@@ -62,16 +61,19 @@ def prediction_key(row):
     )
 
 
-def run(prepared, conditions=("oracle", "bm25"), top_k=5,
-        max_contexts=1, limit_per_context=1, max_input_tokens=900000,
-        completed_keys=None, on_prediction=None):
+def load_encoding():
     try:
         import tiktoken
     except ImportError as exc:
-        raise SystemExit("Install optional token-estimation dependency: pip install tiktoken") from exc
-    encoding = tiktoken.encoding_for_model("gpt-4o-mini")
-    predictions = []
-    completed_keys = set(completed_keys or ())
+        raise SystemExit(
+            "Install optional token-estimation dependency: pip install tiktoken"
+        ) from exc
+    return tiktoken.encoding_for_model("gpt-4o-mini")
+
+
+def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
+    if len(set(conditions)) != len(conditions):
+        raise ValueError("conditions must not contain duplicates")
     for context in prepared[:max_contexts]:
         chunks = context.get("chunks")
         qa_pairs = context.get("qa_pairs")
@@ -79,44 +81,118 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
             raise ValueError("prepared context has no chunks")
         if not isinstance(qa_pairs, list) or not qa_pairs:
             raise ValueError("prepared context has no QA pairs")
+        if "split" not in context or "context_index" not in context:
+            raise ValueError("prepared context must include split and context_index")
         for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
-            question = pair["question"]
+            question = pair.get("question")
+            if not isinstance(question, str) or not question.strip():
+                raise ValueError("each QA pair must include a non-empty question")
             pair_id = pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))
             for condition in conditions:
-                identity = (context.get("split"), context.get("source"),
-                            context.get("context_index"), str(pair_id), condition)
-                if identity in completed_keys:
-                    continue
                 selected = select_condition_context(
                     condition, question, chunks, top_k=top_k
                 )
                 prompt = build_reader_prompt(question, selected)
-                estimated_tokens = len(encoding.encode(prompt))
-                if estimated_tokens > max_input_tokens:
-                    raise ValueError(
-                        f"{condition} prompt estimate {estimated_tokens} exceeds "
-                        f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
-                    )
-                output = generate(
-                    prompt,
-                    system=SYSTEM,
-                    max_output_tokens=128,
+                identity = (
+                    context.get("split"), context.get("source"),
+                    context.get("context_index"), str(pair_id), condition,
                 )
-                prediction = {
+                yield identity, {
                     "split": context["split"],
                     "source": context.get("source"),
                     "context_index": context["context_index"],
                     "question_index": question_index,
                     "qa_pair_id": str(pair_id),
                     "condition": condition,
-                    "prediction": output,
-                    "estimated_input_tokens_gpt4o": estimated_tokens,
-                }
-                predictions.append(prediction)
-                completed_keys.add(identity)
-                if on_prediction is not None:
-                    on_prediction(prediction)
+                }, prompt
+
+
+def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
+                 max_contexts=1, limit_per_context=1, max_input_tokens=900000,
+                 completed_keys=None, encoding=None):
+    """Estimate all remaining calls/tokens without making any model requests."""
+    if min(top_k, max_contexts, limit_per_context, max_input_tokens) < 1:
+        raise ValueError("top_k, limits, and max_input_tokens must be positive")
+    encoding = encoding or load_encoding()
+    completed_keys = set(completed_keys or ())
+    by_condition = {
+        condition: {"requests": 0, "estimated_input_tokens_gpt4o": 0}
+        for condition in conditions
+    }
+    skipped = 0
+    total_tokens = 0
+    for identity, metadata, prompt in iter_requests(
+        prepared, conditions, top_k, max_contexts, limit_per_context
+    ):
+        if identity in completed_keys:
+            skipped += 1
+            continue
+        estimated_tokens = len(encoding.encode(SYSTEM + "\\n" + prompt))
+        if estimated_tokens > max_input_tokens:
+            raise ValueError(
+                f"{metadata['condition']} prompt estimate {estimated_tokens} exceeds "
+                f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
+            )
+        bucket = by_condition[metadata["condition"]]
+        bucket["requests"] += 1
+        bucket["estimated_input_tokens_gpt4o"] += estimated_tokens
+        total_tokens += estimated_tokens
+    return {
+        "contexts_in_scope": min(len(prepared), max_contexts),
+        "conditions": list(conditions),
+        "completed_requests_skipped": skipped,
+        "remaining_requests": sum(x["requests"] for x in by_condition.values()),
+        "estimated_input_tokens_gpt4o": total_tokens,
+        "by_condition": by_condition,
+        "tokenizer": "gpt-4o-mini via tiktoken; estimate only, not Gemini's exact tokenizer",
+        "price_estimate": None,
+        "price_note": "No price estimate: actual Gemini model/pricing and tokenizer must be confirmed separately.",
+    }
+
+
+def run(prepared, conditions=("oracle", "bm25"), top_k=5,
+        max_contexts=1, limit_per_context=1, max_input_tokens=900000,
+        completed_keys=None, on_prediction=None, encoding=None):
+    encoding = encoding or load_encoding()
+    completed_keys = set(completed_keys or ())
+    predictions = []
+    for identity, metadata, prompt in iter_requests(
+        prepared, conditions, top_k, max_contexts, limit_per_context
+    ):
+        if identity in completed_keys:
+            continue
+        estimated_tokens = len(encoding.encode(SYSTEM + "\\n" + prompt))
+        if estimated_tokens > max_input_tokens:
+            raise ValueError(
+                f"{metadata['condition']} prompt estimate {estimated_tokens} exceeds "
+                f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
+            )
+        prediction = {
+            **metadata,
+            "prediction": generate(prompt, system=SYSTEM, max_output_tokens=128),
+            "estimated_input_tokens_gpt4o": estimated_tokens,
+        }
+        predictions.append(prediction)
+        completed_keys.add(identity)
+        if on_prediction is not None:
+            on_prediction(prediction)
     return predictions
+
+
+def load_jsonl(path):
+    rows = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{line_number}: each JSONL row must be an object")
+            rows.append(row)
+    return rows
 
 
 def main():
@@ -125,46 +201,63 @@ def main():
     parser.add_argument("--output", required=True, help="raw predictions JSONL under data/")
     parser.add_argument("--resume", action="store_true",
                         help="resume from existing JSONL output and append each completed prediction")
+    parser.add_argument("--preflight-only", action="store_true",
+                        help="estimate remaining requests/tokens without calling Gemini or writing predictions")
     parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25"),
                         default=["oracle", "bm25"])
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--max-contexts", type=int, default=1)
     parser.add_argument("--limit-per-context", type=int, default=1)
     parser.add_argument("--max-input-tokens", type=int, default=900000,
-                        help="conservative GPT-4o tokenizer estimate; not Gemini's exact tokenizer")
+                        help="per-request GPT-4o tokenizer estimate; not Gemini's exact tokenizer")
     args = parser.parse_args()
     if min(args.top_k, args.max_contexts, args.limit_per_context, args.max_input_tokens) < 1:
         parser.error("top-k, limits, and token budget must be positive")
-    load_env_file()
-    prepared = []
-    with Path(args.prepared).open(encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
-            if not line.strip():
-                continue
-            try:
-                prepared.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{args.prepared}:{line_number}: invalid JSON: {exc}") from exc
-    predictions = run(
+
+    prepared = load_jsonl(args.prepared)
+    destination = Path(args.output)
+    existing = load_jsonl(destination) if args.resume and destination.exists() else []
+    completed_keys = {prediction_key(row) for row in existing}
+    if len(completed_keys) != len(existing):
+        raise ValueError("existing checkpoint contains duplicate prediction identities")
+
+    plan = estimate_run(
         prepared, conditions=args.conditions, top_k=args.top_k,
         max_contexts=args.max_contexts,
         limit_per_context=args.limit_per_context,
         max_input_tokens=args.max_input_tokens,
+        completed_keys=completed_keys,
     )
-    destination = Path(args.output)
+    if args.preflight_only:
+        print(json.dumps({**plan, "preflight_only": True}, indent=2))
+        return
+
+    load_env_file()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("w", encoding="utf-8") as handle:
-        for prediction in predictions:
-            handle.write(json.dumps(prediction, ensure_ascii=False) + "\n")
+    new_predictions = []
+    mode = "a" if args.resume else "w"
+    with destination.open(mode, encoding="utf-8") as handle:
+        def checkpoint(prediction):
+            handle.write(json.dumps(prediction, ensure_ascii=False) + "\\n")
+            handle.flush()
+            new_predictions.append(prediction)
+
+        run(
+            prepared, conditions=args.conditions, top_k=args.top_k,
+            max_contexts=args.max_contexts,
+            limit_per_context=args.limit_per_context,
+            max_input_tokens=args.max_input_tokens,
+            completed_keys=completed_keys,
+            on_prediction=checkpoint,
+        )
+
     print(json.dumps({
-        "predictions": len(predictions),
-        "new_predictions": len(new_predictions),
+        **plan,
+        "new_predictions_written": len(new_predictions),
         "resumed": bool(args.resume),
-        "contexts": min(len(prepared), args.max_contexts),
-        "conditions": args.conditions,
         "output": str(destination),
         "raw_benchmark_text_in_output": True,
-        "note": "Gemini was called for every emitted prediction; token counts are GPT-4o estimates.",
+        "note": "Gemini was called for each new prediction; checkpoint flushed after each response.",
     }, indent=2))
 
 
