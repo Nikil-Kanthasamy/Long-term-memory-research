@@ -126,15 +126,6 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
                 memory_to_chunk = replay_chunks_into_store(
                     memory_store, "memoryagentbench", chunks
                 )
-                # Add the source chunk index to each result without changing the
-                # production store schema.
-                original_search = memory_store.search
-                def search_with_chunk_index(user_id, question, **kwargs):
-                    results = original_search(user_id, question, **kwargs)
-                    for result in results:
-                        result["chunk_index"] = memory_to_chunk[result["id"]]
-                    return results
-                memory_store.search = search_with_chunk_index
 
             for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
                 question = pair.get("question")
