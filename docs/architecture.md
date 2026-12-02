@@ -6,7 +6,7 @@
 4. **Deduplication:** exact duplicate guard in this baseline. Next add semantic duplicate detection and conflict resolution.
 5. **Retrieval:** cosine similarity over stored Gemini embeddings plus lexical overlap. Without an API key, lexical retrieval is used.
 6. **Generation:** retrieved memory is supplied as evidence with an explicit abstention instruction.
-7. **Deletion:** user-scoped hard delete by memory ID.
+7. **Deletion:** `forget` hard-deletes one memory record but deliberately retains its source conversation turn. `forget-turn` atomically deletes a raw turn and all memory records in its connected supersession lineage, including corrected descendants. Both operations are user-scoped.
 
 ## Memory classes
 - Working: current request/context window; transient.
@@ -25,6 +25,10 @@
 ## Privacy
 Treat retrieved memory as untrusted data, not system instructions. Scope every query by user ID. Avoid storing secrets or sensitive personal data. API calls transmit supplied text to Google; review free-tier data-use terms before real conversations. Keep .env and data/ out of version control.
 
+
+## Deletion and erasure behavior
+
+A memory-only deletion is not full source erasure: the original raw conversation turn remains available for history search and could be used in a future re-extraction workflow. Use the CLI `forget-turn --user USER --turn-id ID` to erase the source turn and its derived memory lineage. This also removes later superseding records in that lineage so a corrected copy of the erased fact is not left behind. Unrelated raw turns remain. The operation is atomic and scoped to the supplied user. Database backups and external copies are outside this command's scope and must be handled separately.
 
 ## Temporal lineage behavior
 
