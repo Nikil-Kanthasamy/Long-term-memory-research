@@ -255,6 +255,11 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                 estimate = len(encoding.encode(
                     EXTRACTION_SYSTEM + "\nEXISTING ACTIVE MEMORIES: []\n\nNEW CONVERSATION:\n" + chunk
                 ))
+                if estimate > max_input_tokens:
+                    raise ValueError(
+                        f"extraction prompt estimate {estimate} exceeds "
+                        f"--max-input-tokens={max_input_tokens}; reduce chunk size or scope"
+                    )
                 extraction["requests"] += 1
                 extraction["estimated_input_tokens_gpt4o"] += estimate
         total_tokens += extraction["estimated_input_tokens_gpt4o"]
