@@ -147,7 +147,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
         try:
             memory_store = None
             memory_to_chunk = {}
-            user_id = f"memoryagentbench:{context.get("split")}:{context.get("context_index")}"
+            user_id = "memoryagentbench:" + str(context.get("split")) + ":" + str(context.get("context_index"))
             if temp is not None:
                 memory_store = MemoryStore(str(Path(temp.name) / "benchmark.sqlite3"))
                 if "ltm_lexical_store" in conditions:
@@ -290,7 +290,7 @@ def main():
                         help="resume from existing JSONL output and append each completed prediction")
     parser.add_argument("--preflight-only", action="store_true",
                         help="estimate remaining requests/tokens without calling Gemini or writing predictions")
-    parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25", "ltm_lexical_store"),
+    parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25", "ltm_lexical_store", "ltm_extracted_memory"),
                         default=["oracle", "bm25"])
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--max-contexts", type=int, default=1)
