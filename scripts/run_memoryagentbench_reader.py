@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.config import load_env_file
 from src.ltm.llm import generate
-from src.ltm.memory import remember
+from src.ltm.memory import remember, EXTRACTION_SYSTEM
 from src.ltm.longmemeval import _bm25_scores
 from src.ltm.store import MemoryStore
 
@@ -82,11 +82,11 @@ def select_condition_context(condition, question, chunks, top_k=5,
         return [(index, chunk, None) for index, chunk in enumerate(chunks)]
     if condition == "bm25":
         return rank_chunks(question, chunks, top_k=top_k)
-    if condition == "ltm_lexical_store":
+    if condition in {"ltm_lexical_store", "ltm_extracted_memory"}:
         if memory_store is None:
-            raise ValueError("ltm_lexical_store requires an incrementally populated store")
+            raise ValueError(f"{condition} requires an incrementally populated store")
         if memory_to_chunk is None:
-            raise ValueError("ltm_lexical_store requires a memory-to-chunk map")
+            raise ValueError(f"{condition} requires a memory-to-chunk map")
         results = memory_store.search(user_id, question, limit=top_k, mode="lexical")
         return [
             (memory_to_chunk[memory["id"]], memory["content"], memory["score"])
@@ -127,7 +127,7 @@ def load_encoding():
     return tiktoken.encoding_for_model("gpt-4o-mini")
 
 
-def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
+def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False):
     if len(set(conditions)) != len(conditions):
         raise ValueError("conditions must not contain duplicates")
     for context in prepared[:max_contexts]:
@@ -142,15 +142,24 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
 
         # The official protocol delivers all ordered chunks before querying the
         # context's QA pairs. Recreate that sequence with the actual SQLite store.
-        temp = tempfile.TemporaryDirectory() if "ltm_lexical_store" in conditions else None
+        needs_store = bool({"ltm_lexical_store", "ltm_extracted_memory"} & set(conditions))
+        temp = tempfile.TemporaryDirectory() if needs_store else None
         try:
             memory_store = None
             memory_to_chunk = {}
+            user_id = f"memoryagentbench:{context.get("split")}:{context.get("context_index")}"
             if temp is not None:
                 memory_store = MemoryStore(str(Path(temp.name) / "benchmark.sqlite3"))
-                memory_to_chunk = replay_chunks_into_store(
-                    memory_store, "memoryagentbench", chunks
-                )
+                if "ltm_lexical_store" in conditions:
+                    memory_to_chunk = replay_chunks_into_store(memory_store, user_id, chunks)
+                if "ltm_extracted_memory" in conditions and replay_extraction:
+                    events = replay_chunks_with_extraction(memory_store, user_id, chunks)
+                    turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
+                    memory_to_chunk.update({
+                        memory["id"]: turn_to_chunk[memory["source_turn_id"]]
+                        for memory in memory_store.active_memories(user_id)
+                        if memory.get("source_turn_id") in turn_to_chunk
+                    })
 
             for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
                 question = pair.get("question")
@@ -158,11 +167,15 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context):
                     raise ValueError("each QA pair must include a non-empty question")
                 pair_id = pair.get("qa_pair_id", pair.get("qa_pair_ids", question_index))
                 for condition in conditions:
-                    selected = select_condition_context(
-                        condition, question, chunks, top_k=top_k,
-                        memory_store=memory_store,
-                        memory_to_chunk=memory_to_chunk,
-                    )
+                    if condition == "ltm_extracted_memory" and not replay_extraction:
+                        selected = [(index, chunk, None) for index, chunk in enumerate(chunks)]
+                    else:
+                        selected = select_condition_context(
+                            condition, question, chunks, top_k=top_k,
+                            memory_store=memory_store,
+                            memory_to_chunk=memory_to_chunk,
+                            user_id=user_id,
+                        )
                     prompt = build_reader_prompt(question, selected)
                     identity = (
                         context.get("split"), context.get("source"),
