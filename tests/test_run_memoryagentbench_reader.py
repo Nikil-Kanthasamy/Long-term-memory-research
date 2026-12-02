@@ -98,12 +98,12 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "reader", "--prepared", str(prepared_path),
                 "--output", str(output_path), "--resume",
             ]
-            with patch("sys.argv", args), \\
-                 patch.object(reader, "load_encoding", return_value=fake_encoding), \\
-                 patch.object(reader, "load_env_file"), \\
-                 patch.object(reader, "generate", return_value="Answer: Paris") as generate, \\
-                 redirect_stdout(StringIO()):
-                reader.main()
+            with patch("sys.argv", args):
+                with patch.object(reader, "load_encoding", return_value=fake_encoding):
+                    with patch.object(reader, "load_env_file"):
+                        with patch.object(reader, "generate", return_value="Answer: Paris") as generate:
+                            with redirect_stdout(StringIO()):
+                                reader.main()
             rows = reader.load_jsonl(output_path)
             self.assertEqual(len(rows), 2)
             self.assertEqual({row["condition"] for row in rows}, {"oracle", "bm25"})
