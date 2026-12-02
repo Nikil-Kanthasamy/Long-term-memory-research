@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.config import load_env_file
 from src.ltm.llm import generate
-from src.ltm.memory import remember, EXTRACTION_SYSTEM
+from src.ltm.memory import remember, EXTRACTION_SYSTEM, embed
 from src.ltm.longmemeval import _bm25_scores
 from src.ltm.store import MemoryStore
 
@@ -51,17 +51,20 @@ def replay_chunks_into_store(store, user_id, chunks):
     return memory_to_chunk
 
 
-def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None):
+def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None, embedding_fn=embed):
     """Replay chunks in source order through the real extraction/versioning pipeline.
 
     The default path calls Gemini-backed remember. Tests can inject a
     deterministic function. Each chunk becomes its own turn so extracted facts
     retain provenance and later corrections can supersede earlier memories.
     """
-    ingest = remember_fn or remember
+    ingest = remember_fn
     events = []
     for index, chunk in enumerate(chunks):
-        turn_id, saved_count = ingest(store, user_id, chunk)
+        if ingest is None:
+            turn_id, saved_count = remember(store, user_id, chunk, embedding_fn=embedding_fn)
+        else:
+            turn_id, saved_count = ingest(store, user_id, chunk)
         event = {
             "chunk_index": index,
             "turn_id": turn_id,
@@ -161,7 +164,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                 if "ltm_lexical_store" in conditions:
                     memory_to_chunk = replay_chunks_into_store(memory_store, user_id, chunks)
                 if "ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining:
-                    events = replay_chunks_with_extraction(memory_store, user_id, chunks)
+                    events = replay_chunks_with_extraction(memory_store, user_id, chunks, embedding_fn=None)
                     turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
                     memory_to_chunk.update({
                         memory["id"]: turn_to_chunk[memory["source_turn_id"]]
