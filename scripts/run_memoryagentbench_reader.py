@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.config import load_env_file
 from src.ltm.llm import generate
-from src.ltm.memory import remember, EXTRACTION_SYSTEM, embed
+from src.ltm.memory import remember, EXTRACTION_SYSTEM
 from src.ltm.longmemeval import _bm25_scores
 from src.ltm.store import MemoryStore
 
@@ -51,7 +51,7 @@ def replay_chunks_into_store(store, user_id, chunks):
     return memory_to_chunk
 
 
-def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None, embedding_fn=embed):
+def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None, embedding_fn=None):
     """Replay chunks in source order through the real extraction/versioning pipeline.
 
     The default path calls Gemini-backed remember. Tests can inject a
