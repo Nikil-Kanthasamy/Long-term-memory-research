@@ -105,10 +105,30 @@ class MemoryStore:
         return [dict(row) for row in rows]
 
     def memory_history(self, user_id, memory_id):
+        """Return the complete supersession lineage containing this memory.
+
+        The recursive query follows both parent and child links while remaining
+        scoped to the requesting user. UNION (rather than UNION ALL) prevents
+        accidental cycles from causing unbounded recursion.
+        """
         with self.connect() as db:
-            rows = db.execute("""SELECT * FROM memories WHERE user_id=?
-                AND (id=? OR supersedes_id=?) ORDER BY created_at""",
-                (user_id, memory_id, memory_id)).fetchall()
+            rows = db.execute("""WITH RECURSIVE lineage(id) AS (
+                    SELECT id FROM memories WHERE user_id=? AND id=?
+                    UNION
+                    SELECT m.id FROM memories AS m
+                    JOIN lineage AS l
+                      ON m.supersedes_id=l.id OR m.id=(
+                          SELECT child.id FROM memories AS child
+                          WHERE child.user_id=m.user_id AND child.supersedes_id=l.id
+                          LIMIT 1
+                      )
+                    WHERE m.user_id=?
+                )
+                SELECT m.* FROM memories AS m
+                JOIN lineage AS l ON l.id=m.id
+                WHERE m.user_id=?
+                ORDER BY m.created_at, m.id""",
+                (user_id, memory_id, user_id, user_id)).fetchall()
         return [dict(row) for row in rows]
 
     def delete_memory(self, user_id, memory_id):
