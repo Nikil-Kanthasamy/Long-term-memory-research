@@ -3,7 +3,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from evaluate_memoryagentbench_evidence import validate_annotations, score_evidence
+from evaluate_memoryagentbench_evidence import (
+    PINNED_DATASET_REVISION, validate_annotations, score_evidence,
+)
 
 
 def fixture():
@@ -14,7 +16,8 @@ def fixture():
     }]
     annotation = {
         "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
-        "qa_pair_id": "q-1", "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08", "annotation_status": "answerable",
+        "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+        "annotation_status": "answerable",
         "evidence_sets": [{"set_id": "both", "spans": [
             {"chunk_index": 0, "start_char": 0, "end_char": 5, "role": "supporting"},
             {"chunk_index": 2, "start_char": 0, "end_char": 4, "role": "supporting"},
@@ -47,12 +50,29 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             validate_annotations(prepared, [annotation])
 
+    def test_rejects_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        annotation["dataset_revision"] = "wrong-revision"
+        with self.assertRaisesRegex(ValueError, "dataset_revision mismatch"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_ranking_with_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": "wrong-revision", "condition": "bm25",
+            "ranked_chunk_indices": [2, 1, 0],
+        }
+        with self.assertRaisesRegex(ValueError, "ranking dataset_revision mismatch"):
+            score_evidence(prepared, [annotation], [ranking])
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
             "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
-            "qa_pair_id": "q-1", "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08", "condition": "bm25",
-            "ranked_chunk_indices": [2, 1, 0],
+            "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "bm25", "ranked_chunk_indices": [2, 1, 0],
         }
         report = score_evidence(prepared, [annotation], [ranking], ks=(1, 2, 3))
         top = report["conditions"]["bm25"]
