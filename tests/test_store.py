@@ -23,6 +23,33 @@ class MemoryStoreTests(unittest.TestCase):
         mid = self.store.add_memory("alice", "Temporary fact")
         self.assertTrue(self.store.delete_memory("alice", mid))
         self.assertFalse(self.store.active_memories("alice"))
+    def test_delete_memory_does_not_delete_source_turn(self):
+        turn_id = self.store.add_turn("alice", "A source conversation")
+        memory_id = self.store.add_memory("alice", "A derived fact", source_turn_id=turn_id)
+        self.assertTrue(self.store.delete_memory("alice", memory_id))
+        self.assertEqual(len(self.store.search_turns("alice", "source")), 1)
+
+    def test_delete_turn_erases_derived_memory_and_raw_turn(self):
+        turn_id = self.store.add_turn("alice", "I use TensorFlow")
+        first = self.store.add_memory("alice", "Uses TensorFlow", source_turn_id=turn_id)
+        second_turn = self.store.add_turn("alice", "Correction to PyTorch")
+        second = self.store.add_memory(
+            "alice", "Uses PyTorch", source_turn_id=second_turn,
+            supersedes_id=first,
+        )
+        self.assertTrue(self.store.delete_turn("alice", turn_id))
+        self.assertEqual(self.store.active_memories("alice"), [])
+        self.assertEqual(self.store.memory_history("alice", second), [])
+        self.assertEqual(self.store.search_turns("alice", "TensorFlow"), [])
+        # The unrelated raw correction turn remains, but its dependent memory
+        # was removed as part of the same supersession lineage.
+        self.assertEqual(len(self.store.search_turns("alice", "Correction")), 1)
+
+    def test_delete_turn_is_user_scoped(self):
+        turn_id = self.store.add_turn("alice", "Alice private source")
+        self.assertFalse(self.store.delete_turn("bob", turn_id))
+        self.assertEqual(len(self.store.search_turns("alice", "private")), 1)
+
     def test_cosine(self):
         self.assertAlmostEqual(cosine([1,0], [1,0]), 1.0)
         self.assertAlmostEqual(cosine([1,0], [0,1]), 0.0)
