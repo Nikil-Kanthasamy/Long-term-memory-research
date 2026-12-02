@@ -120,7 +120,17 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             store = MemoryStore(str(Path(tmp) / "memory.sqlite3"))
             with patch("src.ltm.memory.extract_memories", side_effect=[[first], [second]]), \
                  patch("src.ltm.memory.embed", return_value=None):
-                events = replay_chunks_with_extraction(store, "alice", chunks)
+                observed_states = []
+                events = replay_chunks_with_extraction(
+                    store, "alice", chunks,
+                    on_chunk=lambda event, current_store: observed_states.append(
+                        [row["content"] for row in current_store.active_memories("alice")]
+                    ),
+                )
+            self.assertEqual(observed_states, [
+                ["Uses TensorFlow for the project"],
+                ["Uses PyTorch for the project"],
+            ])
             active = store.active_memories("alice")
             self.assertEqual([row["content"] for row in active], ["Uses PyTorch for the project"])
             history = store.memory_history("alice", active[0]["id"])
