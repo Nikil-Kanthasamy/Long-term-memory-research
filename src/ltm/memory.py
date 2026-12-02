@@ -47,8 +47,8 @@ def remember(store, user_id, text):
         # The raw turn is intentionally retained, but callers must know that
         # extraction did not complete; silently returning zero looks successful.
         logger.exception(
-            "Memory extraction failed for user_id=%s turn_id=%s; raw turn retained",
-            user_id, turn_id,
+            "Memory extraction failed for turn_id=%s; raw turn retained",
+            turn_id,
         )
         raise
     saved = 0
