@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,30 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_additive_migration_upgrades_legacy_memories_table(self):
+        legacy_path = Path(self.tmp.name) / "legacy.sqlite3"
+        with sqlite3.connect(legacy_path) as db:
+            db.execute("""CREATE TABLE memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL, content TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'fact',
+                importance REAL NOT NULL DEFAULT 0.5,
+                confidence REAL NOT NULL DEFAULT 0.7,
+                embedding TEXT, source_turn_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("""INSERT INTO memories
+                (user_id, content, created_at, updated_at)
+                VALUES ('alice', 'Legacy fact', '2020-01-01', '2020-01-01')""")
+        migrated = MemoryStore(str(legacy_path))
+        row = migrated.active_memories("alice")[0]
+        self.assertEqual(row["content"], "Legacy fact")
+        self.assertIn("valid_from", row)
+        self.assertIn("valid_until", row)
+        self.assertIn("supersedes_id", row)
+        self.assertIsNone(row["supersedes_id"])
+
     def test_user_isolation(self):
         self.store.add_memory("alice", "Uses PyTorch for model training")
         self.store.add_memory("bob", "Uses TensorFlow for experiments")
