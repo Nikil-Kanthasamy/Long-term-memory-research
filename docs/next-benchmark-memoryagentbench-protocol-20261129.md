@@ -1,7 +1,7 @@
 # External benchmark selection: MemoryAgentBench EventQA and FactConsolidation
 
 **Decision date:** 29 November 2026  
-**Status:** Pinned export and structural audit completed; evaluation protocol remains to be implemented.
+**Status (3 Dec 2026):** Pinned export and structural audit completed. A resumable, budget-preflighted static reader comparison is implemented and unit-tested. It is a reader/retrieval pilot, not yet a faithful incremental replay of MemoryAgentBench's test-time learning protocol; full benchmark execution and results remain outstanding.
 
 ## Why add another benchmark
 
@@ -69,9 +69,13 @@ Neither task alone establishes general-purpose personal-assistant quality. Memor
 2. Install the optional reader (`python -m pip install 'datasets>=3,<5'`), then export the pinned upstream data locally with `python scripts/export_memoryagentbench.py --output-dir data/memoryagentbench-local`. The exporter pins revision `00d1946269e29b41eed74511997afa8171b91e08` and defaults to `Accurate_Retrieval` and `Conflict_Resolution`. Run `python scripts/audit_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output results/memoryagentbench-accurate-retrieval-audit.json` (and repeat for Conflict_Resolution). The standard-library audit checks source counts, question/answer alignment, within-row QA-pair ID uniqueness, optional metadata alignment, nested session-turn structure, and answer-marked turns; its output contains aggregate metadata only and never writes benchmark text. It is a structural audit, not proof of chronological correctness or answerability.
 3. Prepare primary-source contexts using `python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-prepared/accurate-retrieval.jsonl` and repeat for Conflict_Resolution. The preparer filters out reused benchmark sources, applies the official NLTK sentence segmentation and `gpt-4o-mini` tiktoken encoding at 4,096 tokens, and preserves each context with all aligned QA pairs. Install `nltk` and `tiktoken` locally for this step. Prepared JSONL contains raw benchmark chunks, questions, and answers and must remain in ignored `data/`; do not upload it as a CI artifact.
 
-4. Implement a frozen answer-generation harness that incrementally ingests those chunks, then answers all aligned questions for that context. Use the same reader, prompt, and decoding settings across conditions; compare full-context/oracle reading with BM25 top-k retrieval plus the reader. Report official SubEM and strict EM separately. Do not report retrieval recall for EventQA or FactConsolidation unless query-specific gold evidence annotations are independently established.
-4. Add tests for future-chunk leakage, group splits, duplicate facts, and update ordering.
-5. Run the benchmark once with frozen settings and publish all exclusions and per-task outcomes.
+4. **Implemented pilot only:** `scripts/run_memoryagentbench_reader.py` compares oracle/full-context and BM25 top-k prompts over the prepared context. It supports `--resume` checkpointing and `--preflight-only` request/token estimates. Example:
+   ```bash
+   python scripts/run_memoryagentbench_reader.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output data/memoryagentbench-predictions/accurate-retrieval.jsonl --max-contexts 1 --limit-per-context 1 --preflight-only
+   ```
+   Remove `--preflight-only` only after reviewing the request count, estimated input tokens, model configuration, and budget. To resume an interrupted paid pilot, add `--resume`. Token counts use the GPT-4o-mini tokenizer as a proxy, not Gemini's exact tokenizer; no dollar estimate is emitted.
+5. **Still required for benchmark fidelity:** implement chronological incremental replay with no future-chunk exposure, update/consolidation semantics, and frozen condition parity. Add tests for future-chunk leakage, group splits, duplicate facts, and update ordering.
+6. Run the full benchmark only after the incremental harness, official scorer, complete prediction coverage, and a reviewed budget are ready. Publish exclusions and per-task outcomes; do not claim benchmark results from the static pilot.
 
 ## References
 
