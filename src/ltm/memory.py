@@ -38,7 +38,7 @@ def _bounded(value, default=0.5):
     except (ValueError, TypeError):
         return default
 
-def remember(store, user_id, text):
+def remember(store, user_id, text, embedding_fn=embed):
     turn_id = store.add_turn(user_id, text)
     existing = store.active_memories(user_id)
     try:
@@ -58,7 +58,7 @@ def remember(store, user_id, text):
         if not content:
             continue
         try:
-            vector = embed(content)
+            vector = embedding_fn(content) if embedding_fn is not None else None
         except Exception:
             vector = None
         supersedes = item.get("supersedes_id")
