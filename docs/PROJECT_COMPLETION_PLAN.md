@@ -64,7 +64,7 @@ This repository contains several related research tracks. They must not be colla
 
 **Required evaluation**
 1. Freeze code revision, prompts, model ID, decoding settings, retriever settings, chunking, and dataset revision.
-2. Make the reader resumable and checkpoint each prediction so interruptions do not cause duplicate paid calls.
+2. Make the reader resumable and checkpoint each prediction so interruptions do not cause duplicate paid calls. **Implemented:** `--resume` loads completed prediction identities and appends/flushed each new prediction as it completes.
 3. Record per-condition prediction coverage and estimated token/request budget before a full run.
 4. Run the official SubEM metric and strict normalized exact match for each condition, separately by task/source and context-size group.
 5. Report stale-answer, unsupported-answer, abstention, and update-correctness diagnostics for FactConsolidation.
