@@ -84,7 +84,7 @@ This repository contains several related research tracks. They must not be colla
 - Run the existing synthetic pilot with a fresh test database and record model/version, prompt/config, date, request count, token use, latency, and estimated cost.
 - Obtain independent blind ratings for relevance, personalization, factual consistency, style consistency, completeness, readability, and unsupported-claim count.
 - Keep the provenance manifest hidden from reviewers and publish only aggregate results.
-- Add a distinct condition in which the advisory review is actually applied to revise a draft; the current `memory_plus_review` condition creates a review artifact but does not revise the draft.
+- **Implemented:** the `memory_plus_review` condition now applies the advisory review to produce a revised draft and preserves the pre-review draft for local audit. Still obtain human ratings and validate that the review improves quality rather than merely changing text.
 - Expand the brief set before making broad claims. Eight synthetic briefs are only a workflow pilot.
 - Add tests for private-memory leakage, irrelevant-memory interference, prompt injection, unsupported factual claims, and `--no-memory` behavior.
 
