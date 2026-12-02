@@ -192,7 +192,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             "qa_pairs": [{"qa_pair_id": "q-12", "question": "Which framework do I use?"}],
         }]
         observed_prompts = []
-        def fake_remember(store, user_id, chunk):
+        def fake_remember(store, user_id, chunk, embedding_fn=None):
             turn_id = store.add_turn(user_id, chunk)
             if "TensorFlow" in chunk:
                 store.add_memory(user_id, "Uses TensorFlow", source_turn_id=turn_id)
