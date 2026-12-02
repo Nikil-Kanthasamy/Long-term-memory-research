@@ -158,17 +158,19 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
         try:
             memory_store = None
             memory_to_chunk = {}
-            user_id = "memoryagentbench:" + str(context.get("split")) + ":" + str(context.get("context_index"))
+            context_user = "memoryagentbench:" + str(context.get("split")) + ":" + str(context.get("context_index"))
+            lexical_user = context_user + ":raw"
+            extracted_user = context_user + ":extracted"
             if temp is not None:
                 memory_store = MemoryStore(str(Path(temp.name) / "benchmark.sqlite3"))
                 if "ltm_lexical_store" in conditions:
-                    memory_to_chunk = replay_chunks_into_store(memory_store, user_id, chunks)
+                    memory_to_chunk = replay_chunks_into_store(memory_store, lexical_user, chunks)
                 if "ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining:
-                    events = replay_chunks_with_extraction(memory_store, user_id, chunks, embedding_fn=None)
+                    events = replay_chunks_with_extraction(memory_store, extracted_user, chunks, embedding_fn=None)
                     turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
                     memory_to_chunk.update({
                         memory["id"]: turn_to_chunk[memory["source_turn_id"]]
-                        for memory in memory_store.active_memories(user_id)
+                        for memory in memory_store.active_memories(extracted_user)
                         if memory.get("source_turn_id") in turn_to_chunk
                     })
 
@@ -185,7 +187,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                             condition, question, chunks, top_k=top_k,
                             memory_store=memory_store,
                             memory_to_chunk=memory_to_chunk,
-                            user_id=user_id,
+                            user_id=(extracted_user if condition == "ltm_extracted_memory" else lexical_user),
                         )
                     prompt = build_reader_prompt(question, selected)
                     identity = (
