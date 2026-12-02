@@ -24,6 +24,7 @@ class ContentEvaluationTests(unittest.TestCase):
             generator = Mock(side_effect=[
                 "No-memory draft", "Memory draft", "Review-condition draft",
                 '{"clarity":"ok","structure":"ok","audience_fit":"ok","tone_consistency":"ok","factual_risk":"check","improvements":[]}',
+                "Reviewed and improved draft",
             ])
             retriever = Mock(return_value=[{"id": 8, "content": "Context"}])
             summary = run_content_evaluation(
