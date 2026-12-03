@@ -100,7 +100,7 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(IncompatibleReportsError, "scope"):
             compare_reports(left, right)
 
-    def rejects_scoped_question_count_mismatch(self):
+    def test_rejects_scoped_question_count_mismatch(self):
         left, right = make_report(), make_report()
         right["reader_evaluation_scope"]["prepared_questions_in_scope"] = 3
         right["questions_prepared"] = 3
