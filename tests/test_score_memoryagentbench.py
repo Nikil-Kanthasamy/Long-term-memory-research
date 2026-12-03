@@ -350,5 +350,17 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "prediction-output hash"):
                 validate_reader_manifest(manifest_path, prepared, predictions)
 
+    def test_reader_manifest_rejects_missing_configured_condition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            predictions = Path(directory) / "predictions.jsonl"
+            manifest_path = Path(directory) / "manifest.json"
+            prepared.write_text("{}", encoding="utf-8")
+            predictions.write_text(json.dumps({"condition": "oracle"}) + chr(10), encoding="utf-8")
+            manifest = {"schema_version": 1, "configuration": {"prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(), "conditions": ["oracle", "bm25"]}, "execution": {"prediction_output_sha256": hashlib.sha256(predictions.read_bytes()).hexdigest(), "prediction_rows": 1, "prediction_rows_by_condition": {"oracle": 1}}}
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "prediction conditions"):
+                validate_reader_manifest(manifest_path, prepared, predictions)
+
 if __name__ == "__main__":
     unittest.main()
