@@ -196,3 +196,8 @@ python scripts/score_memoryagentbench.py \
   --predictions data/memoryagentbench-predictions/accurate-retrieval.jsonl \
   --output results/memoryagentbench-accurate-retrieval-scores.json
 ```
+
+
+#### Declared reader scope and coverage denominator
+
+When a reader manifest is verified, the scorer applies the manifest's `max_contexts` and `limit_per_context` to the prepared rows before computing the evaluation denominator. Thus `complete` means every QA in the declared reader scope has paired predictions for every configured condition; it does not claim that the entire prepared dataset was evaluated. The report includes `reader_evaluation_scope` with the configured limits and exact scoped context/question counts. The provenance block continues to hash the full prepared JSONL file, so the source artifact remains unambiguous. Without a reader manifest, scoring retains the legacy behavior of treating the entire prepared file as the evaluation scope.
