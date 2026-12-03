@@ -41,8 +41,17 @@ def _coverage_signature(report):
                 }
                 for source, values in sorted(by_source.items())
             },
+            "by_split": {
+                split: {
+                    "questions": values.get("questions"),
+                    "contexts": values.get("contexts"),
+                }
+                for split, values in sorted(metrics.get("by_split", {}).items())
+            },
         }
     first = next(iter(signatures.values()))
+    if not first["by_split"]:
+        raise IncompatibleReportsError("condition metrics are missing split coverage metadata")
     if any(value != first for value in signatures.values()):
         raise IncompatibleReportsError(
             "conditions within a report do not have identical question/source coverage"
