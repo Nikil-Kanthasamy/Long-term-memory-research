@@ -172,6 +172,18 @@ def load_encoding():
 def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False, completed_keys=None, max_input_tokens=900000, encoding=None):
     if len(set(conditions)) != len(conditions):
         raise ValueError("conditions must not contain duplicates")
+    context_keys = set()
+    for context in prepared[:max_contexts]:
+        context_key = (
+            context.get("split"), context.get("source"), context.get("context_index")
+        )
+        if context_key in context_keys:
+            raise ValueError(
+                "prepared data contains duplicate context identity "
+                f"(split, source, context_index)={context_key!r}; "
+                "keep each upstream context group unique"
+            )
+        context_keys.add(context_key)
     for context in prepared[:max_contexts]:
         chunks = context.get("chunks")
         qa_pairs = context.get("qa_pairs")
@@ -197,7 +209,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
         try:
             memory_store = None
             memory_to_chunk = {}
-            context_user = "memoryagentbench:" + str(context.get("split")) + ":" + str(context.get("context_index"))
+            context_user = "memoryagentbench:" + str(context.get("split")) + ":" + str(context.get("source")) + ":" + str(context.get("context_index"))
             lexical_user = context_user + ":raw"
             extracted_user = context_user + ":extracted"
             if temp is not None:
