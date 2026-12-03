@@ -671,6 +671,24 @@ def main():
         return
 
     enforce_request_budget(plan, args.max_total_requests)
+    pending_path = Path(str(destination) + ".pending.json")
+    if pending_path.exists():
+        try:
+            pending = json.loads(pending_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(
+                f"uncertain-request journal is unreadable at {pending_path}; "
+                "inspect it before continuing"
+            ) from exc
+        pending_identity = tuple(pending.get("identity", ())) if isinstance(pending, dict) else ()
+        if pending_identity in completed_keys:
+            pending_path.unlink()
+        else:
+            raise ValueError(
+                f"an earlier generation may have completed without a durable prediction "
+                f"checkpoint ({pending_path}); inspect the request outcome and resolve "
+                "the journal explicitly before retrying to avoid an accidental duplicate paid call"
+            )
     load_env_file()
     if args.resume and manifest_path.exists() and destination.exists():
         candidate = build_experiment_manifest(
@@ -683,21 +701,35 @@ def main():
         )
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
-    mode = "a" if args.resume else "w"
-    with destination.open(mode, encoding="utf-8") as handle:
-        def checkpoint(prediction):
-            handle.write(json.dumps(prediction, ensure_ascii=False) + "\n")
-            handle.flush()
-            new_predictions.append(prediction)
+    if not args.resume and destination.exists():
+        destination.unlink()
 
-        run(
-            prepared, conditions=args.conditions, top_k=args.top_k,
-            max_contexts=args.max_contexts,
-            limit_per_context=args.limit_per_context,
-            max_input_tokens=args.max_input_tokens,
-            completed_keys=completed_keys,
-            on_prediction=checkpoint,
+    def begin_request(identity, metadata):
+        atomic_write_text(
+            pending_path,
+            json.dumps({
+                "identity": list(identity),
+                "metadata": metadata,
+                "started_at_utc": datetime.now(timezone.utc).isoformat(),
+                "note": "A generation may have been submitted; outcome is uncertain until its prediction is durably checkpointed.",
+            }, indent=2, sort_keys=True) + "\\n",
         )
+
+    def checkpoint(prediction):
+        atomic_append_jsonl(destination, prediction)
+        new_predictions.append(prediction)
+        if pending_path.exists():
+            pending_path.unlink()
+
+    run(
+        prepared, conditions=args.conditions, top_k=args.top_k,
+        max_contexts=args.max_contexts,
+        limit_per_context=args.limit_per_context,
+        max_input_tokens=args.max_input_tokens,
+        completed_keys=completed_keys,
+        on_prediction=checkpoint,
+        before_request=begin_request,
+    )
 
     manifest = build_experiment_manifest(
         args.prepared, destination, manifest_path, args, plan,
