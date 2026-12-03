@@ -195,3 +195,14 @@ python scripts/chat_tiny_lm.py --checkpoint models/tiny-memory-lm/best.pt --user
 ~~~
 
 This first model is a small research prototype, not a frontier-quality chat model. It needs a suitable training corpus and instruction tuning before it can answer reliably. Model checkpoints and corpora are git-ignored/not to be committed. See [From-scratch memory LLM plan](docs/from-scratch-memory-lm.md) for architecture, limitations, data governance, and milestones.
+
+
+## MemoryAgentBench cross-run report comparison
+
+Compare two complete, manifest-backed aggregate reports only when their dataset revision, prepared input, declared scope, split/source coverage, conditions, scoring protocol, and (by default) bootstrap settings match:
+
+```bash
+python scripts/compare_memoryagentbench_reports.py --left results/run-a.json --right results/run-b.json --output results/comparison.json
+```
+
+The tool reports descriptive differences, not cross-run statistical significance. See the [MemoryAgentBench protocol](docs/next-benchmark-memoryagentbench-protocol-20261129.md#cross-run-report-comparability-contract) for the compatibility contract and the explicit point-estimate-only override.
