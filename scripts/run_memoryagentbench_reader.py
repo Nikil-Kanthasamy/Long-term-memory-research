@@ -514,6 +514,8 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
         previous = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"existing experiment manifest is unreadable: {exc}") from exc
+    if not isinstance(previous, dict):
+        raise ValueError("existing experiment manifest must contain a JSON object")
     if previous.get("configuration") != configuration:
         raise ValueError(
             "resume configuration differs from the existing experiment manifest; "
