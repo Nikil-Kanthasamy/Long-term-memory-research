@@ -169,7 +169,87 @@ def load_encoding():
     return tiktoken.encoding_for_model("gpt-4o-mini")
 
 
-def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False, completed_keys=None, max_input_tokens=900000, encoding=None):
+def extraction_context_directory(root, context):
+    identity = [context.get("split"), context.get("source"), context.get("context_index")]
+    digest = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return Path(root) / digest
+
+
+def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
+                                          max_input_tokens=None, encoding=None):
+    """Resume chronological extraction from a durable SQLite store and chunk journal."""
+    state_dir = Path(state_dir)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    state_path = state_dir / "progress.json"
+    pending_path = state_dir / "pending.json"
+    if state_path.exists():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
+    else:
+        state = {"schema_version": 1, "completed_chunks": []}
+    if not isinstance(state, dict) or state.get("schema_version") != 1 or not isinstance(state.get("completed_chunks"), list):
+        raise ValueError(f"extraction progress has an invalid schema: {state_path}")
+    completed = set(state["completed_chunks"])
+    if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(chunks) for index in completed):
+        raise ValueError(f"extraction progress contains an invalid chunk index: {state_path}")
+    if pending_path.exists():
+        try:
+            pending = json.loads(pending_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
+        index = pending.get("chunk_index") if isinstance(pending, dict) else None
+        if index in completed:
+            pending_path.unlink()
+        else:
+            raise ValueError(
+                f"extraction chunk {index!r} may have completed without a durable progress marker "
+                f"({pending_path}); inspect the SQLite store and resolve this journal explicitly "
+                "before retrying to avoid a duplicate paid extraction call"
+            )
+
+    events = list(state.get("events", []))
+    for index, chunk in enumerate(chunks):
+        if index in completed:
+            continue
+        atomic_write_text(
+            pending_path,
+            json.dumps({"chunk_index": index, "started_at_utc": datetime.now(timezone.utc).isoformat()},
+                       sort_keys=True) + "\n",
+        )
+        if max_input_tokens is not None:
+            if encoding is None:
+                raise ValueError("encoding is required when max_input_tokens is set")
+            existing = store.active_memories(user_id)
+            compact = [
+                {"id": memory["id"], "content": memory["content"], "category": memory["category"]}
+                for memory in existing[:80]
+            ]
+            prompt = (
+                "EXISTING ACTIVE MEMORIES:\n" + json.dumps(compact, ensure_ascii=False)
+                + "\n\nNEW CONVERSATION:\n" + chunk
+            )
+            estimate = len(encoding.encode(EXTRACTION_SYSTEM + "\n" + prompt))
+            if estimate > max_input_tokens:
+                raise ValueError(
+                    f"extraction prompt estimate {estimate} exceeds "
+                    f"--max-input-tokens={max_input_tokens} during chronological replay"
+                )
+        turn_id, saved_count = remember(store, user_id, chunk, embedding_fn=None)
+        events.append({"chunk_index": index, "turn_id": turn_id, "memories_saved": saved_count})
+        completed.add(index)
+        state = {
+            "schema_version": 1,
+            "completed_chunks": sorted(completed),
+            "events": events,
+        }
+        atomic_write_text(state_path, json.dumps(state, indent=2, sort_keys=True) + "\n")
+        pending_path.unlink()
+    return events
+
+
+def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False, completed_keys=None, max_input_tokens=900000, encoding=None, extraction_state_dir=None):
     if len(set(conditions)) != len(conditions):
         raise ValueError("conditions must not contain duplicates")
     context_keys = set()
@@ -203,27 +283,41 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
              "ltm_extracted_memory") not in completed_keys
             for question_index, pair in enumerate(qa_pairs[:limit_per_context])
         )
-        needs_store = ("ltm_lexical_store" in conditions or
-                       ("ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining))
-        temp = tempfile.TemporaryDirectory() if needs_store else None
+        needs_lexical = "ltm_lexical_store" in conditions
+        needs_extracted = (
+            "ltm_extracted_memory" in conditions and replay_extraction
+            and extracted_work_remaining
+        )
+        temp = tempfile.TemporaryDirectory() if needs_lexical else None
         try:
-            memory_store = None
-            memory_to_chunk = {}
+            lexical_store = MemoryStore(str(Path(temp.name) / "lexical.sqlite3")) if temp else None
+            extracted_store = None
+            lexical_to_chunk = {}
+            extracted_to_chunk = {}
             context_user = "memoryagentbench:" + str(context.get("split")) + ":" + str(context.get("source")) + ":" + str(context.get("context_index"))
             lexical_user = context_user + ":raw"
             extracted_user = context_user + ":extracted"
-            if temp is not None:
-                memory_store = MemoryStore(str(Path(temp.name) / "benchmark.sqlite3"))
-                if "ltm_lexical_store" in conditions:
-                    memory_to_chunk = replay_chunks_into_store(memory_store, lexical_user, chunks)
-                if "ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining:
-                    events = replay_chunks_with_extraction(memory_store, extracted_user, chunks, embedding_fn=None, max_input_tokens=max_input_tokens, encoding=encoding)
-                    turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
-                    memory_to_chunk.update({
-                        memory["id"]: turn_to_chunk[memory["source_turn_id"]]
-                        for memory in memory_store.all_memories(extracted_user)
-                        if memory.get("source_turn_id") in turn_to_chunk
-                    })
+            if lexical_store is not None:
+                lexical_to_chunk = replay_chunks_into_store(lexical_store, lexical_user, chunks)
+            if needs_extracted:
+                if extraction_state_dir is None:
+                    extracted_temp = tempfile.TemporaryDirectory()
+                    extracted_store = MemoryStore(str(Path(extracted_temp.name) / "extracted.sqlite3"))
+                else:
+                    extracted_temp = None
+                    context_dir = extraction_context_directory(extraction_state_dir, context)
+                    extracted_store = MemoryStore(str(context_dir / "extracted.sqlite3"))
+                events = replay_chunks_with_durable_extraction(
+                    extracted_store, extracted_user, chunks,
+                    context_dir if extraction_state_dir is not None else Path(extracted_temp.name) / "progress",
+                    max_input_tokens=max_input_tokens, encoding=encoding,
+                )
+                turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
+                extracted_to_chunk.update({
+                    memory["id"]: turn_to_chunk[memory["source_turn_id"]]
+                    for memory in extracted_store.all_memories(extracted_user)
+                    if memory.get("source_turn_id") in turn_to_chunk
+                })
 
             for question_index, pair in enumerate(qa_pairs[:limit_per_context]):
                 question = pair.get("question")
@@ -236,8 +330,8 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                     else:
                         selected = select_condition_context(
                             condition, question, chunks, top_k=top_k,
-                            memory_store=memory_store,
-                            memory_to_chunk=memory_to_chunk,
+                            memory_store=(extracted_store if condition == "ltm_extracted_memory" else lexical_store),
+                            memory_to_chunk=(extracted_to_chunk if condition == "ltm_extracted_memory" else lexical_to_chunk),
                             user_id=(extracted_user if condition == "ltm_extracted_memory" else lexical_user),
                         )
                     prompt = build_reader_prompt(question, selected)
@@ -256,6 +350,8 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
         finally:
             if temp is not None:
                 temp.cleanup()
+            if "extracted_temp" in locals() and extracted_temp is not None:
+                extracted_temp.cleanup()
 
 
 def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
