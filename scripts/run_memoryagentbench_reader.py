@@ -319,6 +319,19 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
         "price_note": "No price estimate: actual Gemini model/pricing and tokenizer must be confirmed separately.",
     }
 
+def enforce_request_budget(plan, max_total_requests):
+    """Refuse paid generation when remaining QA plus extraction calls exceed the cap."""
+    if isinstance(max_total_requests, bool) or not isinstance(max_total_requests, int) or max_total_requests < 1:
+        raise ValueError("max_total_requests must be a positive integer")
+    remaining = plan["remaining_requests"]
+    if remaining > max_total_requests:
+        raise ValueError(
+            f"preflight requires {remaining} requests, exceeding "
+            f"--max-total-requests={max_total_requests}; narrow the pilot or raise the cap explicitly"
+        )
+    return remaining
+
+
 def run(prepared, conditions=("oracle", "bm25"), top_k=5,
         max_contexts=1, limit_per_context=1, max_input_tokens=900000,
         completed_keys=None, on_prediction=None, encoding=None):
@@ -381,9 +394,12 @@ def main():
     parser.add_argument("--limit-per-context", type=int, default=1)
     parser.add_argument("--max-input-tokens", type=int, default=900000,
                         help="per-request GPT-4o tokenizer estimate; not Gemini's exact tokenizer")
+    parser.add_argument("--max-total-requests", type=int, default=10,
+                        help="hard cap on remaining QA plus extraction generation requests (default: 10)")
     args = parser.parse_args()
-    if min(args.top_k, args.max_contexts, args.limit_per_context, args.max_input_tokens) < 1:
-        parser.error("top-k, limits, and token budget must be positive")
+    if min(args.top_k, args.max_contexts, args.limit_per_context, args.max_input_tokens,
+           args.max_total_requests) < 1:
+        parser.error("top-k, limits, token budget, and request cap must be positive")
 
     prepared = load_jsonl(args.prepared)
     destination = Path(args.output)
@@ -399,10 +415,13 @@ def main():
         max_input_tokens=args.max_input_tokens,
         completed_keys=completed_keys,
     )
+    plan["max_total_requests"] = args.max_total_requests
+    plan["within_request_budget"] = plan["remaining_requests"] <= args.max_total_requests
     if args.preflight_only:
         print(json.dumps({**plan, "preflight_only": True}, indent=2))
         return
 
+    enforce_request_budget(plan, args.max_total_requests)
     load_env_file()
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
