@@ -395,6 +395,52 @@ def load_jsonl(path):
 
 
 
+def validate_checkpoint_rows(prepared, rows, conditions, top_k=5,
+                            max_contexts=1, limit_per_context=1):
+    """Reject stale, foreign, or malformed checkpoint rows before resuming."""
+    expected = {}
+    for identity, metadata, _prompt in iter_requests(
+        prepared, conditions, top_k, max_contexts, limit_per_context
+    ):
+        expected[identity] = metadata
+
+    seen = set()
+    for row_number, row in enumerate(rows, start=1):
+        identity = prediction_key(row)
+        if identity in seen:
+            raise ValueError(
+                f"checkpoint row {row_number}: duplicate prediction identity {identity!r}"
+            )
+        seen.add(identity)
+        if identity not in expected:
+            raise ValueError(
+                f"checkpoint row {row_number}: prediction identity is not present "
+                f"in the current prepared input and requested conditions: {identity!r}"
+            )
+        if not isinstance(row.get("prediction"), str) or not row["prediction"].strip():
+            raise ValueError(
+                f"checkpoint row {row_number}: prediction must be a non-empty string"
+            )
+        estimate = row.get("estimated_input_tokens_gpt4o")
+        if estimate is not None and (
+            isinstance(estimate, bool) or not isinstance(estimate, int) or estimate < 0
+        ):
+            raise ValueError(
+                f"checkpoint row {row_number}: estimated_input_tokens_gpt4o "
+                "must be a non-negative integer"
+            )
+        metadata = expected[identity]
+        if row.get("split") != metadata["split"] or row.get("context_index") != metadata["context_index"]:
+            raise ValueError(
+                f"checkpoint row {row_number}: metadata does not match its prepared QA identity"
+            )
+        if row.get("source") != metadata.get("source"):
+            raise ValueError(
+                f"checkpoint row {row_number}: source does not match prepared QA identity"
+            )
+    return seen
+
+
 def sha256_file(path):
     """Return a content fingerprint without copying file contents into metadata."""
     digest = hashlib.sha256()
@@ -516,9 +562,10 @@ def main():
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
-    completed_keys = {prediction_key(row) for row in existing}
-    if len(completed_keys) != len(existing):
-        raise ValueError("existing checkpoint contains duplicate prediction identities")
+    completed_keys = validate_checkpoint_rows(
+        prepared, existing, args.conditions, args.top_k,
+        args.max_contexts, args.limit_per_context,
+    )
 
     plan = estimate_run(
         prepared, conditions=args.conditions, top_k=args.top_k,
