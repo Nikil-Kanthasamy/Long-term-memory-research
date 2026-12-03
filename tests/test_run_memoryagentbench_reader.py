@@ -250,6 +250,27 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual([event["chunk_index"] for event in events], [0, 1])
         self.assertEqual([event["memories_saved"] for event in events], [1, 1])
 
+
+    def test_repeated_identical_facts_do_not_duplicate_active_memory(self):
+        chunks = [
+            "The project uses PostgreSQL.",
+            "Reminder: the project uses PostgreSQL.",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            store = MemoryStore(str(Path(tmp) / "memory.sqlite3"))
+            with patch(
+                "src.ltm.memory.extract_memories",
+                return_value=[{"content": "The project uses PostgreSQL.", "category": "project"}],
+            ):
+                events = replay_chunks_with_extraction(store, "owner", chunks)
+            active = store.active_memories("owner")
+            self.assertEqual(len(events), 2)
+            self.assertEqual([row["content"] for row in active], [
+                "The project uses PostgreSQL."
+            ])
+            self.assertEqual(len(store.all_memories("owner")), 1)
+            self.assertEqual(len(store.search_turns("owner", "PostgreSQL")), 2)
+
     def test_extraction_replay_keeps_three_step_history_and_user_isolation(self):
         chunks = [
             "I use TensorFlow.",
