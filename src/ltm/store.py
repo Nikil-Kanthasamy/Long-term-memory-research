@@ -37,9 +37,15 @@ class MemoryStore:
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE memories ADD COLUMN {name} {declaration}")
+        # SQLite database files contain personal memory and conversation data.
+        # Tighten existing and newly-created database permissions on POSIX.
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     def connect(self):
         db = sqlite3.connect(self.path)
+        db.execute("PRAGMA secure_delete=ON")
+        db.execute("PRAGMA busy_timeout=5000")
         db.row_factory = sqlite3.Row
         return db
 
