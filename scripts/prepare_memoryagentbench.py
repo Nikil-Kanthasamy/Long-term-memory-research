@@ -13,6 +13,9 @@ QUESTION_METADATA_FIELDS = (
     "qa_pair_ids", "question_ids", "question_dates",
     "question_types", "previous_events",
 )
+QUESTION_METADATA_OUTPUT_NAMES = {
+    "qa_pair_ids": "qa_pair_id",
+}
 
 
 def _official_tokenizer():
@@ -105,9 +108,16 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                 raise ValueError(f"row {row_index + 1}: invalid QA pair at index {index}")
             pair = {"question": question, "answers": aliases}
             for field in QUESTION_METADATA_FIELDS:
-                value = _metadata_value(metadata, field, index)
+                values = metadata.get(field)
+                if values is None:
+                    continue
+                if not isinstance(values, list) or len(values) != len(questions):
+                    raise ValueError(
+                        f"row {row_index + 1}: metadata.{field} must align with questions"
+                    )
+                value = values[index]
                 if value is not None:
-                    pair[field] = value
+                    pair[QUESTION_METADATA_OUTPUT_NAMES.get(field, field)] = value
             qa_pairs.append(pair)
         prepared.append({
             "split": split,
