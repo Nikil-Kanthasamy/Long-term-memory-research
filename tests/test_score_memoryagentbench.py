@@ -18,6 +18,36 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         result = score_prediction("Answer: The red fox is here.", ["red fox", "wolf"])
         self.assertEqual(result, {"exact_match": 0, "substring_exact_match": 1})
 
+    def test_scalar_answer_alias_matches_official_single_string_format(self):
+        self.assertEqual(
+            score_prediction("Answer: Paris", "Paris"),
+            {"exact_match": 1, "substring_exact_match": 1},
+        )
+
+    def test_nested_answer_aliases_are_flattened_and_maximized(self):
+        self.assertEqual(
+            score_prediction("Answer: New York", [["London"], ["New York", "NYC"]]),
+            {"exact_match": 1, "substring_exact_match": 1},
+        )
+
+    def test_ascii_punctuation_and_article_normalization_match_upstream(self):
+        self.assertEqual(normalize_answer("The cat's (small) dog!"), "cats small dog")
+        self.assertEqual(normalize_answer("A café — in the city."), "café — in city")
+
+    def test_substring_metric_is_directional_and_uses_normalized_gold(self):
+        self.assertEqual(
+            score_prediction("Answer: The red fox is here.", ["red fox"]),
+            {"exact_match": 0, "substring_exact_match": 1},
+        )
+        self.assertEqual(
+            score_prediction("Answer: fox", ["red fox"]),
+            {"exact_match": 0, "substring_exact_match": 0},
+        )
+
+    def test_rejects_non_string_nested_answer_aliases(self):
+        with self.assertRaisesRegex(ValueError, "contain only strings"):
+            score_prediction("Answer: Paris", [["Paris", None]])
+
     def test_rejects_empty_answer_aliases(self):
         with self.assertRaisesRegex(ValueError, "non-empty normalized"):
             score_prediction("Answer: anything", ["", "!!!", None])
