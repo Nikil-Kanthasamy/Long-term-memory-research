@@ -104,6 +104,15 @@ class MemoryStore:
                               (user_id,)).fetchall()
         return [dict(row) for row in rows]
 
+    def all_memories(self, user_id):
+        """Return active and superseded memory versions for explicit history queries."""
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT * FROM memories WHERE user_id=? ORDER BY created_at, id",
+                (user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def memory_history(self, user_id, memory_id):
         """Return the complete supersession lineage containing this memory.
 
