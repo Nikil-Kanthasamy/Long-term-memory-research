@@ -181,7 +181,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                     turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
                     memory_to_chunk.update({
                         memory["id"]: turn_to_chunk[memory["source_turn_id"]]
-                        for memory in memory_store.active_memories(extracted_user)
+                        for memory in memory_store.all_memories(extracted_user)
                         if memory.get("source_turn_id") in turn_to_chunk
                     })
 
