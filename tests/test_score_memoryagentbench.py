@@ -74,6 +74,60 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "resamples must be positive"):
             score([], [], resamples=0)
 
+    def test_reports_answer_token_estimates_by_condition(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        predictions = [
+            {
+                "split": "Accurate_Retrieval", "source": "eventqa_full",
+                "context_index": 0, "question_index": 0,
+                "condition": "oracle", "prediction": "Answer: Paris",
+                "estimated_input_tokens_gpt4o": 120,
+            },
+            {
+                "split": "Accurate_Retrieval", "source": "eventqa_full",
+                "context_index": 0, "question_index": 0,
+                "condition": "bm25", "prediction": "Answer: Paris",
+                "estimated_input_tokens_gpt4o": 75,
+            },
+        ]
+        report = score(prepared, predictions, resamples=100)
+        oracle = report["conditions"]["oracle"]["answer_input_token_estimates_gpt4o"]
+        bm25 = report["conditions"]["bm25"]["answer_input_token_estimates_gpt4o"]
+        self.assertEqual(oracle["total_estimated_input_tokens"], 120)
+        self.assertEqual(bm25["mean_estimated_input_tokens"], 75)
+        self.assertEqual(oracle["requests_missing_estimate"], 0)
+
+    def test_reports_missing_token_estimates_without_fabricating_usage(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        predictions = [{
+            "split": "Accurate_Retrieval", "context_index": 0,
+            "question_index": 0, "condition": "bm25", "prediction": "Answer: Paris",
+        }]
+        report = score(prepared, predictions, allow_partial=True, resamples=100)
+        usage = report["conditions"]["bm25"]["answer_input_token_estimates_gpt4o"]
+        self.assertEqual(usage["requests_with_estimate"], 0)
+        self.assertEqual(usage["requests_missing_estimate"], 1)
+        self.assertIsNone(usage["mean_estimated_input_tokens"])
+
+    def test_rejects_invalid_token_estimate(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        prediction = {
+            "split": "Accurate_Retrieval", "context_index": 0,
+            "question_index": 0, "condition": "bm25",
+            "prediction": "Answer: Paris", "estimated_input_tokens_gpt4o": -1,
+        }
+        with self.assertRaisesRegex(ValueError, "non-negative integer"):
+            score(prepared, [prediction], allow_partial=True, resamples=100)
+
     def test_rejects_prediction_source_mismatch(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_full",
