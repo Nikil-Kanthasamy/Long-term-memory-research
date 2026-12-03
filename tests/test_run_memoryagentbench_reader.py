@@ -237,6 +237,33 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "JSON object"):
                 reader.validate_resume_manifest(path, {"model": "model-a"})
 
+    def test_preflight_counts_only_uncompleted_extraction_chunks(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["first fact", "second fact"],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "What fact?"}],
+        }]
+        fake_encoding = SimpleNamespace(encode=lambda value: value.split())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            context_dir = reader.extraction_context_directory(root, prepared[0])
+            context_dir.mkdir(parents=True)
+            chunk_hash = reader.hashlib.sha256(
+                json.dumps(prepared[0]["chunks"], ensure_ascii=False,
+                           separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            (context_dir / "progress.json").write_text(json.dumps({
+                "schema_version": 1, "chunks_sha256": chunk_hash,
+                "completed_chunks": [0],
+                "events": [{"chunk_index": 0, "turn_id": 1, "memories_saved": 1}],
+            }), encoding="utf-8")
+            plan = estimate_run(
+                prepared, conditions=("ltm_extracted_memory",),
+                encoding=fake_encoding, extraction_state_dir=root,
+            )
+        self.assertEqual(plan["extraction"]["requests"], 1)
+        self.assertEqual(plan["remaining_requests"], 2)
+
     def test_extraction_checkpoint_skips_durably_completed_chunks(self):
         chunks = ["first fact", "correction fact"]
         with tempfile.TemporaryDirectory() as tmp:
