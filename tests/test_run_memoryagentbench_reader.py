@@ -189,6 +189,37 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertIn("Paris is the capital of France.", prompt)
         self.assertNotIn("London is the capital of England.", prompt)
 
+    def test_extracted_reader_retrieves_history_only_for_explicit_prior_state_question(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = MemoryStore(str(Path(tmp) / "memory.sqlite3"))
+            first_turn = store.add_turn("alice", "I used TensorFlow.")
+            old_id = store.add_memory(
+                "alice", "Uses TensorFlow framework", source_turn_id=first_turn
+            )
+            second_turn = store.add_turn("alice", "Correction: I use PyTorch.")
+            new_id = store.add_memory(
+                "alice", "Uses PyTorch framework", source_turn_id=second_turn,
+                supersedes_id=old_id,
+            )
+            mapping = {old_id: 0, new_id: 1}
+            current = select_condition_context(
+                "ltm_extracted_memory", "Which framework do I use now?",
+                ["I used TensorFlow.", "Correction: I use PyTorch."],
+                top_k=5, memory_store=store, memory_to_chunk=mapping,
+                user_id="alice",
+            )
+            history = select_condition_context(
+                "ltm_extracted_memory", "Which framework did I use before?",
+                ["I used TensorFlow.", "Correction: I use PyTorch."],
+                top_k=5, memory_store=store, memory_to_chunk=mapping,
+                user_id="alice",
+            )
+        self.assertEqual({item[1] for item in current}, {"Uses PyTorch framework"})
+        self.assertEqual(
+            {item[1] for item in history},
+            {"Uses TensorFlow framework", "Uses PyTorch framework"},
+        )
+
     def test_extracted_memory_preflight_counts_chunk_extraction_and_answer_calls(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
