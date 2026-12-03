@@ -66,7 +66,7 @@ def compatibility_signature(report, compare_bootstrap=True):
     if report.get("evaluation_status") != "complete" or report.get("is_complete_evaluation") is not True:
         raise IncompatibleReportsError("partial or unverified evaluations cannot be compared")
     reproducibility = _required(report, "reproducibility", "report")
-    manifest = _required(reproducibility, "reader_manifest", "reproducibility")
+    manifest = reproducibility.get("reader_manifest") if isinstance(reproducibility, dict) else None
     if not isinstance(manifest, dict):
         raise IncompatibleReportsError("reader manifest provenance is required")
     inputs = _required(reproducibility, "inputs", "reproducibility")
