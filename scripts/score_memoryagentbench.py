@@ -154,7 +154,8 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                         f"prediction row {row_number}: source does not match prepared QA key {key}"
                     )
                 raise ValueError(f"prediction row {row_number}: unknown QA key {key}")
-        if not isinstance(raw_condition, str) or not raw_condition.strip() or not isinstance(prediction, str):
+        if (not isinstance(raw_condition, str) or not raw_condition.strip()
+                or not isinstance(prediction, str) or not prediction.strip()):
             raise ValueError(f"prediction row {row_number}: condition/prediction invalid")
         condition = raw_condition.strip()
         if condition in predictions[key]:
@@ -248,10 +249,17 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
             ),
             "note": "GPT-4o-mini tiktoken proxy estimates for QA prompts only; not Gemini billing tokens and excludes extraction replay.",
         }
-        metrics["questions"] = len(rows)
-        metrics["contexts"] = len({
+        condition_contexts = {
             (row["split"], row["source"], row["context_index"]) for row in rows
-        })
+        }
+        metrics["questions"] = len(rows)
+        metrics["contexts"] = len(condition_contexts)
+        metrics["question_coverage_fraction"] = (
+            len(rows) / prepared_question_count if prepared_question_count else 0.0
+        )
+        metrics["context_coverage_fraction"] = (
+            len(condition_contexts) / prepared_context_count if prepared_context_count else 0.0
+        )
         report["conditions"][condition] = metrics
 
     if len(conditions) >= 2:
