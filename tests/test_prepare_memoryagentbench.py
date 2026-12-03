@@ -103,6 +103,46 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 token_counter=lambda sentence: 1,
             )
 
+    def test_rejects_blank_question_text(self):
+        malformed = row("eventqa_full", "A. B.", ["  "], [["A1"]])
+        with self.assertRaisesRegex(ValueError, "question at index 0 must be non-empty"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
+    def test_rejects_empty_or_non_string_answer_aliases(self):
+        cases = [
+            ([""], "non-empty list of non-empty strings"),
+            (["A1", "  "], "non-empty list of non-empty strings"),
+            ([None], "non-empty list of non-empty strings"),
+            ([], "non-empty list of non-empty strings"),
+        ]
+        for aliases, message in cases:
+            with self.subTest(aliases=aliases):
+                malformed = row("eventqa_full", "A. B.", ["Q1"], [aliases])
+                with self.assertRaisesRegex(ValueError, message):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_rejects_misaligned_question_metadata_fields(self):
+        for field in (
+            "question_ids", "question_dates", "question_types", "previous_events",
+        ):
+            with self.subTest(field=field):
+                malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+                malformed["metadata"][field] = ["only-one-value"]
+                with self.assertRaisesRegex(ValueError, f"metadata.{field} must align"):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
     def test_rejects_misaligned_answers(self):
         rows = [row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"]])]
         with self.assertRaisesRegex(ValueError, "misaligned"):
