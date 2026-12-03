@@ -242,7 +242,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
             "context_index": 4, "chunks": ["I use Python for data work.",
                                              "Correction: I now use Rust for data work."],
-            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Which language do I use?"}],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "What is the Rust correction?"}],
         }]
         fake_encoding = SimpleNamespace(encode=lambda value: value.split())
         calls = []
