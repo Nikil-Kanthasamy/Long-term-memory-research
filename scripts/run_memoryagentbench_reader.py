@@ -405,11 +405,11 @@ def atomic_append_jsonl(path, row):
     """Atomically replace a checkpoint with its previous rows plus one complete row."""
     path = Path(path)
     previous = path.read_bytes() if path.exists() else b""
-    if previous and not previous.endswith(b"\\n"):
+    if previous and not previous.endswith(b"\n"):
         raise ValueError(
             f"{path}: checkpoint does not end with a newline; refusing to append"
         )
-    encoded = (json.dumps(row, ensure_ascii=False) + "\\n").encode("utf-8")
+    encoded = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
     temporary = path.with_name(path.name + ".tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     with temporary.open("wb") as handle:
@@ -719,7 +719,7 @@ def main():
                 "metadata": metadata,
                 "started_at_utc": datetime.now(timezone.utc).isoformat(),
                 "note": "A generation may have been submitted; outcome is uncertain until its prediction is durably checkpointed.",
-            }, indent=2, sort_keys=True) + "\\n",
+            }, indent=2, sort_keys=True) + "\n",
         )
 
     def checkpoint(prediction):
