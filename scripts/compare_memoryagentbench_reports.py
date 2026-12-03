@@ -188,7 +188,7 @@ def main():
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name("." + destination.name + ".tmp")
-    temporary.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+    temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     temporary.replace(destination)
     print(json.dumps({
         "output": str(destination),
