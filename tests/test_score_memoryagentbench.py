@@ -329,5 +329,26 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             score(prepared, [prediction, second, third], resamples=100)
 
 
+    def test_partial_score_is_labeled_partial(self):
+        prepared = [{"split": "A", "source": "s", "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}, {"answers": ["Rome"]}]}]
+        predictions = [{"split": "A", "source": "s", "context_index": 0, "question_index": 0, "condition": "oracle", "prediction": "Answer: Paris"}]
+        report = score(prepared, predictions, allow_partial=True, resamples=100)
+        self.assertEqual(report["evaluation_status"], "partial")
+        self.assertFalse(report["is_complete_evaluation"])
+
+    def test_reader_manifest_rejects_changed_prediction_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            predictions = Path(directory) / "predictions.jsonl"
+            manifest_path = Path(directory) / "manifest.json"
+            prepared.write_text("{}", encoding="utf-8")
+            predictions.write_text(json.dumps({"condition": "oracle"}) + chr(10), encoding="utf-8")
+            manifest = {"schema_version": 1, "configuration": {"prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(), "conditions": ["oracle"]}, "execution": {"prediction_output_sha256": hashlib.sha256(predictions.read_bytes()).hexdigest(), "prediction_rows": 1, "prediction_rows_by_condition": {"oracle": 1}}}
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(validate_reader_manifest(manifest_path, prepared, predictions)["conditions"], ["oracle"])
+            predictions.write_text(predictions.read_text() + " ", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "prediction-output hash"):
+                validate_reader_manifest(manifest_path, prepared, predictions)
+
 if __name__ == "__main__":
     unittest.main()
