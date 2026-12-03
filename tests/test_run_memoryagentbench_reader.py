@@ -101,6 +101,103 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     enforce_request_budget({"remaining_requests": 1}, cap)
 
 
+    def test_extraction_checkpoint_summary_fingerprints_complete_private_state(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 44, "chunks": ["A private fact."],
+            "qa_pairs": [{"qa_pair_id": "q-44", "question": "What fact?"}],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "predictions.jsonl.extraction"
+            context_dir = reader.extraction_context_directory(root, prepared[0])
+            context_dir.mkdir(parents=True)
+            store_path = context_dir / "extracted.sqlite3"
+            store = MemoryStore(str(store_path))
+            turn_id = store.add_turn("private-user", "A private fact.")
+            store.add_memory("private-user", "A private fact.", source_turn_id=turn_id)
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state = {
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "store_sha256": reader.sha256_file(store_path),
+                "completed_chunks": [0],
+                "events": [{"chunk_index": 0, "turn_id": turn_id, "memories_saved": 1}],
+            }
+            (context_dir / "progress.json").write_text(json.dumps(state), encoding="utf-8")
+            summary = reader.build_extraction_checkpoint_summary(prepared, root, 1)
+            self.assertEqual(summary["contexts"], 1)
+            self.assertEqual(summary["completed_chunks"], 1)
+            self.assertEqual(summary["expected_chunks"], 1)
+            serialized = json.dumps(summary)
+            self.assertNotIn("A private fact", serialized)
+            self.assertEqual(len(summary["aggregate_sha256"]), 64)
+
+    def test_extraction_checkpoint_summary_rejects_incomplete_or_tampered_state(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 45, "chunks": ["First fact.", "Second fact."],
+            "qa_pairs": [{"qa_pair_id": "q-45", "question": "What facts?"}],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "extraction"
+            context_dir = reader.extraction_context_directory(root, prepared[0])
+            context_dir.mkdir(parents=True)
+            store_path = context_dir / "extracted.sqlite3"
+            store = MemoryStore(str(store_path))
+            turn_id = store.add_turn("private-user", "First fact.")
+            store.add_memory("private-user", "First fact.", source_turn_id=turn_id)
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state = {
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "store_sha256": reader.sha256_file(store_path),
+                "completed_chunks": [0], "events": [],
+            }
+            progress_path = context_dir / "progress.json"
+            progress_path.write_text(json.dumps(state), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "checkpoint is incomplete"):
+                reader.build_extraction_checkpoint_summary(prepared, root, 1)
+
+            state["completed_chunks"] = [0, 1]
+            progress_path.write_text(json.dumps(state), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid chunk indices"):
+                reader.build_extraction_checkpoint_summary(prepared, root, 1)
+
+    def test_extraction_checkpoint_summary_rejects_pending_and_store_tampering(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 46, "chunks": ["One fact."],
+            "qa_pairs": [{"qa_pair_id": "q-46", "question": "What fact?"}],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "extraction"
+            context_dir = reader.extraction_context_directory(root, prepared[0])
+            context_dir.mkdir(parents=True)
+            store_path = context_dir / "extracted.sqlite3"
+            store = MemoryStore(str(store_path))
+            turn_id = store.add_turn("private-user", "One fact.")
+            store.add_memory("private-user", "One fact.", source_turn_id=turn_id)
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state = {
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "store_sha256": reader.sha256_file(store_path),
+                "completed_chunks": [0], "events": [],
+            }
+            (context_dir / "progress.json").write_text(json.dumps(state), encoding="utf-8")
+            pending_path = context_dir / "pending.json"
+            pending_path.write_text(json.dumps({"chunk_index": 0}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unresolved pending journal"):
+                reader.build_extraction_checkpoint_summary(prepared, root, 1)
+            pending_path.unlink()
+            with store_path.open("ab") as handle:
+                handle.write(b"tamper")
+            with self.assertRaisesRegex(ValueError, "store hash differs"):
+                reader.build_extraction_checkpoint_summary(prepared, root, 1)
+
     def test_experiment_manifest_records_hashes_and_omits_benchmark_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             prepared = Path(tmp) / "prepared.jsonl"
