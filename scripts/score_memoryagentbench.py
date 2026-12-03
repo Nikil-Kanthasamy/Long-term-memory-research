@@ -117,6 +117,8 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
             }
 
     predictions = defaultdict(dict)
+    token_estimates = defaultdict(list)
+    token_estimates_missing = defaultdict(int)
     for row_number, row in enumerate(prediction_rows, start=1):
         try:
             key = (row["split"], int(row["context_index"]), int(row["question_index"]))
@@ -141,6 +143,15 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
         if condition in predictions[key]:
             raise ValueError(f"prediction row {row_number}: duplicate condition for {key}")
         predictions[key][condition] = prediction
+        estimate = row.get("estimated_input_tokens_gpt4o")
+        if estimate is None:
+            token_estimates_missing[condition] += 1
+        elif isinstance(estimate, bool) or not isinstance(estimate, int) or estimate < 0:
+            raise ValueError(
+                f"prediction row {row_number}: estimated_input_tokens_gpt4o must be a non-negative integer"
+            )
+        else:
+            token_estimates[condition].append(estimate)
 
     unknown = set(predictions) - set(gold)
     if unknown:
@@ -210,6 +221,16 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                 for metric in ("substring_exact_match", "exact_match")
             }
         metrics["by_source"] = by_source
+        estimates = token_estimates[condition]
+        metrics["answer_input_token_estimates_gpt4o"] = {
+            "requests_with_estimate": len(estimates),
+            "requests_missing_estimate": token_estimates_missing[condition],
+            "total_estimated_input_tokens": sum(estimates),
+            "mean_estimated_input_tokens": (
+                sum(estimates) / len(estimates) if estimates else None
+            ),
+            "note": "GPT-4o-mini tiktoken proxy estimates for QA prompts only; not Gemini billing tokens and excludes extraction replay.",
+        }
         metrics["questions"] = len(rows)
         metrics["contexts"] = len({
             (row["split"], row["source"], row["context_index"]) for row in rows
