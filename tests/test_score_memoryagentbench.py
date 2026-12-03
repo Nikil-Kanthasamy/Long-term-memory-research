@@ -128,6 +128,53 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-negative integer"):
             score(prepared, [prediction], allow_partial=True, resamples=100)
 
+
+    def test_same_split_and_context_index_can_score_distinct_sources(self):
+        prepared = [
+            {"split": "Conflict_Resolution", "source": "factconsolidation_sh_6k",
+             "context_index": 0, "qa_pairs": [{"answers": ["Atlas"]}]},
+            {"split": "Conflict_Resolution", "source": "factconsolidation_mh_6k",
+             "context_index": 0, "qa_pairs": [{"answers": ["Borealis"]}]},
+        ]
+        predictions = [
+            {"split": "Conflict_Resolution", "source": "factconsolidation_sh_6k",
+             "context_index": 0, "question_index": 0, "condition": "oracle",
+             "prediction": "Answer: Atlas"},
+            {"split": "Conflict_Resolution", "source": "factconsolidation_mh_6k",
+             "context_index": 0, "question_index": 0, "condition": "oracle",
+             "prediction": "Answer: Borealis"},
+        ]
+        report = score(prepared, predictions, resamples=100)
+        self.assertEqual(report["questions_scored"], 2)
+        self.assertEqual(report["contexts_scored"], 2)
+        self.assertEqual(report["conditions"]["oracle"]["substring_exact_match"]["mean"], 1.0)
+
+    def test_legacy_prediction_without_source_is_supported_when_unambiguous(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        predictions = [{
+            "split": "Accurate_Retrieval", "context_index": 0,
+            "question_index": 0, "condition": "oracle", "prediction": "Answer: Paris",
+        }]
+        report = score(prepared, predictions, resamples=100)
+        self.assertEqual(report["questions_scored"], 1)
+
+    def test_prediction_without_source_rejected_for_ambiguous_context_identity(self):
+        prepared = [
+            {"split": "Conflict_Resolution", "source": "factconsolidation_sh_6k",
+             "context_index": 0, "qa_pairs": [{"answers": ["Atlas"]}]},
+            {"split": "Conflict_Resolution", "source": "factconsolidation_mh_6k",
+             "context_index": 0, "qa_pairs": [{"answers": ["Borealis"]}]},
+        ]
+        predictions = [{
+            "split": "Conflict_Resolution", "context_index": 0,
+            "question_index": 0, "condition": "oracle", "prediction": "Answer: Atlas",
+        }]
+        with self.assertRaisesRegex(ValueError, "source is required when the QA identity is ambiguous"):
+            score(prepared, predictions, allow_partial=True, resamples=100)
+
     def test_rejects_prediction_source_mismatch(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_full",
