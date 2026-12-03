@@ -189,8 +189,15 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
             raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
     else:
         state = {"schema_version": 1, "completed_chunks": []}
+    chunks_sha256 = hashlib.sha256(
+        json.dumps(chunks, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     if not isinstance(state, dict) or state.get("schema_version") != 1 or not isinstance(state.get("completed_chunks"), list):
         raise ValueError(f"extraction progress has an invalid schema: {state_path}")
+    if state.get("chunks_sha256", chunks_sha256) != chunks_sha256:
+        raise ValueError(
+            f"prepared chunk sequence differs from the durable extraction checkpoint: {state_path}"
+        )
     completed = set(state["completed_chunks"])
     if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(chunks) for index in completed):
         raise ValueError(f"extraction progress contains an invalid chunk index: {state_path}")
@@ -241,6 +248,7 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
         completed.add(index)
         state = {
             "schema_version": 1,
+            "chunks_sha256": chunks_sha256,
             "completed_chunks": sorted(completed),
             "events": events,
         }
