@@ -237,6 +237,37 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "JSON object"):
                 reader.validate_resume_manifest(path, {"model": "model-a"})
 
+    def test_iter_requests_reuses_persistent_extracted_store_across_replays(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["I use Python for data work.",
+                                             "Correction: I now use Rust for data work."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Which language do I use?"}],
+        }]
+        fake_encoding = SimpleNamespace(encode=lambda value: value.split())
+        calls = []
+        def fake_remember(store, user_id, chunk, embedding_fn=None):
+            calls.append(chunk)
+            turn_id = store.add_turn(user_id, chunk)
+            store.add_memory(user_id, chunk, category="fact", source_turn_id=turn_id)
+            return turn_id, 1
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember):
+                first = list(reader.iter_requests(
+                    prepared, ("ltm_extracted_memory",), 5, 1, 1,
+                    replay_extraction=True, encoding=fake_encoding,
+                    extraction_state_dir=tmp,
+                ))
+                second = list(reader.iter_requests(
+                    prepared, ("ltm_extracted_memory",), 5, 1, 1,
+                    replay_extraction=True, encoding=fake_encoding,
+                    extraction_state_dir=tmp,
+                ))
+            self.assertEqual(calls, prepared[0]["chunks"])
+            self.assertEqual(len(first), 1)
+            self.assertEqual(first[0][2], second[0][2])
+            self.assertIn("Correction: I now use Rust", second[0][2])
+
     def test_preflight_counts_only_uncompleted_extraction_chunks(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
