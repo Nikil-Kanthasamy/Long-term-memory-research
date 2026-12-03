@@ -111,6 +111,69 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertFalse(self.store.delete_turn("bob", turn_id))
         self.assertEqual(len(self.store.search_turns("alice", "private")), 1)
 
+    def test_backup_and_restore_preserve_consistent_database_snapshot(self):
+        turn_id = self.store.add_turn("alice", "I use SQLite")
+        memory_id = self.store.add_memory(
+            "alice", "Uses SQLite", source_turn_id=turn_id
+        )
+        backup_path = Path(self.tmp.name) / "backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "restored.sqlite3"
+        self.store.backup(backup_path)
+        self.store.add_memory("alice", "Later change after backup")
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        restored = MemoryStore(str(restored_path))
+        self.assertEqual(
+            [row["content"] for row in restored.active_memories("alice")],
+            ["Uses SQLite"],
+        )
+        self.assertEqual(
+            [row["text"] for row in restored.search_turns("alice", "SQLite")],
+            ["I use SQLite"],
+        )
+        self.assertEqual(
+            [row["id"] for row in restored.all_memories("alice")],
+            [memory_id],
+        )
+
+    def test_backup_and_restore_require_explicit_overwrite(self):
+        backup_path = Path(self.tmp.name) / "backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "restored.sqlite3"
+        self.store.add_memory("alice", "Original")
+        self.store.backup(backup_path)
+        with self.assertRaises(FileExistsError):
+            self.store.backup(backup_path)
+        self.store.backup(backup_path, overwrite=True)
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        with self.assertRaises(FileExistsError):
+            MemoryStore.restore_from_backup(backup_path, restored_path)
+        MemoryStore.restore_from_backup(backup_path, restored_path, overwrite=True)
+        self.assertEqual(
+            MemoryStore(str(restored_path)).active_memories("alice")[0]["content"],
+            "Original",
+        )
+
+    def test_restore_rejects_invalid_sqlite_snapshot_without_replacing_destination(self):
+        invalid_path = Path(self.tmp.name) / "invalid.sqlite3"
+        destination = Path(self.tmp.name) / "destination.sqlite3"
+        with sqlite3.connect(invalid_path) as db:
+            db.execute("CREATE TABLE unrelated (value TEXT)")
+        destination_store = MemoryStore(str(destination))
+        destination_store.add_memory("alice", "Keep existing database")
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            MemoryStore.restore_from_backup(
+                invalid_path, destination, overwrite=True
+            )
+        self.assertEqual(
+            MemoryStore(str(destination)).active_memories("alice")[0]["content"],
+            "Keep existing database",
+        )
+
+    def test_backup_and_restore_reject_same_source_and_destination(self):
+        with self.assertRaisesRegex(ValueError, "must differ"):
+            self.store.backup(self.store.path)
+        with self.assertRaisesRegex(ValueError, "must differ"):
+            MemoryStore.restore_from_backup(self.store.path, self.store.path)
+
     def test_cosine(self):
         self.assertAlmostEqual(cosine([1,0], [1,0]), 1.0)
         self.assertAlmostEqual(cosine([1,0], [0,1]), 0.0)
