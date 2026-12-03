@@ -342,7 +342,13 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     if execution.get("prediction_rows_by_condition") != counts:
         raise ValueError("reader manifest condition counts do not match scoring input")
     configured_conditions = configuration.get("conditions")
-    if not isinstance(configured_conditions, list) or set(counts) - set(configured_conditions):
+    if (
+        not isinstance(configured_conditions, list)
+        or not configured_conditions
+        or any(not isinstance(item, str) or not item for item in configured_conditions)
+        or len(set(configured_conditions)) != len(configured_conditions)
+        or set(counts) != set(configured_conditions)
+    ):
         raise ValueError("prediction conditions do not match reader manifest configuration")
     return {
         "path": manifest_path.name,
