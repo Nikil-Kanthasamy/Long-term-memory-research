@@ -841,7 +841,8 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
 
 
 
-def validate_resume_manifest(path, configuration, prediction_path=None, rows=None):
+def validate_resume_manifest(path, configuration, prediction_path=None, rows=None,
+                             extraction_checkpoint=None):
     """Fail closed when frozen settings or the checkpoint no longer match its manifest."""
     path = Path(path)
     if not path.exists():
@@ -870,6 +871,11 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
             raise ValueError(
                 "checkpoint output hash differs from the existing experiment manifest; "
                 "restore the matching checkpoint or use a new output path"
+            )
+        if extraction_checkpoint is not None and execution.get("extraction_checkpoint") != extraction_checkpoint:
+            raise ValueError(
+                "extraction checkpoint summary differs from the existing experiment manifest; "
+                "restore the matching extraction state or use a new output path"
             )
         if rows is not None:
             if execution.get("prediction_rows") != len(rows):
@@ -967,6 +973,7 @@ def main():
         validate_resume_manifest(
             manifest_path, candidate["configuration"],
             prediction_path=destination, rows=existing,
+            extraction_checkpoint=candidate["execution"]["extraction_checkpoint"],
         )
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
