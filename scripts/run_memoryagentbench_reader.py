@@ -505,17 +505,45 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
 
 
 
-def validate_resume_manifest(path, configuration):
-    """Fail before model calls if a resumed run changes frozen experiment settings."""
+def validate_resume_manifest(path, configuration, prediction_path=None, rows=None):
+    """Fail closed when frozen settings or the checkpoint no longer match its manifest."""
     path = Path(path)
     if not path.exists():
         return
-    previous = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"existing experiment manifest is unreadable: {exc}") from exc
+    if not isinstance(previous, dict) or previous.get("schema_version") != 1:
+        raise ValueError("existing experiment manifest has an unsupported schema")
     if previous.get("configuration") != configuration:
         raise ValueError(
             "resume configuration differs from the existing experiment manifest; "
             "use the original settings or a new output path"
         )
+    if prediction_path is not None:
+        execution = previous.get("execution")
+        if not isinstance(execution, dict):
+            raise ValueError("existing experiment manifest has no execution metadata")
+        expected_hash = execution.get("prediction_output_sha256")
+        if not isinstance(expected_hash, str) or expected_hash != sha256_file(prediction_path):
+            raise ValueError(
+                "checkpoint output hash differs from the existing experiment manifest; "
+                "restore the matching checkpoint or use a new output path"
+            )
+        if rows is not None:
+            if execution.get("prediction_rows") != len(rows):
+                raise ValueError(
+                    "checkpoint row count differs from the existing experiment manifest"
+                )
+            counts = {}
+            for row in rows:
+                condition = row.get("condition", "unknown")
+                counts[condition] = counts.get(condition, 0) + 1
+            if execution.get("prediction_rows_by_condition") != counts:
+                raise ValueError(
+                    "checkpoint condition counts differ from the existing experiment manifest"
+                )
 
 
 def write_experiment_manifest(path, manifest, require_matching_configuration=False):
@@ -587,7 +615,10 @@ def main():
             args.prepared, destination, manifest_path, args, plan,
             resumed=True, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
         )
-        validate_resume_manifest(manifest_path, candidate["configuration"])
+        validate_resume_manifest(
+            manifest_path, candidate["configuration"],
+            prediction_path=destination, rows=existing,
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
     mode = "a" if args.resume else "w"
