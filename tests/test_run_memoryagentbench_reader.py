@@ -216,7 +216,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             state = {
                 "schema_version": 1, "chunks_sha256": chunks_hash,
                 "store_sha256": reader.sha256_file(store_path),
-                "completed_chunks": [0], "events": [],
+                "completed_chunks": [0],
+                "events": [{"chunk_index": 0, "turn_id": turn_id, "memories_saved": 1}],
             }
             (context_dir / "progress.json").write_text(json.dumps(state), encoding="utf-8")
             pending_path = context_dir / "pending.json"
