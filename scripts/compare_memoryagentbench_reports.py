@@ -182,9 +182,17 @@ def _load_paired_scores(report, path):
     digest = hashlib.sha256(raw).hexdigest()
     if metadata.get("sha256") != digest:
         raise IncompatibleReportsError("paired-score artifact hash does not match score report")
-    if artifact.get("schema_version") != 1 or artifact.get("artifact_type") != "memoryagentbench-paired-question-scores":
+    if (
+        not isinstance(artifact, dict)
+        or artifact.get("schema_version") != 1
+        or artifact.get("artifact_type") != "memoryagentbench-paired-question-scores"
+    ):
         raise IncompatibleReportsError("unsupported paired-score artifact schema")
-    if artifact.get("conditions") != sorted(artifact.get("scores", {})):
+    scores = artifact.get("scores")
+    conditions = artifact.get("conditions")
+    if not isinstance(scores, dict) or not isinstance(conditions, list):
+        raise IncompatibleReportsError("paired-score artifact is missing conditions/scores")
+    if conditions != sorted(scores):
         raise IncompatibleReportsError("paired-score artifact condition metadata is inconsistent")
     if artifact.get("metrics") != ["substring_exact_match", "exact_match"]:
         raise IncompatibleReportsError("paired-score artifact metric metadata is unsupported")
