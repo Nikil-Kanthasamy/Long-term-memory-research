@@ -110,7 +110,7 @@ Official metric mapping is documented in the upstream benchmark README: EventQA 
 
 ## Official chunk preparation implementation
 
-`scripts/prepare_memoryagentbench.py` now mirrors the upstream `chunk_text_into_sentences` behavior: NLTK sentence boundaries, `tiktoken.encoding_for_model("gpt-4o-mini")`, a 4,096-token target, and ordered sentence packing. It filters to `eventqa_*` and `factconsolidation_*` rows, emits one record per original context row, and keeps that row's QA pairs together with question metadata. The pure preparation function accepts injected sentence/token functions so tests run without downloading NLTK data or installing benchmark dependencies. This is a chunk-preparation step only; it does not call a model, answer questions, or claim benchmark performance.
+`scripts/prepare_memoryagentbench.py` now mirrors the upstream `chunk_text_into_sentences` behavior: NLTK sentence boundaries, `tiktoken.encoding_for_model("gpt-4o-mini")`, a 4,096-token target, and ordered sentence packing. It filters to `eventqa_*` and `factconsolidation_*` rows, emits one record per original context row, and keeps that row's QA pairs together with question metadata. The pure preparation function accepts injected sentence/token functions so tests run without downloading NLTK data or installing benchmark dependencies. Preparation now rejects blank questions, empty/non-string answer aliases, and misaligned per-question metadata before writing prepared rows; this prevents malformed QA records from silently entering reader preflight or scoring. This is a chunk-preparation step only; it does not call a model, answer questions, or claim benchmark performance.
 
 
 ## Deterministic answer scoring
