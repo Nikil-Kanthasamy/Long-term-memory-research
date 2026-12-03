@@ -5,10 +5,13 @@ Prepared benchmark JSONL and predictions contain benchmark text; keep both local
 The report contains aggregate metrics only and uses context-group bootstrap units.
 """
 import argparse
+import hashlib
 import json
+import os
 import random
 import re
 import string
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -299,6 +302,58 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
     return report
 
 
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def build_scoring_provenance(prepared_path, predictions_path, scorer_path,
+                             seed, resamples, allow_partial):
+    """Bind a score report to exact local inputs, scorer source, and statistics."""
+    return {
+        "schema_version": 1,
+        "inputs": {
+            "prepared_jsonl_sha256": _sha256_file(prepared_path),
+            "predictions_jsonl_sha256": _sha256_file(predictions_path),
+        },
+        "scorer": {
+            "path": Path(scorer_path).name,
+            "sha256": _sha256_file(scorer_path),
+        },
+        "statistics": {
+            "bootstrap_seed": seed,
+            "bootstrap_resamples": resamples,
+            "bootstrap_unit": "source/context group",
+            "confidence_level": 0.95,
+            "allow_partial": bool(allow_partial),
+        },
+    }
+
+
+def write_json_atomic(destination, payload):
+    """Write a JSON artifact atomically so interrupted scoring cannot leave truncation."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=str(destination.parent)
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, indent=2) + "\\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, destination)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
@@ -315,9 +370,12 @@ def main():
         seed=args.seed, resamples=args.bootstrap_resamples,
         allow_partial=args.allow_partial,
     )
+    report["reproducibility"] = build_scoring_provenance(
+        args.prepared, args.predictions, Path(__file__),
+        args.seed, args.bootstrap_resamples, args.allow_partial,
+    )
     destination = Path(args.output)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(destination, report)
     print(json.dumps({
         "questions_scored": report["questions_scored"],
         "contexts_scored": report["contexts_scored"],
