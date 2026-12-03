@@ -365,8 +365,8 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
 
 def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                  max_contexts=1, limit_per_context=1, max_input_tokens=900000,
-                 completed_keys=None, encoding=None):
-    """Estimate answer and extraction requests without making model calls."""
+                 completed_keys=None, encoding=None, extraction_state_dir=None):
+    """Estimate remaining answer and extraction requests without making model calls."""
     if min(top_k, max_contexts, limit_per_context, max_input_tokens) < 1:
         raise ValueError("top_k, limits, and max_input_tokens must be positive")
     encoding = encoding or load_encoding()
@@ -407,7 +407,39 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
             if key not in contexts_needing_extraction:
                 continue
             extraction_contexts += 1
-            for chunk in context["chunks"]:
+            completed_chunks = set()
+            if extraction_state_dir is not None:
+                context_dir = extraction_context_directory(extraction_state_dir, context)
+                state_path = context_dir / "progress.json"
+                pending_path = context_dir / "pending.json"
+                if state_path.exists():
+                    try:
+                        state = json.loads(state_path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError) as exc:
+                        raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
+                    expected_hash = hashlib.sha256(
+                        json.dumps(context["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                    ).hexdigest()
+                    if not isinstance(state, dict) or state.get("schema_version") != 1:
+                        raise ValueError(f"extraction progress has an invalid schema: {state_path}")
+                    if state.get("chunks_sha256", expected_hash) != expected_hash:
+                        raise ValueError(f"prepared chunk sequence differs from extraction checkpoint: {state_path}")
+                    completed_chunks = set(state.get("completed_chunks", []))
+                    if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(context["chunks"]) for index in completed_chunks):
+                        raise ValueError(f"extraction progress has invalid chunk indices: {state_path}")
+                if pending_path.exists():
+                    try:
+                        pending = json.loads(pending_path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError) as exc:
+                        raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
+                    pending_index = pending.get("chunk_index") if isinstance(pending, dict) else None
+                    if pending_index not in completed_chunks:
+                        raise ValueError(
+                            f"extraction chunk {pending_index!r} has an unresolved pending journal: {pending_path}"
+                        )
+            for chunk_index, chunk in enumerate(context["chunks"]):
+                if chunk_index in completed_chunks:
+                    continue
                 estimate = len(encoding.encode(
                     EXTRACTION_SYSTEM + "\nEXISTING ACTIVE MEMORIES: []\n\nNEW CONVERSATION:\n" + chunk
                 ))
@@ -781,6 +813,7 @@ def main():
     prepared = load_jsonl(args.prepared)
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
+    extraction_state_dir = Path(str(destination) + ".extraction")
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
     completed_keys = validate_checkpoint_rows(
         prepared, existing, args.conditions, args.top_k,
@@ -793,6 +826,7 @@ def main():
         limit_per_context=args.limit_per_context,
         max_input_tokens=args.max_input_tokens,
         completed_keys=completed_keys,
+        extraction_state_dir=extraction_state_dir,
     )
     plan["max_total_requests"] = args.max_total_requests
     plan["within_request_budget"] = plan["remaining_requests"] <= args.max_total_requests
@@ -802,7 +836,6 @@ def main():
 
     enforce_request_budget(plan, args.max_total_requests)
     pending_path = Path(str(destination) + ".pending.json")
-    extraction_state_dir = Path(str(destination) + ".extraction")
     if "ltm_extracted_memory" in args.conditions and not args.resume and extraction_state_dir.exists():
         raise ValueError(
             f"extraction checkpoint already exists at {extraction_state_dir}; "
