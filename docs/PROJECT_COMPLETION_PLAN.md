@@ -54,6 +54,8 @@ This repository contains several related research tracks. They must not be colla
 
 **Release gate:** all behaviors covered by deterministic tests, with no external model calls required for the core storage/retrieval test suite.
 
+**Current action completed (3 Dec 2026):** hardened memory provenance and deletion semantics. `add_memory` now rejects missing or cross-user source-turn references. Memory-only deletion re-parents direct supersession descendants to the deleted record's predecessor so the remaining history chain stays connected. Added regression coverage for both cases; full source erasure remains the distinct `forget-turn` operation. This does not yet satisfy encryption, backup/restore, or complete operational privacy gates.
+
 ### C. Complete MemoryAgentBench
 
 **Frozen primary scope**
