@@ -445,6 +445,20 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
     }
 
 
+
+def validate_resume_manifest(path, configuration):
+    """Fail before model calls if a resumed run changes frozen experiment settings."""
+    path = Path(path)
+    if not path.exists():
+        return
+    previous = json.loads(path.read_text(encoding="utf-8"))
+    if previous.get("configuration") != configuration:
+        raise ValueError(
+            "resume configuration differs from the existing experiment manifest; "
+            "use the original settings or a new output path"
+        )
+
+
 def write_experiment_manifest(path, manifest, require_matching_configuration=False):
     """Atomically write a manifest; resume cannot silently change run settings."""
     path = Path(path)
@@ -507,6 +521,12 @@ def main():
 
     enforce_request_budget(plan, args.max_total_requests)
     load_env_file()
+    if args.resume and manifest_path.exists() and destination.exists():
+        candidate = build_experiment_manifest(
+            args.prepared, destination, manifest_path, args, plan,
+            resumed=True, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+        )
+        validate_resume_manifest(manifest_path, candidate["configuration"])
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
     mode = "a" if args.resume else "w"
