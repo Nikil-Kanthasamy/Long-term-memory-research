@@ -206,3 +206,6 @@ python scripts/compare_memoryagentbench_reports.py --left results/run-a.json --r
 ```
 
 The tool reports descriptive differences, not cross-run statistical significance. See the [MemoryAgentBench protocol](docs/next-benchmark-memoryagentbench-protocol-20261129.md#cross-run-report-comparability-contract) for the compatibility contract and the explicit point-estimate-only override.
+
+
+For paired cross-run uncertainty analysis, the scorer can optionally export a private hashed-ID/correctness sidecar with `--paired-scores-output`. The comparison utility accepts both sidecars and performs a context-cluster bootstrap on paired per-question score differences. Keep these files local and private; the output reports confidence intervals, not p-values or significance claims. See the [paired comparison protocol](docs/next-benchmark-memoryagentbench-protocol-20261129.md#optional-paired-cross-run-inference-with-private-score-sidecars).
