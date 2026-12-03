@@ -237,6 +237,58 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "JSON object"):
                 reader.validate_resume_manifest(path, {"model": "model-a"})
 
+    def test_extraction_checkpoint_skips_durably_completed_chunks(self):
+        chunks = ["first fact", "correction fact"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = MemoryStore(str(root / "extracted.sqlite3"))
+            calls = []
+            def fake_remember(target_store, user_id, chunk, embedding_fn=None):
+                calls.append(chunk)
+                turn_id = target_store.add_turn(user_id, chunk)
+                target_store.add_memory(
+                    user_id, chunk, category="fact", source_turn_id=turn_id
+                )
+                return turn_id, 1
+            state_dir = root / "context"
+            with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember):
+                first = reader.replay_chunks_with_durable_extraction(
+                    store, "alice", chunks, state_dir
+                )
+                second = reader.replay_chunks_with_durable_extraction(
+                    store, "alice", chunks, state_dir
+                )
+            self.assertEqual(len(first), 2)
+            self.assertEqual(second, first)
+            self.assertEqual(calls, chunks)
+            state = json.loads((state_dir / "progress.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["completed_chunks"], [0, 1])
+            self.assertFalse((state_dir / "pending.json").exists())
+            self.assertEqual(len(store.all_memories("alice")), 2)
+
+    def test_extraction_checkpoint_fails_closed_on_uncertain_chunk(self):
+        chunks = ["first fact", "second fact"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = MemoryStore(str(root / "extracted.sqlite3"))
+            state_dir = root / "context"
+            state_dir.mkdir()
+            (state_dir / "progress.json").write_text(
+                json.dumps({"schema_version": 1, "completed_chunks": [0],
+                            "events": [{"chunk_index": 0, "turn_id": 1, "memories_saved": 1}]}),
+                encoding="utf-8",
+            )
+            (state_dir / "pending.json").write_text(
+                json.dumps({"chunk_index": 1}), encoding="utf-8"
+            )
+            with patch("run_memoryagentbench_reader.remember") as remember:
+                with self.assertRaisesRegex(ValueError, "may have completed"):
+                    reader.replay_chunks_with_durable_extraction(
+                        store, "alice", chunks, state_dir
+                    )
+            remember.assert_not_called()
+            self.assertTrue((state_dir / "pending.json").exists())
+
     def test_atomic_checkpoint_append_preserves_complete_jsonl_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "predictions.jsonl"
