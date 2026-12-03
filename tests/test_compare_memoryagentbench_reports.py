@@ -49,6 +49,7 @@ def make_report():
             "bm25": {
                 "questions": 2, "contexts": 1,
                 "by_source": {"eventqa_full": {"questions": 2, "contexts": 1}},
+                "by_split": {"Accurate_Retrieval": {"questions": 2, "contexts": 1}},
                 "substring_exact_match": {"mean": 0.6, "ci95_context_bootstrap": [0.3, 0.8]},
                 "exact_match": {"mean": 0.5, "ci95_context_bootstrap": [0.2, 0.7]},
             },
