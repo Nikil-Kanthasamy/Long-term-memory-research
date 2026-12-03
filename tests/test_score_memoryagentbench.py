@@ -1,9 +1,11 @@
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from score_memoryagentbench import normalize_answer, parse_output, score_prediction, score
+from score_memoryagentbench import (\n    normalize_answer, parse_output, score_prediction, score,\n    build_scoring_provenance, write_json_atomic,\n)
 
 
 class MemoryAgentBenchScoringTests(unittest.TestCase):
@@ -99,6 +101,43 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         report = score(prepared, predictions, seed=4, resamples=100)
         self.assertEqual(report["contexts_scored"], 2)
         self.assertEqual(report["conditions"]["oracle"]["contexts"], 2)
+
+    def test_scoring_provenance_binds_inputs_scorer_and_statistics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            predictions = Path(directory) / "predictions.jsonl"
+            scorer = Path(directory) / "scorer.py"
+            prepared.write_text('{"gold":"private"}\\n', encoding="utf-8")
+            predictions.write_text('{"prediction":"private"}\\n', encoding="utf-8")
+            scorer.write_text("score = True\\n", encoding="utf-8")
+            provenance = build_scoring_provenance(
+                prepared, predictions, scorer, 19, 500, True
+            )
+            self.assertEqual(provenance["schema_version"], 1)
+            self.assertEqual(len(provenance["inputs"]["prepared_jsonl_sha256"]), 64)
+            self.assertEqual(len(provenance["inputs"]["predictions_jsonl_sha256"]), 64)
+            self.assertEqual(len(provenance["scorer"]["sha256"]), 64)
+            self.assertEqual(provenance["statistics"]["bootstrap_seed"], 19)
+            self.assertEqual(provenance["statistics"]["bootstrap_resamples"], 500)
+            self.assertTrue(provenance["statistics"]["allow_partial"])
+            self.assertNotIn("private", json.dumps(provenance))
+            prepared.write_text('{"gold":"changed"}\\n', encoding="utf-8")
+            changed = build_scoring_provenance(
+                prepared, predictions, scorer, 19, 500, True
+            )
+            self.assertNotEqual(
+                provenance["inputs"]["prepared_jsonl_sha256"],
+                changed["inputs"]["prepared_jsonl_sha256"],
+            )
+
+    def test_score_report_writer_atomically_replaces_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "nested" / "report.json"
+            write_json_atomic(destination, {"version": 1})
+            self.assertEqual(json.loads(destination.read_text()), {"version": 1})
+            write_json_atomic(destination, {"version": 2})
+            self.assertEqual(json.loads(destination.read_text()), {"version": 2})
+            self.assertEqual(list(destination.parent.iterdir()), [destination])
 
     def test_rejects_nonpositive_bootstrap_resamples(self):
         with self.assertRaisesRegex(ValueError, "resamples must be positive"):
