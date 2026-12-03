@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
     iter_requests, replay_chunks_with_extraction, enforce_request_budget,
+    build_experiment_manifest, write_experiment_manifest,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
@@ -43,6 +44,69 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.subTest(cap=cap):
                 with self.assertRaisesRegex(ValueError, "positive integer"):
                     enforce_request_budget({"remaining_requests": 1}, cap)
+
+
+    def test_experiment_manifest_records_hashes_and_omits_benchmark_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prepared = Path(tmp) / "prepared.jsonl"
+            predictions = Path(tmp) / "predictions.jsonl"
+            manifest_path = Path(tmp) / "manifest.json"
+            prepared.write_text(json.dumps({
+                "context": "PRIVATE CONTEXT TEXT",
+                "qa_pairs": [{"question": "PRIVATE QUESTION", "answer": "PRIVATE ANSWER"}],
+            }) + "\\n", encoding="utf-8")
+            predictions.write_text(json.dumps({
+                "condition": "bm25", "prediction": "PRIVATE MODEL ANSWER",
+            }) + "\\n", encoding="utf-8")
+            args = SimpleNamespace(
+                conditions=["bm25"], top_k=5, max_contexts=1,
+                limit_per_context=1, max_input_tokens=1000, max_total_requests=10,
+            )
+            plan = {"remaining_requests": 1, "estimated_input_tokens_gpt4o": 12}
+            manifest = build_experiment_manifest(
+                prepared, predictions, manifest_path, args, plan, False, "test-model"
+            )
+            write_experiment_manifest(manifest_path, manifest)
+            saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["schema_version"], 1)
+            self.assertEqual(saved["configuration"]["model"], "test-model")
+            self.assertEqual(
+                saved["configuration"]["prepared_input_sha256"],
+                reader.sha256_file(prepared),
+            )
+            self.assertEqual(
+                saved["execution"]["prediction_output_sha256"],
+                reader.sha256_file(predictions),
+            )
+            self.assertEqual(saved["execution"]["prediction_rows_by_condition"], {"bm25": 1})
+            serialized = manifest_path.read_text(encoding="utf-8")
+            for private_text in (
+                "PRIVATE CONTEXT TEXT", "PRIVATE QUESTION", "PRIVATE ANSWER",
+                "PRIVATE MODEL ANSWER",
+            ):
+                self.assertNotIn(private_text, serialized)
+            self.assertFalse(saved["privacy"]["contains_credentials"])
+
+    def test_resume_manifest_rejects_changed_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            original = {
+                "configuration": {"model": "model-a"},
+                "execution": {},
+            }
+            write_experiment_manifest(path, original)
+            changed = {
+                "configuration": {"model": "model-b"},
+                "execution": {},
+            }
+            with self.assertRaisesRegex(ValueError, "resume configuration differs"):
+                write_experiment_manifest(
+                    path, changed, require_matching_configuration=True
+                )
+            self.assertEqual(
+                json.loads(path.read_text(encoding="utf-8"))["configuration"]["model"],
+                "model-a",
+            )
 
     def test_bm25_chunk_ranking_is_stable(self):
         chunks = ["Paris is in France.", "London is in England.", "Rome is in Italy."]
