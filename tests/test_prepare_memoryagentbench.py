@@ -14,7 +14,10 @@ def row(source, context, questions, answers):
         "metadata": {
             "source": source,
             "qa_pair_ids": [f"id-{i}" for i in range(len(questions))],
+            "question_ids": [f"question-{i}" for i in range(len(questions))],
+            "question_dates": [f"2026-01-{i + 1:02d}" for i in range(len(questions))],
             "question_types": ["temporal"] * len(questions),
+            "previous_events": [[f"event-{i}"] for i in range(len(questions))],
         },
     }
 
@@ -62,6 +65,11 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         self.assertEqual(len(prepared), 2)
         self.assertEqual(len(prepared[0]["qa_pairs"]), 2)
         self.assertEqual(prepared[0]["qa_pairs"][1]["qa_pair_id"], "id-1")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["question_id"], "question-1")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["question_date"], "2026-01-02")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["question_type"], "temporal")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["previous_event"], ["event-1"])
+        self.assertNotIn("question_types", prepared[0]["qa_pairs"][1])
         self.assertEqual(prepared[0]["context_index"], 0)
         self.assertEqual(prepared[1]["context_index"], 2)
 
