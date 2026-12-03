@@ -1,0 +1,141 @@
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from compare_memoryagentbench_reports import (
+    IncompatibleReportsError, compatibility_signature, compare_reports,
+)
+
+
+def make_report():
+    return {
+        "benchmark": "MemoryAgentBench",
+        "evaluation_status": "complete",
+        "is_complete_evaluation": True,
+        "questions_prepared": 2,
+        "contexts_prepared": 1,
+        "reader_evaluation_scope": {
+            "max_contexts": 1, "limit_per_context": 2,
+            "prepared_contexts_in_scope": 1, "prepared_questions_in_scope": 2,
+        },
+        "reproducibility": {
+            "inputs": {"prepared_jsonl_sha256": "a" * 64},
+            "reader_manifest": {
+                "dataset_id": "HUST-AI-HYZ/MemoryAgentBench",
+                "dataset_revision": "revision-a",
+                "conditions": ["oracle", "bm25"],
+                "max_contexts": 1, "limit_per_context": 2,
+            },
+            "scorer": {
+                "protocol": "official-v1", "normalization": "norm-v1",
+                "answer_parser": "parser-v1", "primary_metric": "substring_exact_match",
+                "diagnostic_metric": "exact_match",
+            },
+            "statistics": {
+                "bootstrap_seed": 7, "bootstrap_resamples": 1000,
+                "bootstrap_unit": "source/context group", "confidence_level": 0.95,
+            },
+        },
+        "conditions": {
+            "oracle": {
+                "questions": 2, "contexts": 1,
+                "by_source": {"eventqa_full": {"questions": 2, "contexts": 1}},
+                "substring_exact_match": {"mean": 0.8, "ci95_context_bootstrap": [0.5, 1.0]},
+                "exact_match": {"mean": 0.7, "ci95_context_bootstrap": [0.4, 0.9]},
+            },
+            "bm25": {
+                "questions": 2, "contexts": 1,
+                "by_source": {"eventqa_full": {"questions": 2, "contexts": 1}},
+                "substring_exact_match": {"mean": 0.6, "ci95_context_bootstrap": [0.3, 0.8]},
+                "exact_match": {"mean": 0.5, "ci95_context_bootstrap": [0.2, 0.7]},
+            },
+        },
+    }
+
+
+class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
+    def test_matching_complete_reports_compare_with_descriptive_deltas(self):
+        left = make_report()
+        right = copy.deepcopy(left)
+        right["conditions"]["oracle"]["substring_exact_match"]["mean"] = 0.9
+        result = compare_reports(left, right)
+        self.assertAlmostEqual(
+            result["comparison"]["condition_deltas"]["oracle"]["substring_exact_match"]["right_minus_left"],
+            0.1,
+        )
+        self.assertNotIn("p_value", str(result))
+        self.assertIn("No cross-run paired test", result["comparison"]["interpretation"])
+
+    def test_partial_evaluation_is_rejected(self):
+        report = make_report()
+        report["evaluation_status"] = "partial"
+        with self.assertRaisesRegex(IncompatibleReportsError, "partial"):
+            compatibility_signature(report)
+
+    def test_rejects_dataset_revision_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_manifest"]["dataset_revision"] = "revision-b"
+        with self.assertRaisesRegex(IncompatibleReportsError, "dataset_revision"):
+            compare_reports(left, right)
+
+    def test_rejects_prepared_input_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["inputs"]["prepared_jsonl_sha256"] = "b" * 64
+        with self.assertRaisesRegex(IncompatibleReportsError, "prepared_jsonl_sha256"):
+            compare_reports(left, right)
+
+    def test_rejects_scope_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reader_evaluation_scope"]["limit_per_context"] = 1
+        with self.assertRaisesRegex(IncompatibleReportsError, "scope"):
+            compare_reports(left, right)
+
+    def test_rejects_task_source_coverage_mismatch(self):
+        left, right = make_report(), make_report()
+        right["conditions"]["oracle"]["by_source"] = {
+            "factconsolidation": {"questions": 2, "contexts": 1}
+        }
+        right["conditions"]["bm25"]["by_source"] = copy.deepcopy(
+            right["conditions"]["oracle"]["by_source"]
+        )
+        with self.assertRaisesRegex(IncompatibleReportsError, "coverage"):
+            compare_reports(left, right)
+
+    def test_rejects_condition_set_mismatch(self):
+        left, right = make_report(), make_report()
+        right["conditions"].pop("bm25")
+        right["reproducibility"]["reader_manifest"]["conditions"] = ["oracle"]
+        with self.assertRaisesRegex(IncompatibleReportsError, "conditions"):
+            compare_reports(left, right)
+
+    def test_rejects_scorer_protocol_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["scorer"]["normalization"] = "different"
+        with self.assertRaisesRegex(IncompatibleReportsError, "scorer"):
+            compare_reports(left, right)
+
+    def test_bootstrap_seed_and_resamples_must_match_by_default(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["statistics"]["bootstrap_seed"] = 8
+        with self.assertRaisesRegex(IncompatibleReportsError, "bootstrap"):
+            compare_reports(left, right)
+        result = compare_reports(left, right, compare_bootstrap=False)
+        self.assertIn("point estimates only", result["comparison"]["confidence_intervals"])
+
+    def test_requires_reader_manifest_and_scope(self):
+        report = make_report()
+        report["reproducibility"]["reader_manifest"] = None
+        with self.assertRaisesRegex(IncompatibleReportsError, "reader manifest"):
+            compatibility_signature(report)
+
+    def test_report_coverage_within_each_condition_must_be_paired(self):
+        report = make_report()
+        report["conditions"]["bm25"]["questions"] = 1
+        with self.assertRaisesRegex(IncompatibleReportsError, "identical question/source coverage"):
+            compatibility_signature(report)
+
+
+if __name__ == "__main__":
+    unittest.main()
