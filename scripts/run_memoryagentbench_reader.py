@@ -748,6 +748,25 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
                 f"extraction checkpoint is incomplete for context {key}: "
                 f"{len(completed)}/{len(context['chunks'])} chunks"
             )
+        events = state.get("events")
+        if not isinstance(events, list) or len(events) != len(completed):
+            raise ValueError(f"extraction progress events do not match completed chunks: {progress_path}")
+        event_indices = []
+        for event in events:
+            if (
+                not isinstance(event, dict)
+                or isinstance(event.get("chunk_index"), bool)
+                or not isinstance(event.get("chunk_index"), int)
+                or not isinstance(event.get("turn_id"), int)
+                or isinstance(event.get("turn_id"), bool)
+                or not isinstance(event.get("memories_saved"), int)
+                or isinstance(event.get("memories_saved"), bool)
+                or event["memories_saved"] < 0
+            ):
+                raise ValueError(f"extraction progress contains an invalid event: {progress_path}")
+            event_indices.append(event["chunk_index"])
+        if event_indices != sorted(completed) or len(set(event_indices)) != len(event_indices):
+            raise ValueError(f"extraction progress events are out of chronological order: {progress_path}")
         if not store_path.is_file():
             raise ValueError(f"extraction SQLite store is missing: {store_path}")
         store_hash = sha256_file(store_path)
