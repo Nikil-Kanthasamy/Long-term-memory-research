@@ -519,7 +519,9 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
             "resume configuration differs from the existing experiment manifest; "
             "use the original settings or a new output path"
         )
-    if not isinstance(previous, dict) or previous.get("schema_version") != 1:
+    if prediction_path is not None and (
+        not isinstance(previous, dict) or previous.get("schema_version") != 1
+    ):
         raise ValueError("existing experiment manifest has an unsupported schema")
     if prediction_path is not None:
         execution = previous.get("execution")
