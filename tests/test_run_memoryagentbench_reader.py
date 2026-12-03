@@ -323,5 +323,71 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertIn("original chunk 2", prompt)
 
 
+    def test_extracted_reader_isolates_facts_between_context_groups(self):
+        prepared = [
+            {
+                "split": "FactConsolidation", "source": "factconsolidation_demo",
+                "context_index": 21, "chunks": ["The project codename is Atlas."],
+                "qa_pairs": [{"qa_pair_id": "q-atlas", "question": "What is the project codename?"}],
+            },
+            {
+                "split": "FactConsolidation", "source": "factconsolidation_demo",
+                "context_index": 22, "chunks": ["The project codename is Borealis."],
+                "qa_pairs": [{"qa_pair_id": "q-borealis", "question": "What is the project codename?"}],
+            },
+        ]
+        observed_prompts = []
+
+        def fake_remember(store, user_id, chunk, embedding_fn=None):
+            turn_id = store.add_turn(user_id, chunk)
+            codename = "Atlas" if "Atlas" in chunk else "Borealis"
+            store.add_memory(
+                user_id, f"The project codename is {codename}.",
+                source_turn_id=turn_id,
+            )
+            return turn_id, 1
+
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember) as remember_mock:
+            with patch(
+                "run_memoryagentbench_reader.generate",
+                side_effect=lambda prompt, **kwargs: observed_prompts.append(prompt) or "Answer: recorded",
+            ):
+                predictions = run(
+                    prepared, conditions=("ltm_extracted_memory",),
+                    max_contexts=2, encoding=fake_encoding,
+                )
+
+        self.assertEqual(len(predictions), 2)
+        self.assertEqual(remember_mock.call_count, 2)
+        self.assertIn("Atlas", observed_prompts[0])
+        self.assertNotIn("Borealis", observed_prompts[0])
+        self.assertIn("Borealis", observed_prompts[1])
+        self.assertNotIn("Atlas", observed_prompts[1])
+
+    def test_extraction_preflight_counts_only_contexts_with_missing_extracted_predictions(self):
+        prepared = [{
+            "split": "FactConsolidation", "source": "factconsolidation_demo",
+            "context_index": 23,
+            "chunks": ["First fact.", "Second fact."],
+            "qa_pairs": [
+                {"qa_pair_id": "q-done", "question": "What is the first fact?"},
+                {"qa_pair_id": "q-pending", "question": "What is the second fact?"},
+            ],
+        }]
+        completed = {
+            ("FactConsolidation", "factconsolidation_demo", 23, "q-done", "ltm_extracted_memory"),
+        }
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        plan = estimate_run(
+            prepared, conditions=("ltm_extracted_memory",),
+            completed_keys=completed, encoding=fake_encoding,
+        )
+        self.assertEqual(plan["remaining_qa_requests"], 1)
+        self.assertEqual(plan["extraction"]["contexts_replayed"], 1)
+        self.assertEqual(plan["extraction"]["requests"], 2)
+        self.assertEqual(plan["remaining_requests"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
