@@ -15,6 +15,10 @@ QUESTION_METADATA_FIELDS = (
 )
 QUESTION_METADATA_OUTPUT_NAMES = {
     "qa_pair_ids": "qa_pair_id",
+    "question_ids": "question_id",
+    "question_dates": "question_date",
+    "question_types": "question_type",
+    "previous_events": "previous_event",
 }
 
 
