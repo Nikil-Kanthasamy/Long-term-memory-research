@@ -41,12 +41,19 @@ def parse_output(text, answer_prefix="Answer:"):
 
 
 def _aliases(values):
+    """Flatten official string/list/nested-list answer formats without data loss."""
+    if isinstance(values, str):
+        return [values]
+    if not isinstance(values, list):
+        raise ValueError("Answer aliases must be a string or a list of strings")
     flattened = []
     for value in values:
         if isinstance(value, list):
             flattened.extend(_aliases(value))
         elif isinstance(value, str):
             flattened.append(value)
+        else:
+            raise ValueError("Answer aliases must contain only strings or nested lists")
     return flattened
 
 
