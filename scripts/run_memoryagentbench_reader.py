@@ -428,6 +428,29 @@ def atomic_append_jsonl(path, row):
         pass
 
 
+def resolve_pending_request(path, completed_keys):
+    """Clear only a journal whose request is already present in the checkpoint."""
+    path = Path(path)
+    if not path.exists():
+        return
+    try:
+        pending = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"uncertain-request journal is unreadable at {path}; inspect it before continuing"
+        ) from exc
+    if not isinstance(pending, dict) or not isinstance(pending.get("identity"), list):
+        raise ValueError(f"uncertain-request journal has an invalid structure: {path}")
+    identity = tuple(pending["identity"])
+    if identity not in set(completed_keys):
+        raise ValueError(
+            f"an earlier generation may have completed without a durable prediction "
+            f"checkpoint ({path}); inspect the request outcome and resolve the journal "
+            "explicitly before retrying to avoid an accidental duplicate paid call"
+        )
+    path.unlink()
+
+
 def load_jsonl(path):
     rows = []
     with Path(path).open(encoding="utf-8") as handle:
@@ -672,23 +695,7 @@ def main():
 
     enforce_request_budget(plan, args.max_total_requests)
     pending_path = Path(str(destination) + ".pending.json")
-    if pending_path.exists():
-        try:
-            pending = json.loads(pending_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise ValueError(
-                f"uncertain-request journal is unreadable at {pending_path}; "
-                "inspect it before continuing"
-            ) from exc
-        pending_identity = tuple(pending.get("identity", ())) if isinstance(pending, dict) else ()
-        if pending_identity in completed_keys:
-            pending_path.unlink()
-        else:
-            raise ValueError(
-                f"an earlier generation may have completed without a durable prediction "
-                f"checkpoint ({pending_path}); inspect the request outcome and resolve "
-                "the journal explicitly before retrying to avoid an accidental duplicate paid call"
-            )
+    resolve_pending_request(pending_path, completed_keys)
     load_env_file()
     if args.resume and manifest_path.exists() and destination.exists():
         candidate = build_experiment_manifest(
