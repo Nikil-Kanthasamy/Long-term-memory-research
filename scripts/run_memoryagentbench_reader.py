@@ -78,6 +78,17 @@ def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_c
     return events
 
 
+def is_historical_question(question):
+    """Opt in to superseded versions only when the query asks about prior state."""
+    normalized = " " + " ".join(str(question).lower().split()) + " "
+    cues = (
+        " before ", " previously ", " prior ", " originally ",
+        " earlier ", " used to ", " history ", " changed from ",
+        " what was ", " what were ", " old value ",
+    )
+    return any(cue in normalized for cue in cues)
+
+
 def select_condition_context(condition, question, chunks, top_k=5,
                              memory_store=None, memory_to_chunk=None,
                              user_id="memoryagentbench"):
@@ -90,7 +101,7 @@ def select_condition_context(condition, question, chunks, top_k=5,
             raise ValueError(f"{condition} requires an incrementally populated store")
         if memory_to_chunk is None:
             raise ValueError(f"{condition} requires a memory-to-chunk map")
-        results = memory_store.search(user_id, question, limit=top_k, mode="lexical")
+        results = memory_store.search(user_id, question, limit=top_k, mode="lexical",\n                                      include_superseded=is_historical_question(question))
         return [
             (memory_to_chunk[memory["id"]], memory["content"], memory["score"])
             for memory in results
