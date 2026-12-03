@@ -313,6 +313,27 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
+def apply_reader_scope(prepared_rows, reader_manifest):
+    """Restrict scoring denominator to the exact context/question scope declared by reader."""
+    configuration = reader_manifest.get("configuration") if reader_manifest else None
+    if not isinstance(configuration, dict):
+        return prepared_rows
+    max_contexts = configuration.get("max_contexts")
+    limit_per_context = configuration.get("limit_per_context")
+    for name, value in (("max_contexts", max_contexts), ("limit_per_context", limit_per_context)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"reader manifest has invalid {name}")
+    scoped = []
+    for context in prepared_rows[:max_contexts]:
+        copy = dict(context)
+        pairs = context.get("qa_pairs")
+        if not isinstance(pairs, list):
+            raise ValueError("prepared context qa_pairs must be a list")
+        copy["qa_pairs"] = pairs[:limit_per_context]
+        scoped.append(copy)
+    return scoped
+
+
 def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     """Fail closed unless a reader manifest binds these exact scoring inputs."""
     manifest_path = Path(manifest_path)
@@ -359,6 +380,8 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         "model": configuration.get("model"),
         "code_revision": configuration.get("code_revision"),
         "conditions": configured_conditions,
+        "max_contexts": configuration.get("max_contexts"),
+        "limit_per_context": configuration.get("limit_per_context"),
     }
 
 
@@ -427,11 +450,21 @@ def main():
     reader_manifest = None
     if args.manifest or manifest_path.exists():
         reader_manifest = validate_reader_manifest(manifest_path, args.prepared, args.predictions)
+    prepared_rows = _read_jsonl(args.prepared)
+    scoped_rows = apply_reader_scope(prepared_rows, reader_manifest) if reader_manifest else prepared_rows
     report = score(
-        _read_jsonl(args.prepared), _read_jsonl(args.predictions),
+        scoped_rows, _read_jsonl(args.predictions),
         seed=args.seed, resamples=args.bootstrap_resamples,
         allow_partial=args.allow_partial,
     )
+    if reader_manifest is not None:
+        report["reader_evaluation_scope"] = {
+            "max_contexts": reader_manifest["max_contexts"],
+            "limit_per_context": reader_manifest["limit_per_context"],
+            "prepared_contexts_in_scope": len(scoped_rows),
+            "prepared_questions_in_scope": sum(len(row["qa_pairs"]) for row in scoped_rows),
+            "note": "Coverage and complete/partial status are relative to this declared reader scope; full prepared-file SHA-256 remains recorded in reproducibility.inputs.",
+        }
     report["reproducibility"] = build_scoring_provenance(
         args.prepared, args.predictions, Path(__file__),
         args.seed, args.bootstrap_resamples, args.allow_partial,
