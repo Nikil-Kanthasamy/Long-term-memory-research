@@ -52,6 +52,21 @@ class MemoryStoreTests(unittest.TestCase):
         self.store.add_memory("bob", "Uses TensorFlow for experiments")
         self.assertEqual(len(self.store.search("alice", "PyTorch")), 1)
         self.assertEqual(self.store.search("alice", "TensorFlow"), [])
+    def test_user_isolation_applies_to_semantic_and_hybrid_retrieval(self):
+        self.store.add_memory(
+            "alice", "Private vector fact", embedding=[1.0, 0.0]
+        )
+        self.store.add_memory(
+            "bob", "Bob vector fact", embedding=[1.0, 0.0]
+        )
+        for mode in ("semantic", "hybrid"):
+            with self.subTest(mode=mode):
+                rows = self.store.search(
+                    "alice", "unrelated query", query_embedding=[1.0, 0.0],
+                    mode=mode,
+                )
+                self.assertEqual([row["content"] for row in rows], ["Private vector fact"])
+
     def test_duplicate_guard(self):
         a = self.store.add_memory("alice", "Prefers concise answers")
         b = self.store.add_memory("alice", "Prefers concise answers")
