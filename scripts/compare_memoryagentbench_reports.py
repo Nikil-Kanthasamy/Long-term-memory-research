@@ -6,6 +6,9 @@ predictions in the public aggregate artifact.
 """
 import argparse
 import json
+import hashlib
+import random
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -166,11 +169,147 @@ def compare_reports(left, right, compare_bootstrap=True):
     }
 
 
+def _load_paired_scores(report, path):
+    metadata = report.get("paired_scores_artifact")
+    if not isinstance(metadata, dict):
+        raise IncompatibleReportsError("score report does not bind a paired-score artifact")
+    path = Path(path)
+    try:
+        raw = path.read_bytes()
+        artifact = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise IncompatibleReportsError(f"paired-score artifact is unreadable: {exc}") from exc
+    digest = hashlib.sha256(raw).hexdigest()
+    if metadata.get("sha256") != digest:
+        raise IncompatibleReportsError("paired-score artifact hash does not match score report")
+    if artifact.get("schema_version") != 1 or artifact.get("artifact_type") != "memoryagentbench-paired-question-scores":
+        raise IncompatibleReportsError("unsupported paired-score artifact schema")
+    if artifact.get("conditions") != sorted(artifact.get("scores", {})):
+        raise IncompatibleReportsError("paired-score artifact condition metadata is inconsistent")
+    if sorted(artifact["scores"]) != sorted(report.get("conditions", {})):
+        raise IncompatibleReportsError("paired-score artifact conditions differ from score report")
+    if artifact.get("questions_scored") != report.get("questions_scored"):
+        raise IncompatibleReportsError("paired-score artifact question count differs from score report")
+    if artifact.get("contexts_scored") != report.get("contexts_scored"):
+        raise IncompatibleReportsError("paired-score artifact context count differs from score report")
+    by_condition = {}
+    expected_ids = None
+    expected_clusters = None
+    for condition, rows in artifact["scores"].items():
+        if not isinstance(rows, list):
+            raise IncompatibleReportsError(f"paired scores for {condition!r} must be a list")
+        mapped = {}
+        clusters = {}
+        for row in rows:
+            question_id = row.get("question_id_sha256")
+            cluster_id = row.get("cluster_id_sha256")
+            if not isinstance(question_id, str) or len(question_id) != 64 or not isinstance(cluster_id, str) or len(cluster_id) != 64:
+                raise IncompatibleReportsError("paired-score identifiers must be SHA-256 fingerprints")
+            if question_id in mapped:
+                raise IncompatibleReportsError("paired-score artifact contains duplicate question IDs")
+            for metric in ("substring_exact_match", "exact_match"):
+                if row.get(metric) not in (0, 1):
+                    raise IncompatibleReportsError("paired-score metrics must be binary")
+            mapped[question_id] = row
+            clusters[question_id] = cluster_id
+        ids = set(mapped)
+        if expected_ids is None:
+            expected_ids, expected_clusters = ids, clusters
+        elif ids != expected_ids or clusters != expected_clusters:
+            raise IncompatibleReportsError("conditions in paired-score artifact are not aligned")
+        by_condition[condition] = mapped
+    return artifact, by_condition
+
+
+def _paired_cluster_bootstrap(rows, metric, seed, resamples):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["cluster_id_sha256"]].append(row[metric])
+    cluster_ids = sorted(groups)
+    if not cluster_ids:
+        raise IncompatibleReportsError("paired comparison has no context clusters")
+    rng = random.Random(seed)
+    samples = []
+    for _ in range(resamples):
+        selected = [rng.choice(cluster_ids) for _ in cluster_ids]
+        values = [value for cluster in selected for value in groups[cluster]]
+        samples.append(sum(values) / len(values))
+    samples.sort()
+    low = samples[min(len(samples) - 1, int(0.025 * len(samples)))]
+    high = samples[min(len(samples) - 1, int(0.975 * len(samples)))]
+    return [low, high]
+
+
+def compare_paired_score_artifacts(left_report, right_report, left_path, right_path,
+                                   seed=20261203, resamples=20000):
+    """Compute paired, context-cluster bootstrap intervals from private score sidecars."""
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise IncompatibleReportsError("paired bootstrap seed must be an integer")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
+        raise IncompatibleReportsError("paired bootstrap resamples must be at least 100")
+    left_signature = compatibility_signature(left_report, compare_bootstrap=False)
+    right_signature = compatibility_signature(right_report, compare_bootstrap=False)
+    mismatches = [
+        key for key in left_signature
+        if left_signature[key] != right_signature.get(key)
+    ]
+    if mismatches:
+        raise IncompatibleReportsError(
+            "paired score reports are not comparable; mismatched fields: " + ", ".join(mismatches)
+        )
+    left_artifact, left_scores = _load_paired_scores(left_report, left_path)
+    right_artifact, right_scores = _load_paired_scores(right_report, right_path)
+    if left_artifact.get("metrics") != right_artifact.get("metrics"):
+        raise IncompatibleReportsError("paired-score metric sets differ")
+    output = {}
+    for condition in left_signature["conditions"]:
+        left_map, right_map = left_scores[condition], right_scores[condition]
+        if set(left_map) != set(right_map):
+            raise IncompatibleReportsError("paired score artifacts do not cover identical QA identities")
+        rows = []
+        for question_id in sorted(left_map):
+            left_row, right_row = left_map[question_id], right_map[question_id]
+            if left_row["cluster_id_sha256"] != right_row["cluster_id_sha256"]:
+                raise IncompatibleReportsError("paired QA identities map to different context clusters")
+            rows.append({
+                "cluster_id_sha256": left_row["cluster_id_sha256"],
+                "substring_exact_match": right_row["substring_exact_match"] - left_row["substring_exact_match"],
+                "exact_match": right_row["exact_match"] - left_row["exact_match"],
+            })
+        output[condition] = {
+            metric: {
+                "mean_difference_right_minus_left": sum(row[metric] for row in rows) / len(rows),
+                "ci95_context_cluster_bootstrap": _paired_cluster_bootstrap(
+                    rows, metric, seed, resamples
+                ),
+            }
+            for metric in ("substring_exact_match", "exact_match")
+        }
+        output[condition]["questions"] = len(rows)
+        output[condition]["contexts"] = len({
+            row["cluster_id_sha256"] for row in rows
+        })
+    return {
+        "method": "paired per-question score difference; resample context clusters with replacement",
+        "bootstrap_seed": seed,
+        "bootstrap_resamples": resamples,
+        "conditions": output,
+        "interpretation": (
+            "These are paired cluster-bootstrap confidence intervals for mean score differences. "
+            "No p-value or formal significance test is computed."
+        ),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--left", required=True, help="first aggregate score report JSON")
     parser.add_argument("--right", required=True, help="second aggregate score report JSON")
     parser.add_argument("--output", required=True, help="comparison JSON output")
+    parser.add_argument("--left-paired-scores", help="optional private paired-score sidecar for the left report")
+    parser.add_argument("--right-paired-scores", help="optional private paired-score sidecar for the right report")
+    parser.add_argument("--paired-bootstrap-seed", type=int, default=20261203)
+    parser.add_argument("--paired-bootstrap-resamples", type=int, default=20000)
     parser.add_argument(
         "--allow-different-bootstrap-settings", action="store_true",
         help="allow different bootstrap seeds/resample counts; point estimates only",
@@ -179,10 +318,18 @@ def main():
     try:
         left = json.loads(Path(args.left).read_text(encoding="utf-8"))
         right = json.loads(Path(args.right).read_text(encoding="utf-8"))
+        if bool(args.left_paired_scores) != bool(args.right_paired_scores):
+            raise IncompatibleReportsError("both paired-score artifact paths must be supplied together")
         result = compare_reports(
             left, right,
             compare_bootstrap=not args.allow_different_bootstrap_settings,
         )
+        if args.left_paired_scores and args.right_paired_scores:
+            result["paired_cross_run_inference"] = compare_paired_score_artifacts(
+                left, right, args.left_paired_scores, args.right_paired_scores,
+                seed=args.paired_bootstrap_seed,
+                resamples=args.paired_bootstrap_resamples,
+            )
     except (OSError, json.JSONDecodeError, IncompatibleReportsError) as exc:
         parser.error(str(exc))
     destination = Path(args.output)
