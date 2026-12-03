@@ -247,10 +247,28 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
         for source in sorted({row["source"] for row in rows}):
             subset = [row for row in rows if row["source"] == source]
             by_source[source] = {
-                metric: sum(row[metric] for row in subset) / len(subset)
-                for metric in ("substring_exact_match", "exact_match")
+                "questions": len(subset),
+                "contexts": len({
+                    (row["split"], row["source"], row["context_index"])
+                    for row in subset
+                }),
+                **{
+                    metric: sum(row[metric] for row in subset) / len(subset)
+                    for metric in ("substring_exact_match", "exact_match")
+                },
+            }
+        by_split = {}
+        for split in sorted({row["split"] for row in rows}):
+            subset = [row for row in rows if row["split"] == split]
+            by_split[split] = {
+                "questions": len(subset),
+                "contexts": len({
+                    (row["split"], row["source"], row["context_index"])
+                    for row in subset
+                }),
             }
         metrics["by_source"] = by_source
+        metrics["by_split"] = by_split
         estimates = token_estimates[condition]
         metrics["answer_input_token_estimates_gpt4o"] = {
             "requests_with_estimate": len(estimates),
