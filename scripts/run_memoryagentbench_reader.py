@@ -5,6 +5,7 @@ Raw predictions contain benchmark text and must remain local under data/. Run
 """
 import argparse
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -80,7 +81,7 @@ def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_c
 
 def is_historical_question(question):
     """Opt in to superseded versions only when the query asks about prior state."""
-    normalized = " " + " ".join(str(question).lower().split()) + " "
+    normalized = " " + " ".join(re.findall(r"[a-z0-9]+", str(question).lower())) + " "
     cues = (
         " before ", " previously ", " prior ", " originally ",
         " earlier ", " used to ", " history ", " changed from ",
