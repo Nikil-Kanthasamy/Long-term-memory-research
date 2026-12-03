@@ -348,8 +348,8 @@ def enforce_request_budget(plan, max_total_requests):
 
 
 def run(prepared, conditions=("oracle", "bm25"), top_k=5,
-        max_contexts=1, limit_per_context=1, max_input_tokens=900000,
-        completed_keys=None, on_prediction=None, encoding=None):
+        max_contexts=1, limit_per_context=1, completed_keys=None,
+        on_prediction=None, encoding=None, before_request=None):
     encoding = encoding or load_encoding()
     completed_keys = set(completed_keys or ())
     predictions = []
@@ -366,6 +366,8 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
                 f"{metadata['condition']} prompt estimate {estimated_tokens} exceeds "
                 f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
             )
+        if before_request is not None:
+            before_request(identity, metadata)
         prediction = {
             **metadata,
             "prediction": generate(prompt, system=SYSTEM, max_output_tokens=128),
@@ -376,6 +378,54 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
         if on_prediction is not None:
             on_prediction(prediction)
     return predictions
+
+
+def atomic_write_text(path, content):
+    """Durably replace a small control file without exposing a partial write."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    try:
+        directory_fd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError:
+        # Some filesystems/platforms do not support directory fsync.
+        pass
+
+
+def atomic_append_jsonl(path, row):
+    """Atomically replace a checkpoint with its previous rows plus one complete row."""
+    path = Path(path)
+    previous = path.read_bytes() if path.exists() else b""
+    if previous and not previous.endswith(b"\\n"):
+        raise ValueError(
+            f"{path}: checkpoint does not end with a newline; refusing to append"
+        )
+    encoded = (json.dumps(row, ensure_ascii=False) + "\\n").encode("utf-8")
+    temporary = path.with_name(path.name + ".tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with temporary.open("wb") as handle:
+        handle.write(previous)
+        handle.write(encoded)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    try:
+        directory_fd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError:
+        pass
 
 
 def load_jsonl(path):
