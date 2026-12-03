@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
-    iter_requests, replay_chunks_with_extraction,
+    iter_requests, replay_chunks_with_extraction, enforce_request_budget,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
@@ -28,6 +28,21 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             "context_index": 4, "qa_pair_id": 2, "condition": "oracle",
         }
         self.assertEqual(reader.prediction_key(legacy), reader.prediction_key(current))
+
+    def test_request_budget_accepts_plan_at_cap(self):
+        self.assertEqual(
+            enforce_request_budget({"remaining_requests": 10}, 10), 10
+        )
+
+    def test_request_budget_rejects_plan_over_cap(self):
+        with self.assertRaisesRegex(ValueError, "exceeding --max-total-requests=3"):
+            enforce_request_budget({"remaining_requests": 4}, 3)
+
+    def test_request_budget_rejects_invalid_caps(self):
+        for cap in (0, -1, True, 1.5):
+            with self.subTest(cap=cap):
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    enforce_request_budget({"remaining_requests": 1}, cap)
 
     def test_bm25_chunk_ranking_is_stable(self):
         chunks = ["Paris is in France.", "London is in England.", "Rome is in Italy."]
