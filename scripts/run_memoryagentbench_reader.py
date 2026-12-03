@@ -4,10 +4,13 @@ Raw predictions contain benchmark text and must remain local under data/. Run
 --preflight-only before a paid run to estimate requests and input tokens.
 """
 import argparse
+import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -379,10 +382,90 @@ def load_jsonl(path):
     return rows
 
 
+
+def sha256_file(path):
+    """Return a content fingerprint without copying file contents into metadata."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
+                              args, plan, resumed, model):
+    """Build a text-free, secret-free record of the completed experiment."""
+    from scripts.export_memoryagentbench import DATASET_ID, DATASET_REVISION
+
+    predictions = load_jsonl(prediction_path)
+    counts = {}
+    for row in predictions:
+        condition = row.get("condition", "unknown")
+        counts[condition] = counts.get(condition, 0) + 1
+
+    configuration = {
+        "dataset_id": DATASET_ID,
+        "dataset_revision": DATASET_REVISION,
+        "prepared_input_sha256": sha256_file(prepared_path),
+        "model": model,
+        "conditions": list(args.conditions),
+        "top_k": args.top_k,
+        "max_contexts": args.max_contexts,
+        "limit_per_context": args.limit_per_context,
+        "max_input_tokens": args.max_input_tokens,
+        "max_total_requests": args.max_total_requests,
+        "reader_system_prompt_sha256": hashlib.sha256(SYSTEM.encode("utf-8")).hexdigest(),
+        "extraction_system_prompt_sha256": hashlib.sha256(EXTRACTION_SYSTEM.encode("utf-8")).hexdigest(),
+        "retrieval": {
+            "bm25": "src.ltm.longmemeval._bm25_scores",
+            "memory_store": "SQLite lexical search",
+            "extracted_memory": "chronological Gemini extraction with versioned memories",
+        },
+        "token_estimator": "gpt-4o-mini tiktoken proxy; not Gemini billing tokens",
+        "code_revision": os.environ.get("GITHUB_SHA", "not-recorded"),
+    }
+    return {
+        "schema_version": 1,
+        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "configuration": configuration,
+        "execution": {
+            "resumed": bool(resumed),
+            "prediction_rows": len(predictions),
+            "prediction_rows_by_condition": counts,
+            "prediction_output_sha256": sha256_file(prediction_path),
+            "preflight_plan": plan,
+            "manifest_path": str(manifest_path),
+        },
+        "privacy": {
+            "contains_raw_benchmark_text": False,
+            "contains_predictions": False,
+            "contains_credentials": False,
+            "note": "Only configuration, aggregate counts, and SHA-256 fingerprints are recorded.",
+        },
+    }
+
+
+def write_experiment_manifest(path, manifest, require_matching_configuration=False):
+    """Atomically write a manifest; resume cannot silently change run settings."""
+    path = Path(path)
+    if require_matching_configuration and path.exists():
+        previous = json.loads(path.read_text(encoding="utf-8"))
+        if previous.get("configuration") != manifest["configuration"]:
+            raise ValueError(
+                "resume configuration differs from the existing experiment manifest; "
+                "use the original settings or a new output path"
+            )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--output", required=True, help="raw predictions JSONL under data/")
+    parser.add_argument("--manifest", help="manifest path (default: <output>.manifest.json)")
     parser.add_argument("--resume", action="store_true",
                         help="resume from existing JSONL output and append each completed prediction")
     parser.add_argument("--preflight-only", action="store_true",
@@ -403,6 +486,7 @@ def main():
 
     prepared = load_jsonl(args.prepared)
     destination = Path(args.output)
+    manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
     completed_keys = {prediction_key(row) for row in existing}
     if len(completed_keys) != len(existing):
@@ -441,13 +525,23 @@ def main():
             on_prediction=checkpoint,
         )
 
+    manifest = build_experiment_manifest(
+        args.prepared, destination, manifest_path, args, plan,
+        resumed=args.resume, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+    )
+    write_experiment_manifest(
+        manifest_path, manifest,
+        require_matching_configuration=bool(args.resume),
+    )
+
     print(json.dumps({
         **plan,
         "new_predictions_written": len(new_predictions),
         "resumed": bool(args.resume),
         "output": str(destination),
+        "manifest": str(manifest_path),
         "raw_benchmark_text_in_output": True,
-        "note": "Gemini was called for each new prediction; checkpoint flushed after each response.",
+        "note": "Gemini was called for each new prediction; checkpoint flushed after each response. The adjacent manifest contains configuration and hashes only.",
     }, indent=2))
 
 
