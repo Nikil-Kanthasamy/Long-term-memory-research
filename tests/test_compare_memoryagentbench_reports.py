@@ -17,6 +17,8 @@ def make_report():
         "is_complete_evaluation": True,
         "questions_prepared": 2,
         "contexts_prepared": 1,
+        "questions_scored": 2,
+        "contexts_scored": 1,
         "reader_evaluation_scope": {
             "max_contexts": 1, "limit_per_context": 2,
             "prepared_contexts_in_scope": 1, "prepared_questions_in_scope": 2,
