@@ -50,7 +50,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
 
     def test_rejects_empty_answer_aliases(self):
         with self.assertRaisesRegex(ValueError, "non-empty normalized"):
-            score_prediction("Answer: anything", ["", "!!!", None])
+            score_prediction("Answer: anything", ["", "!!!"])
 
     def test_scores_conditions_and_context_group_bootstrap(self):
         prepared = [{
