@@ -45,3 +45,8 @@ python -m src.ltm.cli restore --input backups/memory-2026-12-03.sqlite3
 ```
 
 Both operations refuse to overwrite an existing destination by default. Use `backup --force` only when intentionally replacing an existing backup, and `restore --force` only when intentionally replacing the configured live database (`LTM_DB_PATH`). Restore validates SQLite integrity and the required `turns` and `memories` schema before atomically publishing the restored file. Keep backups private, encrypted by the surrounding storage system, and outside version control. Stop application processes that may be writing to the live database before restoring; this command does not manage external copies or coordinate other running processes.
+
+
+## Local SQLite file protections
+
+On POSIX systems, the live SQLite database file is set to owner read/write only (`0600`) after schema initialization. Each connection enables SQLite `secure_delete` and a bounded busy timeout. Secure deletion asks SQLite to overwrite deleted content in database pages; it is not encryption, does not guarantee erasure from SSD wear-leveling, filesystem snapshots, backups, journals, or external copies, and does not replace a documented retention policy. Backups are created as private temporary files and should remain in an access-controlled location.
