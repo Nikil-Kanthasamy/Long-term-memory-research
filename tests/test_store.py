@@ -91,6 +91,27 @@ class MemoryStoreTests(unittest.TestCase):
         old = self.store.add_memory("bob", "Private fact")
         with self.assertRaises(ValueError):
             self.store.add_memory("alice", "Replacement", supersedes_id=old)
+    def test_search_includes_superseded_versions_only_when_requested(self):
+        old = self.store.add_memory("alice", "Uses TensorFlow framework")
+        current = self.store.add_memory(
+            "alice", "Uses PyTorch framework", supersedes_id=old
+        )
+        current_results = self.store.search(
+            "alice", "Which framework do I use?", mode="lexical"
+        )
+        historical_results = self.store.search(
+            "alice", "Which framework did I use before?",
+            mode="lexical", include_superseded=True,
+        )
+        self.assertEqual([row["id"] for row in current_results], [current])
+        self.assertEqual(
+            {row["id"] for row in historical_results}, {old, current}
+        )
+        self.assertEqual(
+            {row["id"] for row in self.store.all_memories("alice")}, {old, current}
+        )
+        self.assertEqual(self.store.all_memories("bob"), [])
+
     def test_memory_history_follows_entire_supersession_chain(self):
         first = self.store.add_memory("alice", "Uses TensorFlow")
         second = self.store.add_memory("alice", "Uses PyTorch", supersedes_id=first)
