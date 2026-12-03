@@ -505,6 +505,15 @@ def main():
         help="optional private sidecar with hashed QA/context IDs and correctness scores only",
     )
     args = parser.parse_args()
+    if args.paired_scores_output:
+        paired_path = Path(args.paired_scores_output).resolve()
+        protected_paths = {
+            Path(args.prepared).resolve(),
+            Path(args.predictions).resolve(),
+            Path(args.output).resolve(),
+        }
+        if paired_path in protected_paths:
+            parser.error("--paired-scores-output must differ from prepared, predictions, and report paths")
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     manifest_path = Path(args.manifest) if args.manifest else Path(str(args.predictions) + ".manifest.json")
