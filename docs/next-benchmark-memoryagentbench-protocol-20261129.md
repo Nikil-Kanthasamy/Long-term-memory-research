@@ -180,3 +180,19 @@ python scripts/run_memoryagentbench_reader.py \
 ```
 
 The preflight command remains read-only and does not create a manifest. `GITHUB_SHA` is recorded when available; otherwise the manifest explicitly records that the code revision was not supplied. For local experiments, pass the checked-out commit with `--code-revision` (or set `GITHUB_SHA` in the run environment).
+
+
+### Scoring-to-reader manifest verification
+
+The scorer now auto-detects the adjacent reader manifest at `<predictions>.manifest.json`; pass `--manifest PATH` when it is stored elsewhere. When a manifest is present or explicitly requested, scoring fails closed unless its schema is supported and its prepared-input SHA-256, prediction-output SHA-256, total row count, per-condition counts, and configured conditions match the exact files being scored. The report records the manifest fingerprint and its dataset ID/revision, model, code revision, and configured conditions. A stale or mismatched manifest is an error, not a warning. For standalone/legacy prediction files with no reader manifest, scoring remains available and the report records `reader_manifest: null`.
+
+Every report now labels `evaluation_status` as `complete` or `partial` and includes `is_complete_evaluation`; a partial report cannot be mistaken for a complete run based only on aggregate metrics. Its reproducibility block identifies the scorer protocol, normalization and parser rules, primary official metric (SubEM), diagnostic exact-match metric, input/scorer/manifest hashes, and bootstrap settings. The report still excludes raw benchmark text and predictions.
+
+When scoring a reader run, use the same prepared input and prediction file used by the runner. The adjacent manifest is verified automatically:
+
+```bash
+python scripts/score_memoryagentbench.py \
+  --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+  --predictions data/memoryagentbench-predictions/accurate-retrieval.jsonl \
+  --output results/memoryagentbench-accurate-retrieval-scores.json
+```
