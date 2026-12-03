@@ -48,6 +48,42 @@ class MemoryStoreTests(unittest.TestCase):
         mid = self.store.add_memory("alice", "Temporary fact")
         self.assertTrue(self.store.delete_memory("alice", mid))
         self.assertFalse(self.store.active_memories("alice"))
+    def test_delete_memory_reparents_descendants_and_preserves_history(self):
+        first = self.store.add_memory("alice", "Uses TensorFlow")
+        second = self.store.add_memory("alice", "Uses PyTorch", supersedes_id=first)
+        third = self.store.add_memory("alice", "Uses JAX", supersedes_id=second)
+        self.assertTrue(self.store.delete_memory("alice", second))
+        history = self.store.memory_history("alice", third)
+        self.assertEqual([row["id"] for row in history], [first, third])
+        self.assertEqual(
+            next(row for row in history if row["id"] == third)["supersedes_id"],
+            first,
+        )
+        self.assertEqual(
+            [row["id"] for row in self.store.active_memories("alice")],
+            [third],
+        )
+
+    def test_delete_memory_is_user_scoped_and_does_not_rewire_other_users(self):
+        first = self.store.add_memory("alice", "Alice original")
+        second = self.store.add_memory("alice", "Alice corrected", supersedes_id=first)
+        bob = self.store.add_memory("bob", "Bob independent")
+        self.assertFalse(self.store.delete_memory("bob", second))
+        self.assertEqual(
+            [row["id"] for row in self.store.memory_history("alice", second)],
+            [first, second],
+        )
+        self.assertEqual(self.store.active_memories("bob")[0]["id"], bob)
+
+    def test_memory_source_turn_must_belong_to_same_user(self):
+        alice_turn = self.store.add_turn("alice", "Alice private source")
+        with self.assertRaisesRegex(ValueError, "source turn does not exist for this user"):
+            self.store.add_memory("bob", "Cross-user derived fact", source_turn_id=alice_turn)
+        with self.assertRaisesRegex(ValueError, "source turn does not exist for this user"):
+            self.store.add_memory("alice", "Unknown source", source_turn_id=999999)
+        self.assertEqual(self.store.active_memories("bob"), [])
+        self.assertEqual(self.store.active_memories("alice"), [])
+
     def test_delete_memory_does_not_delete_source_turn(self):
         turn_id = self.store.add_turn("alice", "A source conversation")
         memory_id = self.store.add_memory("alice", "A derived fact", source_turn_id=turn_id)
