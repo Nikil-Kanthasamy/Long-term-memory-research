@@ -30,6 +30,60 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         }
         self.assertEqual(reader.prediction_key(legacy), reader.prediction_key(current))
 
+    def test_checkpoint_validation_accepts_only_requested_prepared_rows(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        row = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
+            "condition": "oracle", "prediction": "Answer: Paris",
+            "estimated_input_tokens_gpt4o": 12,
+        }
+        keys = reader.validate_checkpoint_rows(prepared, [row], ("oracle",))
+        self.assertEqual(keys, {reader.prediction_key(row)})
+
+    def test_checkpoint_validation_rejects_foreign_source_and_condition(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        base = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
+            "condition": "oracle", "prediction": "Answer: Paris",
+        }
+        for changed, message in (
+            ({**base, "source": "other_source"}, "not present"),
+            ({**base, "condition": "bm25"}, "not present"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    reader.validate_checkpoint_rows(prepared, [changed], ("oracle",))
+
+    def test_checkpoint_validation_rejects_empty_prediction_and_invalid_token_estimate(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        base = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
+            "condition": "oracle", "prediction": "Answer: Paris",
+        }
+        with self.assertRaisesRegex(ValueError, "non-empty string"):
+            reader.validate_checkpoint_rows(
+                prepared, [{**base, "prediction": "  "}], ("oracle",)
+            )
+        with self.assertRaisesRegex(ValueError, "non-negative integer"):
+            reader.validate_checkpoint_rows(
+                prepared, [{**base, "estimated_input_tokens_gpt4o": True}], ("oracle",)
+            )
+
     def test_request_budget_accepts_plan_at_cap(self):
         self.assertEqual(
             enforce_request_budget({"remaining_requests": 10}, 10), 10
