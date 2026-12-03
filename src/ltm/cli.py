@@ -20,6 +20,12 @@ def main():
     forget_turn.add_argument("--user", required=True); forget_turn.add_argument("--turn-id", required=True, type=int)
     history = sub.add_parser("history"); history.add_argument("--user", required=True); history.add_argument("--query", required=True)
     timeline = sub.add_parser("timeline"); timeline.add_argument("--user", required=True); timeline.add_argument("--memory-id", required=True, type=int)
+    backup = sub.add_parser("backup", help="Create a consistent SQLite database backup")
+    backup.add_argument("--output", required=True, help="Backup destination; must not exist unless --force is set")
+    backup.add_argument("--force", action="store_true", help="Replace an existing backup file")
+    restore = sub.add_parser("restore", help="Restore a validated SQLite database backup")
+    restore.add_argument("--input", required=True, help="Existing backup file")
+    restore.add_argument("--force", action="store_true", help="Replace the configured live database")
     evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output")
     lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl")
     content = sub.add_parser("content", help="Create or revise multi-format content using long-term memory")
@@ -46,7 +52,7 @@ def main():
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=int, default=5)
     content_eval.add_argument("--no-review", action="store_true", help="Skip the memory-plus-review condition")
     args = parser.parse_args()
-    store = None if args.command == "longmemeval" else MemoryStore(db_path())
+    store = None if args.command in {"longmemeval", "restore"} else MemoryStore(db_path())
     if args.command == "add":
         turn, count = remember(store, args.user, args.text); print(f"Saved turn {turn}; extracted {count} memory item(s).")
     elif args.command == "search":
@@ -70,6 +76,13 @@ def main():
     elif args.command == "timeline":
         for item in store.memory_history(args.user, args.memory_id):
             print(f"[{item['id']}] {item['status']} | {item['created_at']} | {item['content']}")
+    elif args.command == "backup":
+        print(f"Database backup created: {store.backup(args.output, overwrite=args.force)}")
+    elif args.command == "restore":
+        print(
+            "Database restored: "
+            + MemoryStore.restore_from_backup(args.input, db_path(), overwrite=args.force)
+        )
     elif args.command == "evaluate":
         from .llm import embed
         report = evaluate_cases(store, load_cases(args.dataset), args.user, args.mode, args.k, embed)
