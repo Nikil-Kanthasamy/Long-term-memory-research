@@ -55,6 +55,13 @@ class MemoryStore:
             raise ValueError("Memory content cannot be empty")
         timestamp = now()
         with self.connect() as db:
+            if source_turn_id is not None:
+                source = db.execute(
+                    "SELECT id FROM turns WHERE user_id=? AND id=?",
+                    (user_id, int(source_turn_id)),
+                ).fetchone()
+                if source is None:
+                    raise ValueError("The source turn does not exist for this user")
             if supersedes_id is not None:
                 old = db.execute(
                     "SELECT id FROM memories WHERE id=? AND user_id=? AND status='active'",
@@ -137,9 +144,29 @@ class MemoryStore:
         return [dict(row) for row in rows]
 
     def delete_memory(self, user_id, memory_id):
+        """Delete one memory while preserving the remaining supersession chain.
+
+        Direct descendants are re-parented to the deleted record's predecessor.
+        Raw source turns are intentionally retained; use delete_turn for source
+        erasure and removal of the entire connected memory lineage.
+        """
         with self.connect() as db:
-            cur = db.execute("DELETE FROM memories WHERE user_id=? AND id=?", (user_id, memory_id))
-            return cur.rowcount > 0
+            target = db.execute(
+                "SELECT id, supersedes_id FROM memories WHERE user_id=? AND id=?",
+                (user_id, int(memory_id)),
+            ).fetchone()
+            if target is None:
+                return False
+            db.execute(
+                "UPDATE memories SET supersedes_id=?, updated_at=? "
+                "WHERE user_id=? AND supersedes_id=?",
+                (target["supersedes_id"], now(), user_id, int(memory_id)),
+            )
+            db.execute(
+                "DELETE FROM memories WHERE user_id=? AND id=?",
+                (user_id, int(memory_id)),
+            )
+            return True
 
     def delete_turn(self, user_id, turn_id):
         """Erase a raw turn and every memory in its connected supersession lineage.
