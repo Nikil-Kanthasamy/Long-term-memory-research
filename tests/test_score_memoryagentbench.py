@@ -74,6 +74,32 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "resamples must be positive"):
             score([], [], resamples=0)
 
+    def test_rejects_prediction_source_mismatch(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        prediction = {
+            "split": "Accurate_Retrieval", "source": "factconsolidation_full",
+            "context_index": 0, "question_index": 0,
+            "condition": "bm25", "prediction": "Answer: Paris",
+        }
+        with self.assertRaisesRegex(ValueError, "source does not match"):
+            score(prepared, [prediction], allow_partial=True, resamples=100)
+
+    def test_rejects_non_string_prediction_condition(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        prediction = {
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "question_index": 0,
+            "condition": None, "prediction": "Answer: Paris",
+        }
+        with self.assertRaisesRegex(ValueError, "condition/prediction invalid"):
+            score(prepared, [prediction], allow_partial=True, resamples=100)
+
     def test_partial_pilot_scoring_reports_coverage(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_full",
