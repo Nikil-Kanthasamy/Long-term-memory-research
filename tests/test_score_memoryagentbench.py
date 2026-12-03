@@ -215,6 +215,25 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(report["questions_prepared"], 2)
         self.assertEqual(report["questions_scored"], 1)
         self.assertEqual(report["coverage_fraction"], 0.5)
+        self.assertEqual(
+            report["conditions"]["bm25"]["question_coverage_fraction"], 0.5
+        )
+        self.assertEqual(
+            report["conditions"]["bm25"]["context_coverage_fraction"], 1.0
+        )
+
+    def test_rejects_blank_prediction_text(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        prediction = {
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "question_index": 0,
+            "condition": "bm25", "prediction": "   ",
+        }
+        with self.assertRaisesRegex(ValueError, "condition/prediction invalid"):
+            score(prepared, [prediction], allow_partial=True, resamples=100)
 
     def test_rejects_incomplete_or_unpaired_predictions(self):
         prepared = [{
