@@ -229,6 +229,8 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
             for key, value in gold.items()
         }),
         "coverage_fraction": len(gold) / prepared_question_count if prepared_question_count else 0.0,
+        "evaluation_status": "partial" if len(gold) < prepared_question_count else "complete",
+        "is_complete_evaluation": len(gold) == prepared_question_count,
         "conditions": {},
         "paired_differences": {},
     }
@@ -311,8 +313,51 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
+def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
+    """Fail closed unless a reader manifest binds these exact scoring inputs."""
+    manifest_path = Path(manifest_path)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"reader experiment manifest is unreadable: {exc}") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ValueError("reader experiment manifest has an unsupported schema")
+    configuration = manifest.get("configuration")
+    execution = manifest.get("execution")
+    if not isinstance(configuration, dict) or not isinstance(execution, dict):
+        raise ValueError("reader experiment manifest is missing configuration/execution metadata")
+    prepared_hash = _sha256_file(prepared_path)
+    prediction_hash = _sha256_file(predictions_path)
+    if configuration.get("prepared_input_sha256") != prepared_hash:
+        raise ValueError("reader manifest prepared-input hash does not match scoring input")
+    if execution.get("prediction_output_sha256") != prediction_hash:
+        raise ValueError("reader manifest prediction-output hash does not match scoring input")
+    rows = _read_jsonl(predictions_path)
+    counts = {}
+    for row in rows:
+        condition = row.get("condition", "unknown")
+        counts[condition] = counts.get(condition, 0) + 1
+    if execution.get("prediction_rows") != len(rows):
+        raise ValueError("reader manifest prediction row count does not match scoring input")
+    if execution.get("prediction_rows_by_condition") != counts:
+        raise ValueError("reader manifest condition counts do not match scoring input")
+    configured_conditions = configuration.get("conditions")
+    if not isinstance(configured_conditions, list) or set(counts) - set(configured_conditions):
+        raise ValueError("prediction conditions do not match reader manifest configuration")
+    return {
+        "path": manifest_path.name,
+        "sha256": _sha256_file(manifest_path),
+        "schema_version": manifest["schema_version"],
+        "dataset_id": configuration.get("dataset_id"),
+        "dataset_revision": configuration.get("dataset_revision"),
+        "model": configuration.get("model"),
+        "code_revision": configuration.get("code_revision"),
+        "conditions": configured_conditions,
+    }
+
+
 def build_scoring_provenance(prepared_path, predictions_path, scorer_path,
-                             seed, resamples, allow_partial):
+                             seed, resamples, allow_partial, reader_manifest=None):
     """Bind a score report to exact local inputs, scorer source, and statistics."""
     return {
         "schema_version": 1,
@@ -323,7 +368,13 @@ def build_scoring_provenance(prepared_path, predictions_path, scorer_path,
         "scorer": {
             "path": Path(scorer_path).name,
             "sha256": _sha256_file(scorer_path),
+            "protocol": "memoryagentbench-official-answer-scoring-v1",
+            "normalization": "lowercase; remove ASCII punctuation; remove a/an/the; collapse whitespace",
+            "answer_parser": "first line containing Answer: (case-insensitive), otherwise first line",
+            "primary_metric": "substring_exact_match",
+            "diagnostic_metric": "exact_match",
         },
+        "reader_manifest": reader_manifest,
         "statistics": {
             "bootstrap_seed": seed,
             "bootstrap_resamples": resamples,
@@ -362,9 +413,14 @@ def main():
     parser.add_argument("--seed", type=int, default=20261129)
     parser.add_argument("--allow-partial", action="store_true", help="score only QA keys present in predictions; report coverage")
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
+    parser.add_argument("--manifest", help="reader manifest path; defaults to adjacent manifest when present")
     args = parser.parse_args()
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
+    manifest_path = Path(args.manifest) if args.manifest else Path(str(args.predictions) + ".manifest.json")
+    reader_manifest = None
+    if args.manifest or manifest_path.exists():
+        reader_manifest = validate_reader_manifest(manifest_path, args.prepared, args.predictions)
     report = score(
         _read_jsonl(args.prepared), _read_jsonl(args.predictions),
         seed=args.seed, resamples=args.bootstrap_resamples,
@@ -373,6 +429,7 @@ def main():
     report["reproducibility"] = build_scoring_provenance(
         args.prepared, args.predictions, Path(__file__),
         args.seed, args.bootstrap_resamples, args.allow_partial,
+        reader_manifest=reader_manifest,
     )
     destination = Path(args.output)
     write_json_atomic(destination, report)
