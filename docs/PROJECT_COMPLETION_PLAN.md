@@ -58,6 +58,8 @@ This repository contains several related research tracks. They must not be colla
 
 **Current action completed (3 Dec 2026):** added consistent SQLite backup and guarded restore primitives using SQLite's online backup API. Restore validates database integrity and required tables before atomically replacing the configured database; overwrite requires explicit `--force`. Added CLI commands and offline tests for round-trip consistency, overwrite protection, invalid snapshots, and same-path rejection. Operational restore still requires other writers to be stopped, and backup encryption/retention remain deployment responsibilities.
 
+**Current action completed (3 Dec 2026):** tightened local SQLite handling: POSIX database files are owner-only (`0600`), connections enable `secure_delete` and a bounded busy timeout, and tests verify these settings. These measures reduce accidental local exposure but are not encryption or guaranteed physical erasure; backup protection and host-level controls remain open.
+
 ### C. Complete MemoryAgentBench
 
 **Frozen primary scope**
