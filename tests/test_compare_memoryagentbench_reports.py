@@ -82,6 +82,12 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(IncompatibleReportsError, "dataset_revision"):
             compare_reports(left, right)
 
+    def test_rejects_dataset_id_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_manifest"]["dataset_id"] = "different-dataset"
+        with self.assertRaisesRegex(IncompatibleReportsError, "dataset_id"):
+            compare_reports(left, right)
+
     def test_rejects_prepared_input_mismatch(self):
         left, right = make_report(), make_report()
         right["reproducibility"]["inputs"]["prepared_jsonl_sha256"] = "b" * 64
@@ -91,6 +97,13 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
     def test_rejects_scope_mismatch(self):
         left, right = make_report(), make_report()
         right["reader_evaluation_scope"]["limit_per_context"] = 1
+        with self.assertRaisesRegex(IncompatibleReportsError, "scope"):
+            compare_reports(left, right)
+
+    def rejects_scoped_question_count_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reader_evaluation_scope"]["prepared_questions_in_scope"] = 3
+        right["questions_prepared"] = 3
         with self.assertRaisesRegex(IncompatibleReportsError, "scope"):
             compare_reports(left, right)
 
