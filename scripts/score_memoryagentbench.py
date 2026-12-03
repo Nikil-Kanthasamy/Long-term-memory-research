@@ -120,14 +120,24 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
     for row_number, row in enumerate(prediction_rows, start=1):
         try:
             key = (row["split"], int(row["context_index"]), int(row["question_index"]))
-            condition = str(row["condition"]).strip()
+            raw_condition = row["condition"]
             prediction = row["prediction"]
+            source = row.get("source")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"prediction row {row_number}: invalid fields") from exc
         if key not in gold:
             raise ValueError(f"prediction row {row_number}: unknown QA key {key}")
-        if not condition or not isinstance(prediction, str):
+        if source is not None and (
+            not isinstance(source, str)
+            or not source.strip()
+            or source.strip().lower() != gold[key]["source"]
+        ):
+            raise ValueError(
+                f"prediction row {row_number}: source does not match prepared QA key {key}"
+            )
+        if not isinstance(raw_condition, str) or not raw_condition.strip() or not isinstance(prediction, str):
             raise ValueError(f"prediction row {row_number}: condition/prediction invalid")
+        condition = raw_condition.strip()
         if condition in predictions[key]:
             raise ValueError(f"prediction row {row_number}: duplicate condition for {key}")
         predictions[key][condition] = prediction
