@@ -254,6 +254,19 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 encoding=SimpleNamespace(encode=fake_encode),
             )
 
+    def test_replay_checks_actual_accumulated_extraction_prompt_before_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = MemoryStore(str(Path(tmp) / "memory.sqlite3"))
+            store.add_memory("alice", "A previously extracted project fact")
+            encoding = SimpleNamespace(encode=lambda text: text.split())
+            with patch("run_memoryagentbench_reader.remember") as remember_mock:
+                with self.assertRaisesRegex(ValueError, "during chronological replay"):
+                    replay_chunks_with_extraction(
+                        store, "alice", ["A new correction."],
+                        max_input_tokens=1, encoding=encoding,
+                    )
+            remember_mock.assert_not_called()
+
     def test_extracted_memory_runner_uses_active_corrected_facts(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
