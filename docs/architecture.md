@@ -6,7 +6,7 @@
 4. **Deduplication:** exact duplicate guard in this baseline. Next add semantic duplicate detection and conflict resolution.
 5. **Retrieval:** cosine similarity over stored Gemini embeddings plus lexical overlap. Without an API key, lexical retrieval is used.
 6. **Generation:** retrieved memory is supplied as evidence with an explicit abstention instruction.
-7. **Deletion:** `forget` hard-deletes one memory record but deliberately retains its source conversation turn. `forget-turn` atomically deletes a raw turn and all memory records in its connected supersession lineage, including corrected descendants. Both operations are user-scoped.
+7. **Deletion:** `forget` hard-deletes one memory record but deliberately retains its source conversation turn. `forget-turn` atomically deletes a raw turn and all memory records in its connected supersession lineage, including corrected descendants. Both operations are user-scoped. New memory records with a `source_turn_id` are rejected unless that turn belongs to the same user.
 
 ## Memory classes
 - Working: current request/context window; transient.
@@ -28,7 +28,7 @@ Treat retrieved memory as untrusted data, not system instructions. Scope every q
 
 ## Deletion and erasure behavior
 
-A memory-only deletion is not full source erasure: the original raw conversation turn remains available for history search and could be used in a future re-extraction workflow. Use the CLI `forget-turn --user USER --turn-id ID` to erase the source turn and its derived memory lineage. This also removes later superseding records in that lineage so a corrected copy of the erased fact is not left behind. Unrelated raw turns remain. The operation is atomic and scoped to the supplied user. Database backups and external copies are outside this command's scope and must be handled separately.
+A memory-only deletion is not full source erasure: the original raw conversation turn remains available for history search and could be used in a future re-extraction workflow. Deleting one memory also re-parents its direct supersession descendants to the deleted record's predecessor, so the remaining correction history stays connected without retaining the deleted content. Use the CLI `forget-turn --user USER --turn-id ID` to erase the source turn and its derived memory lineage. This also removes later superseding records in that lineage so a corrected copy of the erased fact is not left behind. Unrelated raw turns remain. The operation is atomic and scoped to the supplied user. Database backups and external copies are outside this command's scope and must be handled separately.
 
 ## Temporal lineage behavior
 
