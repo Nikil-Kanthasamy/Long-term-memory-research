@@ -362,6 +362,33 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "prediction conditions"):
                 validate_reader_manifest(manifest_path, prepared, predictions)
 
+    def test_optional_paired_score_sidecar_contains_only_hashed_ids_and_scores(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sidecar = Path(directory) / "paired-scores.json"
+            prepared = [{
+                "split": "Accurate_Retrieval", "source": "eventqa_full",
+                "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+            }]
+            predictions = [{
+                "split": "Accurate_Retrieval", "source": "eventqa_full",
+                "context_index": 0, "question_index": 0, "condition": "oracle",
+                "prediction": "Answer: Paris",
+            }]
+            report = score(
+                prepared, predictions, resamples=100, paired_scores_path=sidecar
+            )
+            artifact = json.loads(sidecar.read_text(encoding="utf-8"))
+            self.assertEqual(artifact["artifact_type"], "memoryagentbench-paired-question-scores")
+            self.assertEqual(artifact["questions_scored"], 1)
+            row = artifact["scores"]["oracle"][0]
+            self.assertEqual(row["substring_exact_match"], 1)
+            self.assertEqual(row["exact_match"], 1)
+            self.assertEqual(len(row["question_id_sha256"]), 64)
+            self.assertEqual(len(row["cluster_id_sha256"]), 64)
+            self.assertEqual(report["paired_scores_artifact"]["sha256"], hashlib.sha256(sidecar.read_bytes()).hexdigest())
+            self.assertNotIn("Paris", json.dumps(artifact))
+            self.assertNotIn("Answer:", json.dumps(artifact))
+
     def test_reader_scope_defines_complete_evaluation_denominator(self):
         prepared = [
             {"split": "A", "source": "s", "context_index": 0, "qa_pairs": [{"answers": ["one"]}, {"answers": ["two"]}]},
