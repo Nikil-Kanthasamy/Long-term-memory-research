@@ -381,7 +381,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         fake_encoding = SimpleNamespace(encode=lambda text: text.split())
         plan = estimate_run(
             prepared, conditions=("ltm_extracted_memory",),
-            completed_keys=completed, encoding=fake_encoding,
+            completed_keys=completed, limit_per_context=2,
+            encoding=fake_encoding,
         )
         self.assertEqual(plan["remaining_qa_requests"], 1)
         self.assertEqual(plan["extraction"]["contexts_replayed"], 1)
