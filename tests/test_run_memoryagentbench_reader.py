@@ -237,6 +237,56 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "JSON object"):
                 reader.validate_resume_manifest(path, {"model": "model-a"})
 
+    def test_atomic_checkpoint_append_preserves_complete_jsonl_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "predictions.jsonl"
+            first = {"condition": "oracle", "prediction": "Answer: Paris"}
+            second = {"condition": "bm25", "prediction": "Answer: Paris"}
+            reader.atomic_append_jsonl(path, first)
+            reader.atomic_append_jsonl(path, second)
+            self.assertEqual(reader.load_jsonl(path), [first, second])
+            self.assertFalse(Path(str(path) + ".tmp").exists())
+
+    def test_atomic_checkpoint_append_refuses_truncated_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "predictions.jsonl"
+            path.write_bytes(b'{"condition":"oracle"}')
+            with self.assertRaisesRegex(ValueError, "does not end with a newline"):
+                reader.atomic_append_jsonl(path, {"condition": "bm25"})
+            self.assertEqual(path.read_bytes(), b'{"condition":"oracle"}')
+
+    def test_pending_request_requires_manual_resolution_unless_checkpointed(self):
+        identity = ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "predictions.pending.json"
+            reader.atomic_write_text(path, json.dumps({"identity": list(identity)}))
+            with self.assertRaisesRegex(ValueError, "may have completed"):
+                reader.resolve_pending_request(path, set())
+            self.assertTrue(path.exists())
+            reader.resolve_pending_request(path, {identity})
+            self.assertFalse(path.exists())
+
+    def test_run_writes_pending_journal_before_model_generation(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        fake_encoding = SimpleNamespace(encode=lambda value: value.split())
+        observed = []
+        def before(identity, metadata):
+            observed.append(("before", identity, metadata))
+        def generate(*args, **kwargs):
+            observed.append(("generate",))
+            return "Answer: Paris"
+        with patch("run_memoryagentbench_reader.generate", side_effect=generate):
+            rows = run(
+                prepared, conditions=("oracle",), encoding=fake_encoding,
+                before_request=before,
+            )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual([item[0] for item in observed], ["before", "generate"])
+
     def test_bm25_chunk_ranking_is_stable(self):
         chunks = ["Paris is in France.", "London is in England.", "Rome is in Italy."]
         ranked = rank_chunks("capital city Paris France", chunks, top_k=2)
