@@ -33,3 +33,15 @@ A memory-only deletion is not full source erasure: the original raw conversation
 ## Temporal lineage behavior
 
 A memory correction creates a new active record and marks the previous record as superseded. The `memory_history` operation returns the full connected correction chain, not only the first correction, and is scoped to the requested user. This preserves the ability to inspect the full sequence while current-state retrieval uses active records only.
+
+
+## SQLite backup and restore
+
+The CLI supports consistent SQLite snapshots using SQLite's online backup API:
+
+```bash
+python -m src.ltm.cli backup --output backups/memory-2026-12-03.sqlite3
+python -m src.ltm.cli restore --input backups/memory-2026-12-03.sqlite3
+```
+
+Both operations refuse to overwrite an existing destination by default. Use `backup --force` only when intentionally replacing an existing backup, and `restore --force` only when intentionally replacing the configured live database (`LTM_DB_PATH`). Restore validates SQLite integrity and the required `turns` and `memories` schema before atomically publishing the restored file. Keep backups private, encrypted by the surrounding storage system, and outside version control. Stop application processes that may be writing to the live database before restoring; this command does not manage external copies or coordinate other running processes.
