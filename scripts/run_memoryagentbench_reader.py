@@ -289,6 +289,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
             and extracted_work_remaining
         )
         temp = tempfile.TemporaryDirectory() if needs_lexical else None
+        extracted_temp = None
         try:
             lexical_store = MemoryStore(str(Path(temp.name) / "lexical.sqlite3")) if temp else None
             extracted_store = None
@@ -446,7 +447,7 @@ def enforce_request_budget(plan, max_total_requests):
 def run(prepared, conditions=("oracle", "bm25"), top_k=5,
         max_contexts=1, limit_per_context=1, max_input_tokens=900000,
         completed_keys=None, on_prediction=None, encoding=None,
-        before_request=None):
+        before_request=None, extraction_state_dir=None):
     encoding = encoding or load_encoding()
     completed_keys = set(completed_keys or ())
     predictions = []
@@ -454,6 +455,7 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
         prepared, conditions, top_k, max_contexts, limit_per_context,
         replay_extraction=True, completed_keys=completed_keys,
         max_input_tokens=max_input_tokens, encoding=encoding,
+        extraction_state_dir=extraction_state_dir,
     ):
         if identity in completed_keys:
             continue
@@ -792,6 +794,12 @@ def main():
 
     enforce_request_budget(plan, args.max_total_requests)
     pending_path = Path(str(destination) + ".pending.json")
+    extraction_state_dir = Path(str(destination) + ".extraction")
+    if "ltm_extracted_memory" in args.conditions and not args.resume and extraction_state_dir.exists():
+        raise ValueError(
+            f"extraction checkpoint already exists at {extraction_state_dir}; "
+            "use --resume with the original prepared input or choose a new output path"
+        )
     resolve_pending_request(pending_path, completed_keys)
     load_env_file()
     if args.resume and manifest_path.exists() and destination.exists():
@@ -833,6 +841,9 @@ def main():
         completed_keys=completed_keys,
         on_prediction=checkpoint,
         before_request=begin_request,
+        extraction_state_dir=(
+            extraction_state_dir if "ltm_extracted_memory" in args.conditions else None
+        ),
     )
 
     manifest = build_experiment_manifest(
