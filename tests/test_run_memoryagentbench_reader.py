@@ -183,7 +183,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 {"condition": "bm25", "prediction": "Answer: Paris"},
             ]
             output_path.write_text(
-                "".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8"
+                "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
             )
             manifest = {
                 "schema_version": 1,
@@ -200,7 +200,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 prediction_path=output_path, rows=rows,
             )
 
-            output_path.write_text(output_path.read_text(encoding="utf-8") + "{}\\n", encoding="utf-8")
+            output_path.write_text(output_path.read_text(encoding="utf-8") + "{}\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "output hash differs"):
                 reader.validate_resume_manifest(
                     manifest_path, {"model": "model-a"},
@@ -213,7 +213,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             manifest_path = root / "manifest.json"
             output_path = root / "predictions.jsonl"
             rows = [{"condition": "oracle", "prediction": "Answer: Paris"}]
-            output_path.write_text(json.dumps(rows[0]) + "\\n", encoding="utf-8")
+            output_path.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
             manifest_path.write_text(json.dumps({
                 "schema_version": 1,
                 "configuration": {"model": "model-a"},
