@@ -681,6 +681,102 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts):
+    """Validate and fingerprint durable extracted-memory state without exposing text."""
+    root = Path(extraction_root)
+    expected = {}
+    for context in prepared[:max_contexts]:
+        context_id = [context.get("split"), context.get("source"), context.get("context_index")]
+        directory = extraction_context_directory(root, context)
+        expected[directory.name] = (context, directory, context_id)
+
+    if not root.exists():
+        if expected:
+            raise ValueError(f"extraction checkpoint directory is missing: {root}")
+        return {
+            "contexts": 0, "expected_contexts": len(expected),
+            "completed_chunks": 0, "expected_chunks": 0,
+            "context_checkpoints": [], "aggregate_sha256": hashlib.sha256(b"[]").hexdigest(),
+        }
+
+    unexpected = {
+        child.name for child in root.iterdir()
+        if child.is_dir() and child.name not in expected
+    }
+    if unexpected:
+        raise ValueError(
+            "extraction checkpoint contains unexpected context directories: "
+            + ", ".join(sorted(unexpected))
+        )
+
+    summaries = []
+    total_completed = 0
+    total_expected = 0
+    for key, (context, directory, context_id) in sorted(expected.items()):
+        progress_path = directory / "progress.json"
+        pending_path = directory / "pending.json"
+        store_path = directory / "extracted.sqlite3"
+        if not progress_path.exists():
+            raise ValueError(f"extraction progress is missing for context {key}")
+        if pending_path.exists():
+            raise ValueError(
+                f"extraction context {key} has an unresolved pending journal: {pending_path}"
+            )
+        try:
+            state = json.loads(progress_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"extraction progress is unreadable: {progress_path}") from exc
+        if (
+            not isinstance(state, dict) or state.get("schema_version") != 1
+            or not isinstance(state.get("completed_chunks"), list)
+        ):
+            raise ValueError(f"extraction progress has an invalid schema: {progress_path}")
+        expected_chunks_hash = hashlib.sha256(
+            json.dumps(context["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        if state.get("chunks_sha256") != expected_chunks_hash:
+            raise ValueError(f"prepared chunk sequence differs from extraction checkpoint: {progress_path}")
+        completed = state["completed_chunks"]
+        if (
+            len(completed) != len(set(completed))
+            or any(isinstance(index, bool) or not isinstance(index, int)
+                   or index < 0 or index >= len(context["chunks"]) for index in completed)
+        ):
+            raise ValueError(f"extraction progress has invalid chunk indices: {progress_path}")
+        if len(completed) != len(context["chunks"]):
+            raise ValueError(
+                f"extraction checkpoint is incomplete for context {key}: "
+                f"{len(completed)}/{len(context['chunks'])} chunks"
+            )
+        if not store_path.is_file():
+            raise ValueError(f"extraction SQLite store is missing: {store_path}")
+        store_hash = sha256_file(store_path)
+        if state.get("store_sha256") != store_hash:
+            raise ValueError(f"extraction SQLite store hash differs from progress checkpoint: {store_path}")
+        progress_hash = sha256_file(progress_path)
+        summaries.append({
+            "context_id_sha256": hashlib.sha256(
+                json.dumps(context_id, ensure_ascii=False).encode("utf-8")
+            ).hexdigest(),
+            "chunk_count": len(context["chunks"]),
+            "completed_chunks": len(completed),
+            "progress_sha256": progress_hash,
+            "store_sha256": store_hash,
+        })
+        total_completed += len(completed)
+        total_expected += len(context["chunks"])
+
+    canonical = json.dumps(summaries, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {
+        "contexts": len(summaries),
+        "expected_contexts": len(expected),
+        "completed_chunks": total_completed,
+        "expected_chunks": total_expected,
+        "context_checkpoints": summaries,
+        "aggregate_sha256": hashlib.sha256(canonical).hexdigest(),
+    }
+
+
 def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
                               args, plan, resumed, model):
     """Build a text-free, secret-free record of the completed experiment."""
@@ -714,6 +810,14 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
         "code_revision": getattr(args, "code_revision", None) or os.environ.get("GITHUB_SHA", "not-recorded"),
         "python_version": sys.version.split()[0],
     }
+    extraction_summary = None
+    if "ltm_extracted_memory" in args.conditions:
+        prepared_rows = load_jsonl(prepared_path)
+        extraction_summary = build_extraction_checkpoint_summary(
+            prepared_rows, Path(str(prediction_path) + ".extraction"),
+            args.max_contexts,
+        )
+
     return {
         "schema_version": 1,
         "completed_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -725,6 +829,7 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
             "prediction_output_sha256": sha256_file(prediction_path),
             "preflight_plan": plan,
             "manifest_path": str(manifest_path),
+            "extraction_checkpoint": extraction_summary,
         },
         "privacy": {
             "contains_raw_benchmark_text": False,
