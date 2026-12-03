@@ -432,6 +432,63 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertIn("original chunk 2", prompt)
 
 
+
+    def test_duplicate_prepared_context_identity_is_rejected(self):
+        prepared = [
+            {
+                "split": "FactConsolidation", "source": "factconsolidation_sh_6k",
+                "context_index": 5, "chunks": ["Fact A."],
+                "qa_pairs": [{"qa_pair_id": "a", "question": "What is fact A?"}],
+            },
+            {
+                "split": "FactConsolidation", "source": "factconsolidation_sh_6k",
+                "context_index": 5, "chunks": ["Fact B."],
+                "qa_pairs": [{"qa_pair_id": "b", "question": "What is fact B?"}],
+            },
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate context identity"):
+            list(iter_requests(
+                prepared, ("oracle",), top_k=1,
+                max_contexts=2, limit_per_context=1,
+            ))
+
+    def test_same_split_and_index_from_different_sources_remain_isolated(self):
+        prepared = [
+            {
+                "split": "FactConsolidation", "source": "factconsolidation_sh_6k",
+                "context_index": 5, "chunks": ["The project code is Atlas."],
+                "qa_pairs": [{"qa_pair_id": "atlas", "question": "What is the project code?"}],
+            },
+            {
+                "split": "FactConsolidation", "source": "factconsolidation_mh_6k",
+                "context_index": 5, "chunks": ["The project code is Borealis."],
+                "qa_pairs": [{"qa_pair_id": "borealis", "question": "What is the project code?"}],
+            },
+        ]
+        prompts = []
+
+        def fake_remember(store, user_id, chunk, embedding_fn=None):
+            turn_id = store.add_turn(user_id, chunk)
+            value = "Atlas" if "Atlas" in chunk else "Borealis"
+            store.add_memory(user_id, f"The project code is {value}.", source_turn_id=turn_id)
+            return turn_id, 1
+
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember):
+            with patch(
+                "run_memoryagentbench_reader.generate",
+                side_effect=lambda prompt, **kwargs: prompts.append(prompt) or "Answer: recorded",
+            ):
+                predictions = run(
+                    prepared, conditions=("ltm_extracted_memory",),
+                    max_contexts=2, encoding=fake_encoding,
+                )
+        self.assertEqual(len(predictions), 2)
+        self.assertIn("Atlas", prompts[0])
+        self.assertNotIn("Borealis", prompts[0])
+        self.assertIn("Borealis", prompts[1])
+        self.assertNotIn("Atlas", prompts[1])
+
     def test_extracted_reader_isolates_facts_between_context_groups(self):
         prepared = [
             {
