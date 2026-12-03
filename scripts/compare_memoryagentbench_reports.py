@@ -186,6 +186,8 @@ def _load_paired_scores(report, path):
         raise IncompatibleReportsError("unsupported paired-score artifact schema")
     if artifact.get("conditions") != sorted(artifact.get("scores", {})):
         raise IncompatibleReportsError("paired-score artifact condition metadata is inconsistent")
+    if artifact.get("metrics") != ["substring_exact_match", "exact_match"]:
+        raise IncompatibleReportsError("paired-score artifact metric metadata is unsupported")
     if sorted(artifact["scores"]) != sorted(report.get("conditions", {})):
         raise IncompatibleReportsError("paired-score artifact conditions differ from score report")
     if artifact.get("questions_scored") != report.get("questions_scored"):
@@ -203,13 +205,19 @@ def _load_paired_scores(report, path):
         for row in rows:
             question_id = row.get("question_id_sha256")
             cluster_id = row.get("cluster_id_sha256")
-            if not isinstance(question_id, str) or len(question_id) != 64 or not isinstance(cluster_id, str) or len(cluster_id) != 64:
+            if (
+                not isinstance(question_id, str) or len(question_id) != 64
+                or any(char not in "0123456789abcdef" for char in question_id)
+                or not isinstance(cluster_id, str) or len(cluster_id) != 64
+                or any(char not in "0123456789abcdef" for char in cluster_id)
+            ):
                 raise IncompatibleReportsError("paired-score identifiers must be SHA-256 fingerprints")
             if question_id in mapped:
                 raise IncompatibleReportsError("paired-score artifact contains duplicate question IDs")
             for metric in ("substring_exact_match", "exact_match"):
-                if row.get(metric) not in (0, 1):
-                    raise IncompatibleReportsError("paired-score metrics must be binary")
+                value = row.get(metric)
+                if isinstance(value, bool) or value not in (0, 1):
+                    raise IncompatibleReportsError("paired-score metrics must be binary integers")
             mapped[question_id] = row
             clusters[question_id] = cluster_id
         ids = set(mapped)
@@ -218,6 +226,10 @@ def _load_paired_scores(report, path):
         elif ids != expected_ids or clusters != expected_clusters:
             raise IncompatibleReportsError("conditions in paired-score artifact are not aligned")
         by_condition[condition] = mapped
+    if expected_ids is None or len(expected_ids) != artifact["questions_scored"]:
+        raise IncompatibleReportsError("paired-score row count does not match artifact metadata")
+    if len(set(expected_clusters.values())) != artifact["contexts_scored"]:
+        raise IncompatibleReportsError("paired-score cluster count does not match artifact metadata")
     return artifact, by_condition
 
 
