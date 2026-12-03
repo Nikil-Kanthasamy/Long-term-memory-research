@@ -390,5 +390,56 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual(plan["remaining_requests"], 3)
 
 
+    def test_extracted_reader_answers_current_and_historical_queries_after_three_conflicts(self):
+        prepared = [{
+            "split": "Conflict_Resolution", "source": "factconsolidation_demo",
+            "context_index": 31,
+            "chunks": [
+                "The project database is MySQL.",
+                "Correction: the project database is PostgreSQL.",
+                "Correction: we migrated again; the project database is SQLite.",
+            ],
+            "qa_pairs": [
+                {"qa_pair_id": "q-current", "question": "Which database does the project use now?"},
+                {"qa_pair_id": "q-history", "question": "Which database did the project use before?"},
+            ],
+        }]
+        observed_prompts = []
+
+        def fake_remember(store, user_id, chunk, embedding_fn=None):
+            turn_id = store.add_turn(user_id, chunk)
+            value = next(
+                name for name in ("MySQL", "PostgreSQL", "SQLite") if name in chunk
+            )
+            active = store.active_memories(user_id)
+            supersedes_id = active[0]["id"] if active else None
+            store.add_memory(
+                user_id, f"The project database is {value}.",
+                source_turn_id=turn_id, supersedes_id=supersedes_id,
+            )
+            return turn_id, 1
+
+        def fake_generate(prompt, **kwargs):
+            observed_prompts.append(prompt)
+            return "Answer: recorded"
+
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember) as remember_mock:
+            with patch("run_memoryagentbench_reader.generate", side_effect=fake_generate):
+                predictions = run(
+                    prepared, conditions=("ltm_extracted_memory",),
+                    limit_per_context=2, encoding=fake_encoding,
+                )
+
+        self.assertEqual(len(predictions), 2)
+        self.assertEqual(remember_mock.call_count, 3)
+        self.assertIn("SQLite", observed_prompts[0])
+        self.assertNotIn("MySQL", observed_prompts[0])
+        self.assertNotIn("PostgreSQL", observed_prompts[0])
+        self.assertIn("MySQL", observed_prompts[1])
+        self.assertIn("PostgreSQL", observed_prompts[1])
+        self.assertIn("SQLite", observed_prompts[1])
+
+
 if __name__ == "__main__":
     unittest.main()
