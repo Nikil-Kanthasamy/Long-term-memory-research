@@ -229,6 +229,13 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     prediction_path=output_path, rows=rows,
                 )
 
+    def test_resume_manifest_rejects_non_object_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            path.write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "JSON object"):
+                reader.validate_resume_manifest(path, {"model": "model-a"})
+
     def test_bm25_chunk_ranking_is_stable(self):
         chunks = ["Paris is in France.", "London is in England.", "Rome is in Italy."]
         ranked = rank_chunks("capital city Paris France", chunks, top_k=2)
