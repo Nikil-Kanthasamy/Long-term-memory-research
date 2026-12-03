@@ -210,6 +210,14 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             rows = reader.load_jsonl(output_path)
             self.assertEqual(len(rows), 2)
             self.assertEqual({row["condition"] for row in rows}, {"oracle", "bm25"})
+            manifest_path = Path(str(output_path) + ".manifest.json")
+            self.assertTrue(manifest_path.exists())
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["execution"]["prediction_rows"], 2)
+            self.assertEqual(
+                manifest["execution"]["prediction_output_sha256"],
+                reader.sha256_file(output_path),
+            )
             generate.assert_called_once()
 
     def test_extraction_replay_preserves_correction_lineage_in_chunk_order(self):
