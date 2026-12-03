@@ -431,6 +431,10 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                         raise ValueError(f"extraction progress has an invalid schema: {state_path}")
                     if state.get("chunks_sha256", expected_hash) != expected_hash:
                         raise ValueError(f"prepared chunk sequence differs from extraction checkpoint: {state_path}")
+                    if state.get("store_sha256") is not None:
+                        store_path = context_dir / "extracted.sqlite3"
+                        if not store_path.exists() or sha256_file(store_path) != state["store_sha256"]:
+                            raise ValueError(f"extraction SQLite store hash differs from progress checkpoint: {store_path}")
                     completed_chunks = set(state.get("completed_chunks", []))
                     if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(context["chunks"]) for index in completed_chunks):
                         raise ValueError(f"extraction progress has invalid chunk indices: {state_path}")
