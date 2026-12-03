@@ -213,11 +213,6 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     for index, chunk in enumerate(chunks):
         if index in completed:
             continue
-        atomic_write_text(
-            pending_path,
-            json.dumps({"chunk_index": index, "started_at_utc": datetime.now(timezone.utc).isoformat()},
-                       sort_keys=True) + "\n",
-        )
         if max_input_tokens is not None:
             if encoding is None:
                 raise ValueError("encoding is required when max_input_tokens is set")
@@ -236,6 +231,11 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
                     f"extraction prompt estimate {estimate} exceeds "
                     f"--max-input-tokens={max_input_tokens} during chronological replay"
                 )
+        atomic_write_text(
+            pending_path,
+            json.dumps({"chunk_index": index, "started_at_utc": datetime.now(timezone.utc).isoformat()},
+                       sort_keys=True) + "\n",
+        )
         turn_id, saved_count = remember(store, user_id, chunk, embedding_fn=None)
         events.append({"chunk_index": index, "turn_id": turn_id, "memories_saved": saved_count})
         completed.add(index)
