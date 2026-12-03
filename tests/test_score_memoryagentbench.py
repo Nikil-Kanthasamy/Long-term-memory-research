@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from score_memoryagentbench import (
     normalize_answer, parse_output, score_prediction, score,
-    build_scoring_provenance, validate_reader_manifest, write_json_atomic,
+    build_scoring_provenance, validate_reader_manifest, apply_reader_scope, write_json_atomic,
 )
 
 
@@ -361,6 +361,24 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "prediction conditions"):
                 validate_reader_manifest(manifest_path, prepared, predictions)
+
+    def test_reader_scope_defines_complete_evaluation_denominator(self):
+        prepared = [
+            {"split": "A", "source": "s", "context_index": 0, "qa_pairs": [{"answers": ["one"]}, {"answers": ["two"]}]},
+            {"split": "A", "source": "s", "context_index": 1, "qa_pairs": [{"answers": ["three"]}]},
+        ]
+        manifest = {"configuration": {"max_contexts": 1, "limit_per_context": 1}}
+        scoped = apply_reader_scope(prepared, manifest)
+        self.assertEqual(len(scoped), 1)
+        self.assertEqual(len(scoped[0]["qa_pairs"]), 1)
+        predictions = [{"split": "A", "source": "s", "context_index": 0, "question_index": 0, "condition": "oracle", "prediction": "Answer: one"}]
+        report = score(scoped, predictions, resamples=100)
+        self.assertEqual(report["evaluation_status"], "complete")
+        self.assertEqual(report["questions_prepared"], 1)
+
+    def test_reader_scope_rejects_invalid_limits(self):
+        with self.assertRaisesRegex(ValueError, "max_contexts"):
+            apply_reader_scope([], {"configuration": {"max_contexts": 0, "limit_per_context": 1}})
 
 if __name__ == "__main__":
     unittest.main()
