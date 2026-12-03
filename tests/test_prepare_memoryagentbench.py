@@ -83,6 +83,26 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 token_counter=lambda sentence: 1,
             )
 
+    def test_rejects_duplicate_question_pair_ids(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = ["duplicate", "duplicate"]
+        with self.assertRaisesRegex(ValueError, "qa_pair_ids must be unique"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
+    def test_rejects_empty_question_pair_ids(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = ["id-1", " "]
+        with self.assertRaisesRegex(ValueError, "qa_pair_ids must be non-empty"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
     def test_rejects_misaligned_answers(self):
         rows = [row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"]])]
         with self.assertRaisesRegex(ValueError, "misaligned"):
