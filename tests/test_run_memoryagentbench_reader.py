@@ -54,10 +54,10 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             prepared.write_text(json.dumps({
                 "context": "PRIVATE CONTEXT TEXT",
                 "qa_pairs": [{"question": "PRIVATE QUESTION", "answer": "PRIVATE ANSWER"}],
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             predictions.write_text(json.dumps({
                 "condition": "bm25", "prediction": "PRIVATE MODEL ANSWER",
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             args = SimpleNamespace(
                 conditions=["bm25"], top_k=5, max_contexts=1,
                 limit_per_context=1, max_input_tokens=1000, max_total_requests=10,
