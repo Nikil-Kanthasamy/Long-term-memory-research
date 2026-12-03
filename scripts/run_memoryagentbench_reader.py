@@ -755,7 +755,7 @@ def main():
         "output": str(destination),
         "manifest": str(manifest_path),
         "raw_benchmark_text_in_output": True,
-        "note": "Gemini was called for each new prediction; checkpoint flushed after each response. The adjacent manifest contains configuration and hashes only.",
+        "note": "Each QA generation was journaled before submission; each prediction was atomically checkpointed before its journal was cleared. The adjacent manifest contains configuration and hashes only.",
     }, indent=2))
 
 
