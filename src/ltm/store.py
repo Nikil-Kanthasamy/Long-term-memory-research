@@ -1,8 +1,10 @@
 """SQLite persistence with temporal validity and versioned memories."""
 import json
 import math
+import os
 import re
 import sqlite3
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -40,6 +42,93 @@ class MemoryStore:
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
         return db
+
+    @staticmethod
+    def _publish_database_snapshot(temporary_path, destination, overwrite):
+        if overwrite:
+            os.replace(temporary_path, destination)
+        else:
+            # A hard link publishes atomically without clobbering a file that
+            # appeared after the initial existence check.
+            os.link(temporary_path, destination)
+            os.unlink(temporary_path)
+
+    @staticmethod
+    def _validate_database_snapshot(path):
+        with sqlite3.connect(path) as db:
+            result = db.execute("PRAGMA integrity_check").fetchone()[0]
+            if result != "ok":
+                raise ValueError(f"SQLite integrity check failed: {result}")
+            tables = {
+                row[0] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            if not {"turns", "memories"}.issubset(tables):
+                raise ValueError("Database snapshot is missing required turns/memories tables")
+            turn_columns = {
+                row[1] for row in db.execute("PRAGMA table_info(turns)")
+            }
+            memory_columns = {
+                row[1] for row in db.execute("PRAGMA table_info(memories)")
+            }
+            if not {"id", "user_id", "text", "created_at"}.issubset(turn_columns):
+                raise ValueError("Database snapshot has an unsupported turns schema")
+            if not {"id", "user_id", "content", "status", "created_at", "updated_at"}.issubset(memory_columns):
+                raise ValueError("Database snapshot has an unsupported memories schema")
+
+    @staticmethod
+    def _temporary_database_path(destination):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        handle = tempfile.NamedTemporaryFile(
+            prefix=f".{destination.name}.", suffix=".tmp",
+            dir=destination.parent, delete=False,
+        )
+        path = Path(handle.name)
+        handle.close()
+        return path
+
+    def backup(self, destination, overwrite=False):
+        """Create a consistent SQLite snapshot without overwriting by default."""
+        source = Path(self.path).resolve()
+        destination = Path(destination).resolve()
+        if source == destination:
+            raise ValueError("Backup destination must differ from the live database")
+        if destination.exists() and not overwrite:
+            raise FileExistsError(destination)
+        temporary = self._temporary_database_path(destination)
+        try:
+            with self.connect() as source_db, sqlite3.connect(temporary) as target_db:
+                source_db.backup(target_db)
+            self._validate_database_snapshot(temporary)
+            self._publish_database_snapshot(temporary, destination, overwrite)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+        return str(destination)
+
+    @classmethod
+    def restore_from_backup(cls, source, destination, overwrite=False):
+        """Restore a validated snapshot atomically; require explicit overwrite."""
+        source = Path(source).resolve()
+        destination = Path(destination).resolve()
+        if source == destination:
+            raise ValueError("Restore source and destination must differ")
+        if not source.is_file():
+            raise FileNotFoundError(source)
+        if destination.exists() and not overwrite:
+            raise FileExistsError(destination)
+        cls._validate_database_snapshot(source)
+        temporary = cls._temporary_database_path(destination)
+        try:
+            with sqlite3.connect(source) as source_db, sqlite3.connect(temporary) as target_db:
+                source_db.backup(target_db)
+            cls._validate_database_snapshot(temporary)
+            cls._publish_database_snapshot(temporary, destination, overwrite)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+        return str(destination)
 
     def add_turn(self, user_id, text):
         with self.connect() as db:
