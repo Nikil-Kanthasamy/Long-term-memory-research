@@ -18,6 +18,17 @@ from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_legacy_checkpoint_uses_question_index_when_qa_pair_id_is_missing(self):
+        legacy = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "question_index": 2, "condition": "oracle",
+        }
+        current = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "qa_pair_id": 2, "condition": "oracle",
+        }
+        self.assertEqual(reader.prediction_key(legacy), reader.prediction_key(current))
+
     def test_bm25_chunk_ranking_is_stable(self):
         chunks = ["Paris is in France.", "London is in England.", "Rome is in Italy."]
         ranked = rank_chunks("capital city Paris France", chunks, top_k=2)
