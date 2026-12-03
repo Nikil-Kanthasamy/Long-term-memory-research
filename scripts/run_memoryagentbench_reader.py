@@ -101,7 +101,8 @@ def select_condition_context(condition, question, chunks, top_k=5,
             raise ValueError(f"{condition} requires an incrementally populated store")
         if memory_to_chunk is None:
             raise ValueError(f"{condition} requires a memory-to-chunk map")
-        results = memory_store.search(user_id, question, limit=top_k, mode="lexical",\n                                      include_superseded=is_historical_question(question))
+        results = memory_store.search(user_id, question, limit=top_k, mode="lexical",
+                                      include_superseded=is_historical_question(question))
         return [
             (memory_to_chunk[memory["id"]], memory["content"], memory["score"])
             for memory in results
