@@ -348,8 +348,9 @@ def enforce_request_budget(plan, max_total_requests):
 
 
 def run(prepared, conditions=("oracle", "bm25"), top_k=5,
-        max_contexts=1, limit_per_context=1, completed_keys=None,
-        on_prediction=None, encoding=None, before_request=None):
+        max_contexts=1, limit_per_context=1, max_input_tokens=900000,
+        completed_keys=None, on_prediction=None, encoding=None,
+        before_request=None):
     encoding = encoding or load_encoding()
     completed_keys = set(completed_keys or ())
     predictions = []
