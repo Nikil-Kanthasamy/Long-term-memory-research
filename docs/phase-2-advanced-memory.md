@@ -16,3 +16,13 @@ valid_from and valid_until are ISO-8601 timestamps. Missing valid_until means no
 
 ## Research caution
 Raw-turn retrieval currently uses lexical overlap, while fact retrieval supports optional dense embeddings. This is a reproducible baseline, not a production-grade hybrid ranker. Next evaluate reciprocal-rank fusion, query expansion, temporal query parsing, and reranking on LongMemEval. The original benchmark evaluates information extraction, multi-session reasoning, temporal reasoning, knowledge updates, and abstention (ICLR 2025): https://proceedings.iclr.cc/paper_files/paper/2025/hash/d813d324dbf0598bbdc9c8e79740ed01-Abstract-Conference.html
+
+
+## Deletion and provenance integrity hardening
+
+- A new memory cannot reference a missing raw turn or a turn owned by another user; the store checks source-turn ownership inside the same SQLite transaction as insertion.
+- Deleting one memory preserves the remaining supersession chain by re-parenting direct descendants to the deleted memory's predecessor. It removes only the selected memory and deliberately retains its raw source turn.
+- Full source erasure remains the separate `delete_turn` / CLI `forget-turn` operation, which removes the raw turn and its connected supersession lineage atomically.
+- Regression tests cover cross-user/missing source-turn rejection, deletion through the middle of a three-version correction chain, and user-scoped behavior.
+
+These checks protect provenance consistency and prevent cross-user source references. They do not replace encryption at rest, filesystem access controls, backup retention policy, or a full privacy threat model.
