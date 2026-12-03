@@ -153,4 +153,20 @@ The reader also enforces a hard cap on the total number of remaining generation 
 The available reader conditions are `oracle` (all original chunks), `bm25` (top-k chunks ranked directly), `ltm_lexical_store` (ordered raw chunks inserted into the SQLite memory store and retrieved lexically), and `ltm_extracted_memory` (ordered chunks replayed through the Gemini-backed extraction/versioning pipeline, then retrieved from active or historically superseded extracted facts). The latter two are separate experimental arms, not interchangeable implementations of BM25. Report extraction requests and answer requests separately; do not interpret QA-only token totals as total experiment cost.
 
 Before any paid pilot, run `--preflight-only`, inspect contexts, questions, condition count, remaining QA requests, extraction requests, token estimates, and per-request ceilings. No full benchmark or paid generation should be launched without explicit budget approval. A partial pilot is a smoke test and should be labeled with its actual question/context coverage; it must not be presented as a full benchmark result.
+### Reproducible experiment manifests
 
+Every completed reader run now writes a machine-readable manifest beside its predictions by default (`<output>.manifest.json`); override the location with `--manifest`. The manifest records the pinned dataset ID/revision, prepared-input SHA-256, configured Gemini model identifier, reader conditions and limits, prompt-template hashes, retrieval implementation labels, tokenizer-proxy description, optional CI code revision, aggregate prediction counts, output SHA-256, and the preflight request/token plan.
+
+The manifest deliberately excludes prepared benchmark text, questions, answers, generated predictions, API keys, and other credentials. It stores hashes rather than raw file contents. It is written atomically after the prediction run completes; a prediction checkpoint from an interrupted run remains resumable even if no final manifest was written. When `--resume` finds an existing manifest, it refuses to silently replace it if immutable run configuration differs. Use the original settings or a distinct output/manifest path for a genuinely different experiment. The manifest timestamp and output hash change when a resumed run completes.
+
+Example:
+
+```bash
+python scripts/run_memoryagentbench_reader.py \
+  --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+  --output data/memoryagentbench-predictions/accurate-retrieval.jsonl \
+  --manifest data/memoryagentbench-predictions/accurate-retrieval.manifest.json \
+  --preflight-only
+```
+
+The preflight command remains read-only and does not create a manifest. `GITHUB_SHA` is recorded when available; otherwise the manifest explicitly records that the code revision was not supplied. For local experiments, record the checked-out commit in the experiment notes or set `GITHUB_SHA` in the run environment.
