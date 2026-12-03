@@ -52,7 +52,7 @@ def replay_chunks_into_store(store, user_id, chunks):
     return memory_to_chunk
 
 
-def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None, embedding_fn=None):
+def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_chunk=None, embedding_fn=None, max_input_tokens=None, encoding=None):
     """Replay chunks in source order through the real extraction/versioning pipeline.
 
     The default path calls Gemini-backed remember. Tests can inject a
@@ -63,6 +63,24 @@ def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_c
     events = []
     for index, chunk in enumerate(chunks):
         if ingest is None:
+            if max_input_tokens is not None:
+                if encoding is None:
+                    raise ValueError("encoding is required when max_input_tokens is set")
+                existing = store.active_memories(user_id)
+                compact = [
+                    {"id": memory["id"], "content": memory["content"], "category": memory["category"]}
+                    for memory in existing[:80]
+                ]
+                extraction_prompt = (
+                    "EXISTING ACTIVE MEMORIES:\n" + json.dumps(compact, ensure_ascii=False)
+                    + "\n\nNEW CONVERSATION:\n" + chunk
+                )
+                estimate = len(encoding.encode(EXTRACTION_SYSTEM + "\n" + extraction_prompt))
+                if estimate > max_input_tokens:
+                    raise ValueError(
+                        f"extraction prompt estimate {estimate} exceeds "
+                        f"--max-input-tokens={max_input_tokens} during chronological replay"
+                    )
             turn_id, saved_count = remember(store, user_id, chunk, embedding_fn=embedding_fn)
         else:
             turn_id, saved_count = ingest(store, user_id, chunk)
@@ -143,7 +161,7 @@ def load_encoding():
     return tiktoken.encoding_for_model("gpt-4o-mini")
 
 
-def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False, completed_keys=None):
+def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, replay_extraction=False, completed_keys=None, max_input_tokens=900000, encoding=None):
     if len(set(conditions)) != len(conditions):
         raise ValueError("conditions must not contain duplicates")
     for context in prepared[:max_contexts]:
@@ -179,7 +197,7 @@ def iter_requests(prepared, conditions, top_k, max_contexts, limit_per_context, 
                 if "ltm_lexical_store" in conditions:
                     memory_to_chunk = replay_chunks_into_store(memory_store, lexical_user, chunks)
                 if "ltm_extracted_memory" in conditions and replay_extraction and extracted_work_remaining:
-                    events = replay_chunks_with_extraction(memory_store, extracted_user, chunks, embedding_fn=None)
+                    events = replay_chunks_with_extraction(memory_store, extracted_user, chunks, embedding_fn=None, max_input_tokens=max_input_tokens, encoding=encoding)
                     turn_to_chunk = {event["turn_id"]: event["chunk_index"] for event in events}
                     memory_to_chunk.update({
                         memory["id"]: turn_to_chunk[memory["source_turn_id"]]
@@ -305,6 +323,7 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
     for identity, metadata, prompt in iter_requests(
         prepared, conditions, top_k, max_contexts, limit_per_context,
         replay_extraction=True, completed_keys=completed_keys,
+        max_input_tokens=max_input_tokens, encoding=encoding,
     ):
         if identity in completed_keys:
             continue
