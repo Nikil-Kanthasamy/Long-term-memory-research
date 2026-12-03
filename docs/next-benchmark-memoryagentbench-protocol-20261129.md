@@ -201,3 +201,23 @@ python scripts/score_memoryagentbench.py \
 #### Declared reader scope and coverage denominator
 
 When a reader manifest is verified, the scorer applies the manifest's `max_contexts` and `limit_per_context` to the prepared rows before computing the evaluation denominator. Thus `complete` means every QA in the declared reader scope has paired predictions for every configured condition; it does not claim that the entire prepared dataset was evaluated. The report includes `reader_evaluation_scope` with the configured limits and exact scoped context/question counts. The provenance block continues to hash the full prepared JSONL file, so the source artifact remains unambiguous. Without a reader manifest, scoring retains the legacy behavior of treating the entire prepared file as the evaluation scope.
+
+
+## Cross-run report comparability contract
+
+Use `scripts/compare_memoryagentbench_reports.py` only for aggregate score reports produced by the manifest-aware scorer. It rejects partial evaluations and legacy reports without reader-manifest provenance or declared scope. The compatibility signature requires the same benchmark dataset ID and immutable revision, full prepared-input SHA-256, declared reader limits and exact scoped context/question counts, split-level and source-level coverage counts, exact configured condition set, and scorer protocol/normalization/parser/metric definitions.
+
+The scorer now records question and context counts alongside each source's metrics and adds per-split question/context coverage. This metadata is aggregate-only and does not expose benchmark text, questions, answers, or predictions. Every condition in a report must have identical split/source coverage before a comparison is accepted.
+
+Bootstrap seed, resample count, cluster unit, and confidence level must also match by default. If only point estimates are being compared and bootstrap settings differ, pass `--allow-different-bootstrap-settings`; the output explicitly says that confidence-interval widths are not comparable. This option does not relax dataset, input, scope, coverage, condition, or scorer checks.
+
+Example:
+
+```bash
+python scripts/compare_memoryagentbench_reports.py \
+  --left results/run-a.json \
+  --right results/run-b.json \
+  --output results/run-a-vs-run-b.json
+```
+
+The utility reports descriptive right-minus-left differences for the primary official metric and diagnostic exact match, per condition. It does not claim a cross-run paired test or statistical significance: the aggregate reports intentionally do not retain question-level predictions. For inferential cross-run testing, preserve a separately governed local analysis dataset and implement a valid paired design before making such claims. Never publish benchmark-derived raw rows or predictions in the repository.
