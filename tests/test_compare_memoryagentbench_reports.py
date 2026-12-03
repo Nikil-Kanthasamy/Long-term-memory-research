@@ -42,6 +42,7 @@ def make_report():
             "oracle": {
                 "questions": 2, "contexts": 1,
                 "by_source": {"eventqa_full": {"questions": 2, "contexts": 1}},
+                "by_split": {"Accurate_Retrieval": {"questions": 2, "contexts": 1}},
                 "substring_exact_match": {"mean": 0.8, "ci95_context_bootstrap": [0.5, 1.0]},
                 "exact_match": {"mean": 0.7, "ci95_context_bootstrap": [0.4, 0.9]},
             },
@@ -99,6 +100,12 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         }
         right["conditions"]["bm25"]["by_source"] = copy.deepcopy(
             right["conditions"]["oracle"]["by_source"]
+        )
+        right["conditions"]["oracle"]["by_split"] = {
+            "Conflict_Resolution": {"questions": 2, "contexts": 1}
+        }
+        right["conditions"]["bm25"]["by_split"] = copy.deepcopy(
+            right["conditions"]["oracle"]["by_split"]
         )
         with self.assertRaisesRegex(IncompatibleReportsError, "coverage"):
             compare_reports(left, right)
