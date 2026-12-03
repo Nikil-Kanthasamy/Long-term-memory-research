@@ -324,6 +324,26 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertFalse((state_dir / "pending.json").exists())
             self.assertEqual(len(store.all_memories("alice")), 2)
 
+    def test_extraction_checkpoint_rejects_modified_sqlite_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store_path = root / "extracted.sqlite3"
+            store = MemoryStore(str(store_path))
+            def fake_remember(target_store, user_id, chunk, embedding_fn=None):
+                turn_id = target_store.add_turn(user_id, chunk)
+                target_store.add_memory(user_id, chunk, source_turn_id=turn_id)
+                return turn_id, 1
+            state_dir = root / "context"
+            with patch("run_memoryagentbench_reader.remember", side_effect=fake_remember):
+                reader.replay_chunks_with_durable_extraction(
+                    store, "alice", ["one fact"], state_dir
+                )
+                store_path.write_bytes(store_path.read_bytes() + b"tamper")
+                with self.assertRaisesRegex(ValueError, "store hash differs"):
+                    reader.replay_chunks_with_durable_extraction(
+                        store, "alice", ["one fact"], state_dir
+                    )
+
     def test_extraction_checkpoint_fails_closed_on_uncertain_chunk(self):
         chunks = ["first fact", "second fact"]
         with tempfile.TemporaryDirectory() as tmp:
