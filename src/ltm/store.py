@@ -177,7 +177,7 @@ class MemoryStore:
                 found.append(item)
         return sorted(found, key=lambda x: x["score"], reverse=True)[:limit]
 
-    def search(self, user_id, query, query_embedding=None, limit=5, as_of=None, mode="hybrid"):
+    def search(self, user_id, query, query_embedding=None, limit=5, as_of=None, mode="hybrid", include_superseded=False):
         if mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
         if mode == "semantic" and query_embedding is None:
@@ -185,10 +185,19 @@ class MemoryStore:
         query_terms = set(_terms(query))
         as_of = as_of or now()
         results = []
-        for row in self.active_memories(user_id):
+        if include_superseded:
+            with self.connect() as db:
+                rows = db.execute(
+                    "SELECT * FROM memories WHERE user_id=? ORDER BY updated_at DESC",
+                    (user_id,),
+                ).fetchall()
+            candidates = [dict(row) for row in rows]
+        else:
+            candidates = self.active_memories(user_id)
+        for row in candidates:
             if row.get("valid_from") and row["valid_from"] > as_of:
                 continue
-            if row.get("valid_until") and row["valid_until"] <= as_of:
+            if not include_superseded and row.get("valid_until") and row["valid_until"] <= as_of:
                 continue
             terms = set(_terms(row["content"]))
             lexical = len(query_terms & terms) / max(1, len(query_terms | terms))
