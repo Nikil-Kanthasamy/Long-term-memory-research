@@ -61,9 +61,19 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                          ["eventqa_65536", "factconsolidation_sh_6k"])
         self.assertEqual(len(prepared), 2)
         self.assertEqual(len(prepared[0]["qa_pairs"]), 2)
-        self.assertEqual(prepared[0]["qa_pairs"][1]["qa_pair_ids"], "id-1")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["qa_pair_id"], "id-1")
         self.assertEqual(prepared[0]["context_index"], 0)
         self.assertEqual(prepared[1]["context_index"], 2)
+
+    def test_rejects_misaligned_question_identity_metadata(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = ["only-one-id"]
+        with self.assertRaisesRegex(ValueError, "metadata.qa_pair_ids must align"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
 
     def test_rejects_misaligned_answers(self):
         rows = [row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"]])]
