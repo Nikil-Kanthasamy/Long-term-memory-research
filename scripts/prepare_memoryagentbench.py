@@ -119,8 +119,18 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                 raise ValueError(f"row {row_index + 1}: qa_pair_ids must be unique")
         qa_pairs = []
         for index, (question, aliases) in enumerate(zip(questions, answers)):
-            if not isinstance(question, str) or not isinstance(aliases, list) or not aliases:
-                raise ValueError(f"row {row_index + 1}: invalid QA pair at index {index}")
+            if not isinstance(question, str) or not question.strip():
+                raise ValueError(
+                    f"row {row_index + 1}: question at index {index} must be non-empty text"
+                )
+            if (
+                not isinstance(aliases, list) or not aliases
+                or any(not isinstance(alias, str) or not alias.strip() for alias in aliases)
+            ):
+                raise ValueError(
+                    f"row {row_index + 1}: answer aliases at index {index} "
+                    "must be a non-empty list of non-empty strings"
+                )
             pair = {"question": question, "answers": aliases}
             for field in QUESTION_METADATA_FIELDS:
                 values = metadata.get(field)
