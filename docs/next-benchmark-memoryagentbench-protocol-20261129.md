@@ -221,3 +221,30 @@ python scripts/compare_memoryagentbench_reports.py \
 ```
 
 The utility reports descriptive right-minus-left differences for the primary official metric and diagnostic exact match, per condition. It does not claim a cross-run paired test or statistical significance: the aggregate reports intentionally do not retain question-level predictions. For inferential cross-run testing, preserve a separately governed local analysis dataset and implement a valid paired design before making such claims. Never publish benchmark-derived raw rows or predictions in the repository.
+
+
+### Optional paired cross-run inference with private score sidecars
+
+For a complete manifest-backed scoring run, add `--paired-scores-output results/private-run-a-paired-scores.json`. The sidecar contains only SHA-256 fingerprints of QA/context identities and binary correctness values for SubEM and exact match. It does not contain source text, questions, answers, or generated predictions. The score report records the sidecar's SHA-256 so later analysis can verify that the exact artifact is being used.
+
+Keep these sidecars local in the ignored `results/` directory. Although identifiers are hashed, treat the files as private benchmark-analysis artifacts and do not commit or publish them.
+
+When two compatible reports and their matching sidecars are available, request a paired context-cluster bootstrap comparison:
+
+```bash
+python scripts/score_memoryagentbench.py \
+  --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+  --predictions data/run-a-predictions.jsonl \
+  --output results/run-a.json \
+  --paired-scores-output results/private-run-a-paired-scores.json
+
+python scripts/compare_memoryagentbench_reports.py \
+  --left results/run-a.json --right results/run-b.json \
+  --left-paired-scores results/private-run-a-paired-scores.json \
+  --right-paired-scores results/private-run-b-paired-scores.json \
+  --output results/run-a-vs-run-b.json \
+  --paired-bootstrap-seed 20261203 \
+  --paired-bootstrap-resamples 20000
+```
+
+The paired analysis aligns hashed QA identities, verifies identical context-cluster assignments, calculates right-minus-left per-question correctness differences, and resamples context clusters with replacement. It reports a 95% cluster-bootstrap interval for the mean paired difference by condition and metric. It does not calculate a p-value or claim formal statistical significance. The bootstrap seed and resample count for this cross-run analysis are explicit in the comparison output; they are separate from the within-run bootstrap settings used by each scorer report.
