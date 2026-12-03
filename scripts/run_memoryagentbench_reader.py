@@ -737,11 +737,11 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
         if state.get("chunks_sha256") != expected_chunks_hash:
             raise ValueError(f"prepared chunk sequence differs from extraction checkpoint: {progress_path}")
         completed = state["completed_chunks"]
-        if (
-            len(completed) != len(set(completed))
-            or any(isinstance(index, bool) or not isinstance(index, int)
-                   or index < 0 or index >= len(context["chunks"]) for index in completed)
-        ):
+        if any(
+            isinstance(index, bool) or not isinstance(index, int)
+            or index < 0 or index >= len(context["chunks"])
+            for index in completed
+        ) or len(completed) != len(set(completed)):
             raise ValueError(f"extraction progress has invalid chunk indices: {progress_path}")
         if len(completed) != len(context["chunks"]):
             raise ValueError(
