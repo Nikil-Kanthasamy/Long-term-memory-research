@@ -107,7 +107,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
         source = context["source"]
         context_index = context["context_index"]
         for question_index, pair in enumerate(context["qa_pairs"]):
-            key = (context["split"], context_index, question_index)
+            key = (context["split"], source, context_index, question_index)
             if key in gold:
                 raise ValueError(f"Duplicate prepared QA key: {key}")
             gold[key] = {
@@ -121,22 +121,39 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
     token_estimates_missing = defaultdict(int)
     for row_number, row in enumerate(prediction_rows, start=1):
         try:
-            key = (row["split"], int(row["context_index"]), int(row["question_index"]))
+            split = row["split"]
+            context_index = int(row["context_index"])
+            question_index = int(row["question_index"])
             raw_condition = row["condition"]
             prediction = row["prediction"]
             source = row.get("source")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"prediction row {row_number}: invalid fields") from exc
-        if key not in gold:
-            raise ValueError(f"prediction row {row_number}: unknown QA key {key}")
-        if source is not None and (
-            not isinstance(source, str)
-            or not source.strip()
-            or source.strip().lower() != gold[key]["source"]
-        ):
-            raise ValueError(
-                f"prediction row {row_number}: source does not match prepared QA key {key}"
-            )
+        candidates = [
+            candidate for candidate in gold
+            if candidate[0] == split
+            and candidate[2] == context_index
+            and candidate[3] == question_index
+        ]
+        if source is None:
+            if len(candidates) != 1:
+                raise ValueError(
+                    f"prediction row {row_number}: source is required when the QA identity "
+                    f"is ambiguous across prepared context groups {(split, context_index, question_index)}"
+                )
+            key = candidates[0]
+        else:
+            if not isinstance(source, str) or not source.strip():
+                raise ValueError(
+                    f"prediction row {row_number}: source does not match prepared QA key"
+                )
+            key = (split, source.strip().lower(), context_index, question_index)
+            if key not in gold:
+                if candidates:
+                    raise ValueError(
+                        f"prediction row {row_number}: source does not match prepared QA key {key}"
+                    )
+                raise ValueError(f"prediction row {row_number}: unknown QA key {key}")
         if not isinstance(raw_condition, str) or not raw_condition.strip() or not isinstance(prediction, str):
             raise ValueError(f"prediction row {row_number}: condition/prediction invalid")
         condition = raw_condition.strip()
