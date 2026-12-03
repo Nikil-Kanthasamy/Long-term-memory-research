@@ -145,9 +145,14 @@ def build_reader_prompt(question, selected_chunks):
 
 def prediction_key(row):
     """Stable identity for resuming without duplicating a paid request."""
+    pair_id = row.get("qa_pair_id")
+    if pair_id is None:
+        # Older checkpoints may predate explicit upstream QA IDs. Match the
+        # deterministic question-index fallback used by iter_requests().
+        pair_id = row.get("question_index")
     return (
         row.get("split"), row.get("source"), row.get("context_index"),
-        str(row.get("qa_pair_id")), row.get("condition"),
+        str(pair_id), row.get("condition"),
     )
 
 
