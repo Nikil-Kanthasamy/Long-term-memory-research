@@ -160,7 +160,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "checkpoint is incomplete"):
                 reader.build_extraction_checkpoint_summary(prepared, root, 1)
 
-            state["completed_chunks"] = [0, 1]
+            state["completed_chunks"] = [0, 2]
             progress_path.write_text(json.dumps(state), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "invalid chunk indices"):
                 reader.build_extraction_checkpoint_summary(prepared, root, 1)
