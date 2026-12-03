@@ -56,6 +56,8 @@ This repository contains several related research tracks. They must not be colla
 
 **Current action completed (3 Dec 2026):** hardened memory provenance and deletion semantics. `add_memory` now rejects missing or cross-user source-turn references. Memory-only deletion re-parents direct supersession descendants to the deleted record's predecessor so the remaining history chain stays connected. Added regression coverage for both cases; full source erasure remains the distinct `forget-turn` operation. This does not yet satisfy encryption, backup/restore, or complete operational privacy gates.
 
+**Current action completed (3 Dec 2026):** added consistent SQLite backup and guarded restore primitives using SQLite's online backup API. Restore validates database integrity and required tables before atomically replacing the configured database; overwrite requires explicit `--force`. Added CLI commands and offline tests for round-trip consistency, overwrite protection, invalid snapshots, and same-path rejection. Operational restore still requires other writers to be stopped, and backup encryption/retention remain deployment responsibilities.
+
 ### C. Complete MemoryAgentBench
 
 **Frozen primary scope**
