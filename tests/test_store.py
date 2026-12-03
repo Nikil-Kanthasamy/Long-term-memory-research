@@ -1,4 +1,6 @@
+import os
 import sqlite3
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,17 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_sqlite_connection_enables_secure_delete_and_busy_timeout(self):
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("PRAGMA secure_delete").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions are platform-specific")
+    def test_live_database_file_is_owner_only(self):
+        mode = stat.S_IMODE(Path(self.store.path).stat().st_mode)
+        self.assertEqual(mode & 0o077, 0)
+        self.assertEqual(mode & 0o700, 0o600)
+
     def test_additive_migration_upgrades_legacy_memories_table(self):
         legacy_path = Path(self.tmp.name) / "legacy.sqlite3"
         with sqlite3.connect(legacy_path) as db:
