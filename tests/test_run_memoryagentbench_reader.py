@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
     iter_requests, replay_chunks_with_extraction, enforce_request_budget,
-    build_experiment_manifest, write_experiment_manifest,
+    build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
@@ -107,6 +107,17 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 json.loads(path.read_text(encoding="utf-8"))["configuration"]["model"],
                 "model-a",
             )
+
+
+    def test_resume_manifest_validation_happens_without_rewriting_existing_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            existing = {"configuration": {"model": "model-a"}, "execution": {"kept": True}}
+            path.write_text(json.dumps(existing), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "resume configuration differs"):
+                validate_resume_manifest(path, {"model": "model-b"})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), existing)
+            validate_resume_manifest(path, {"model": "model-a"})
 
     def test_bm25_chunk_ranking_is_stable(self):
         chunks = ["Paris is in France.", "London is in England.", "Rome is in Italy."]
