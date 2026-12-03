@@ -1,4 +1,5 @@
 import json
+import hashlib
 import sys
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from score_memoryagentbench import (
     normalize_answer, parse_output, score_prediction, score,
-    build_scoring_provenance, write_json_atomic,
+    build_scoring_provenance, validate_reader_manifest, write_json_atomic,
 )
 
 
@@ -123,6 +124,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             self.assertEqual(provenance["statistics"]["bootstrap_seed"], 19)
             self.assertEqual(provenance["statistics"]["bootstrap_resamples"], 500)
             self.assertTrue(provenance["statistics"]["allow_partial"])
+            self.assertEqual(provenance["scorer"]["primary_metric"], "substring_exact_match")
             self.assertNotIn("private", json.dumps(provenance))
             prepared.write_text('{"gold":"changed"}\\n', encoding="utf-8")
             changed = build_scoring_provenance(
