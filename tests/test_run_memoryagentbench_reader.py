@@ -305,6 +305,35 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     prediction_path=output_path, rows=rows,
                 )
 
+    def test_resume_manifest_rejects_changed_extraction_checkpoint_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "manifest.json"
+            output_path = root / "predictions.jsonl"
+            rows = [{"condition": "ltm_extracted_memory", "prediction": "Answer: fact"}]
+            output_path.write_text(json.dumps(rows[0]) + "\\n", encoding="utf-8")
+            checkpoint = {
+                "contexts": 1, "expected_contexts": 1,
+                "completed_chunks": 2, "expected_chunks": 2,
+                "aggregate_sha256": "a" * 64,
+            }
+            manifest_path.write_text(json.dumps({
+                "schema_version": 1,
+                "configuration": {"model": "model-a"},
+                "execution": {
+                    "prediction_output_sha256": reader.sha256_file(output_path),
+                    "prediction_rows": 1,
+                    "prediction_rows_by_condition": {"ltm_extracted_memory": 1},
+                    "extraction_checkpoint": checkpoint,
+                },
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "extraction checkpoint summary differs"):
+                reader.validate_resume_manifest(
+                    manifest_path, {"model": "model-a"},
+                    prediction_path=output_path, rows=rows,
+                    extraction_checkpoint={**checkpoint, "aggregate_sha256": "b" * 64},
+                )
+
     def test_resume_manifest_rejects_condition_count_tampering(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
