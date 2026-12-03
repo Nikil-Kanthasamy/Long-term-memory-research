@@ -109,7 +109,7 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
     return [_percentile(samples, 0.025), _percentile(samples, 0.975)]
 
 
-def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False):
+def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None):
     if resamples < 1:
         raise ValueError("resamples must be positive")
     gold = {}
@@ -319,6 +319,45 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                     ),
                 }
             report["paired_differences"][f"{condition}_minus_{baseline}"] = paired
+
+    if paired_scores_path is not None:
+        def fingerprint(parts):
+            encoded = json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
+            return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+        paired_artifact = {
+            "schema_version": 1,
+            "artifact_type": "memoryagentbench-paired-question-scores",
+            "questions_scored": len(gold),
+            "contexts_scored": len({
+                (key[0], value["source"], key[2])
+                for key, value in gold.items()
+            }),
+            "conditions": conditions,
+            "metrics": ["substring_exact_match", "exact_match"],
+            "scores": {},
+            "privacy": "Hashed QA and context identifiers plus binary scores only; no benchmark text, answers, or predictions.",
+        }
+        for condition, rows in scored.items():
+            paired_artifact["scores"][condition] = sorted(
+                [{
+                    "question_id_sha256": fingerprint(list(row["qa_key"])),
+                    "cluster_id_sha256": fingerprint([
+                        row["split"], row["source"], row["context_index"]
+                    ]),
+                    "substring_exact_match": row["substring_exact_match"],
+                    "exact_match": row["exact_match"],
+                } for row in rows],
+                key=lambda item: item["question_id_sha256"],
+            )
+        write_json_atomic(paired_scores_path, paired_artifact)
+        report["paired_scores_artifact"] = {
+            "path": Path(paired_scores_path).name,
+            "sha256": _sha256_file(paired_scores_path),
+            "schema_version": 1,
+            "questions_scored": len(gold),
+            "contexts_scored": paired_artifact["contexts_scored"],
+        }
     return report
 
 
@@ -461,6 +500,10 @@ def main():
     parser.add_argument("--allow-partial", action="store_true", help="score only QA keys present in predictions; report coverage")
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
     parser.add_argument("--manifest", help="reader manifest path; defaults to adjacent manifest when present")
+    parser.add_argument(
+        "--paired-scores-output",
+        help="optional private sidecar with hashed QA/context IDs and correctness scores only",
+    )
     args = parser.parse_args()
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
@@ -474,6 +517,7 @@ def main():
         scoped_rows, _read_jsonl(args.predictions),
         seed=args.seed, resamples=args.bootstrap_resamples,
         allow_partial=args.allow_partial,
+        paired_scores_path=args.paired_scores_output,
     )
     if reader_manifest is not None:
         report["reader_evaluation_scope"] = {
