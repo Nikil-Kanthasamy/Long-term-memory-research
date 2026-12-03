@@ -106,6 +106,17 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
         )
         if not chunks:
             raise ValueError(f"row {row_index + 1}: chunker returned no chunks")
+        qa_pair_ids = metadata.get("qa_pair_ids")
+        if qa_pair_ids is not None:
+            if not isinstance(qa_pair_ids, list) or len(qa_pair_ids) != len(questions):
+                raise ValueError(
+                    f"row {row_index + 1}: metadata.qa_pair_ids must align with questions"
+                )
+            normalized_ids = [str(value) for value in qa_pair_ids]
+            if any(not value.strip() for value in normalized_ids):
+                raise ValueError(f"row {row_index + 1}: qa_pair_ids must be non-empty")
+            if len(set(normalized_ids)) != len(normalized_ids):
+                raise ValueError(f"row {row_index + 1}: qa_pair_ids must be unique")
         qa_pairs = []
         for index, (question, aliases) in enumerate(zip(questions, answers)):
             if not isinstance(question, str) or not isinstance(aliases, list) or not aliases:
