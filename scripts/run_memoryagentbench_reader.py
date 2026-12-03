@@ -198,6 +198,12 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
         raise ValueError(
             f"prepared chunk sequence differs from the durable extraction checkpoint: {state_path}"
         )
+    if state.get("store_sha256") is not None:
+        current_store_sha256 = sha256_file(store.path)
+        if state["store_sha256"] != current_store_sha256:
+            raise ValueError(
+                f"extraction SQLite store hash differs from its progress checkpoint: {store.path}"
+            )
     completed = set(state["completed_chunks"])
     if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(chunks) for index in completed):
         raise ValueError(f"extraction progress contains an invalid chunk index: {state_path}")
@@ -249,6 +255,7 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
         state = {
             "schema_version": 1,
             "chunks_sha256": chunks_sha256,
+            "store_sha256": sha256_file(store.path),
             "completed_chunks": sorted(completed),
             "events": events,
         }
