@@ -422,7 +422,8 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
             "extracted_memory": "chronological Gemini extraction with versioned memories",
         },
         "token_estimator": "gpt-4o-mini tiktoken proxy; not Gemini billing tokens",
-        "code_revision": os.environ.get("GITHUB_SHA", "not-recorded"),
+        "code_revision": getattr(args, "code_revision", None) or os.environ.get("GITHUB_SHA", "not-recorded"),
+        "python_version": sys.version.split()[0],
     }
     return {
         "schema_version": 1,
@@ -480,6 +481,7 @@ def main():
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--output", required=True, help="raw predictions JSONL under data/")
     parser.add_argument("--manifest", help="manifest path (default: <output>.manifest.json)")
+    parser.add_argument("--code-revision", help="source-control revision to record (defaults to GITHUB_SHA)")
     parser.add_argument("--resume", action="store_true",
                         help="resume from existing JSONL output and append each completed prediction")
     parser.add_argument("--preflight-only", action="store_true",
