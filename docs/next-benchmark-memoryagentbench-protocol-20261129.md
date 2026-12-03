@@ -143,3 +143,12 @@ python scripts/score_memoryagentbench.py \
 ```
 
 The reader estimates input size with the GPT-4o tokenizer as a conservative guard; it is not Gemini's exact token count. Raw predictions are benchmark-derived text and remain in ignored `data/`; scoring writes aggregate metrics only. The pilot is a pipeline smoke test, not a benchmark result. Increase `--max-contexts` and `--limit-per-context` only after reviewing expected request count and token cost. A complete run requires paired predictions for every question under every condition and should omit `--allow-partial`.
+
+### Pilot resource accounting and interpretation
+
+The scorer also aggregates each prediction row's optional `estimated_input_tokens_gpt4o` by condition. It reports how many estimates are present or missing, their total, and their mean. These are answer-prompt estimates only, produced with the GPT-4o-mini tiktoken encoding; they are not Gemini billing-token measurements and do not include the additional chronological extraction calls required by `ltm_extracted_memory`. The reader preflight reports extraction-call counts and a separate extraction-token estimate, but its extraction estimate assumes an empty active-memory list and can understate later accumulated prompts. During an actual replay, the reader re-estimates each accumulated extraction prompt and enforces the per-request ceiling before calling the model.
+
+The available reader conditions are `oracle` (all original chunks), `bm25` (top-k chunks ranked directly), `ltm_lexical_store` (ordered raw chunks inserted into the SQLite memory store and retrieved lexically), and `ltm_extracted_memory` (ordered chunks replayed through the Gemini-backed extraction/versioning pipeline, then retrieved from active or historically superseded extracted facts). The latter two are separate experimental arms, not interchangeable implementations of BM25. Report extraction requests and answer requests separately; do not interpret QA-only token totals as total experiment cost.
+
+Before any paid pilot, run `--preflight-only`, inspect contexts, questions, condition count, remaining QA requests, extraction requests, token estimates, and per-request ceilings. No full benchmark or paid generation should be launched without explicit budget approval. A partial pilot is a smoke test and should be labeled with its actual question/context coverage; it must not be presented as a full benchmark result.
+
