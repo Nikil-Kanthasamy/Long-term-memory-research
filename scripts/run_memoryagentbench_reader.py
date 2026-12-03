@@ -430,7 +430,15 @@ def validate_checkpoint_rows(prepared, rows, conditions, top_k=5,
                 "must be a non-negative integer"
             )
         metadata = expected[identity]
-        if row.get("split") != metadata["split"] or row.get("context_index") != metadata["context_index"]:
+        if (
+            row.get("split") != metadata["split"]
+            or row.get("context_index") != metadata["context_index"]
+            or row.get("question_index") != metadata["question_index"]
+            or (
+                row.get("qa_pair_id") is not None
+                and str(row.get("qa_pair_id")) != metadata["qa_pair_id"]
+            )
+        ):
             raise ValueError(
                 f"checkpoint row {row_number}: metadata does not match its prepared QA identity"
             )
