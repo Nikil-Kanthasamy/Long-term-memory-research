@@ -59,6 +59,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         for changed, message in (
             ({**base, "source": "other_source"}, "not present"),
             ({**base, "condition": "bm25"}, "not present"),
+            ({**base, "question_index": 9}, "metadata does not match"),
         ):
             with self.subTest(message=message):
                 with self.assertRaisesRegex(ValueError, message):
