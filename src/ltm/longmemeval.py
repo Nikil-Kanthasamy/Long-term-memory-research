@@ -7,6 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .store import MemoryStore
+from .secure_io import write_private_text
 
 
 def _session_text(turns, date_text):
@@ -219,7 +220,7 @@ def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
 
 def write_hypotheses_jsonl(hypotheses, path):
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        for item in hypotheses:
-            handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+    rendered = "".join(
+        json.dumps(item, ensure_ascii=False) + "\n" for item in hypotheses
+    )
+    return write_private_text(path, rendered)
