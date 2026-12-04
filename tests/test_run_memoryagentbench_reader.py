@@ -287,6 +287,11 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             saved = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["schema_version"], 1)
             self.assertEqual(saved["configuration"]["model"], "test-model")
+            self.assertEqual(saved["configuration"]["generation"], {
+                "temperature": reader.READER_TEMPERATURE,
+                "max_output_tokens": reader.READER_MAX_OUTPUT_TOKENS,
+                "provider": "Gemini generateContent REST API",
+            })
             self.assertEqual(saved["configuration"]["reader_script_sha256"], reader.sha256_file(Path(reader.__file__)))
             self.assertEqual(len(saved["configuration"]["code_revision"]), 40)
             self.assertEqual(
