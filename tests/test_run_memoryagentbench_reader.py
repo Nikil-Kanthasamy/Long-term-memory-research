@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -19,6 +21,20 @@ from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_prediction_and_manifest_writers_use_private_file_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prediction_path = root / "predictions.jsonl"
+            reader.atomic_write_text(prediction_path, '{"private":"prediction"}\n')
+            reader.atomic_append_jsonl(prediction_path, {"private": "second"})
+            manifest_path = root / "manifest.json"
+            write_experiment_manifest(manifest_path, {"configuration": {}, "execution": {}})
+            if os.name == "posix":
+                for path in (prediction_path, manifest_path):
+                    with self.subTest(path=path.name):
+                        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertFalse(list(root.glob(".*.tmp")))
+
     def test_legacy_checkpoint_uses_question_index_when_qa_pair_id_is_missing(self):
         legacy = {
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
