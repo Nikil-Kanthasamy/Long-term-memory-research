@@ -60,7 +60,9 @@ def main():
     content_eval.add_argument("--no-review", action="store_true", help="Skip the memory-plus-review condition")
     content_rate = content_sub.add_parser("rate", help="Validate blinded ratings and create a redacted aggregate report")
     content_rate.add_argument("--ratings", required=True); content_rate.add_argument("--manifest", required=True)
-    content_rate.add_argument("--output", default="results/content-ratings-summary.json")\n    content_rate.add_argument("--bootstrap-resamples", type=int, default=10000)\n    content_rate.add_argument("--bootstrap-seed", type=int, default=2026)
+    content_rate.add_argument("--output", default="results/content-ratings-summary.json")
+    content_rate.add_argument("--bootstrap-resamples", type=int, default=10000)
+    content_rate.add_argument("--bootstrap-seed", type=int, default=2026)
     args = parser.parse_args()
     store = None if args.command in {"longmemeval", "restore"} else MemoryStore(db_path())
     if args.command == "add":
