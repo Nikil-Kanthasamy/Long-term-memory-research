@@ -85,7 +85,10 @@ typical locations, sensitivity, and operator deletion boundaries.
 
 - No encryption at rest, field-level encryption, key rotation, or encrypted
   backup format is implemented.
-- The local artifact inventory is intentionally limited to supplied paths and\n  filesystem metadata. It does not inspect file contents, search cloud storage,\n  identify provider-retained data, or prove that an artifact is safe to delete.\n- POSIX file mode 0600 is not a defense against the owning account, root, malware
+- The read-only local artifact inventory scans only explicitly supplied paths and
+  filesystem metadata. It does not inspect file contents, search cloud storage,
+  identify provider-retained data, or prove that an artifact is safe to delete.
+- POSIX file mode 0600 is not a defense against the owning account, root, malware
   running as that account, compromised hosts, or insecure copies.
 - SQLite `secure_delete` is a best-effort database behavior, not a guarantee of
   physical erasure from SSDs, filesystem snapshots, journals, backups, or copies.
