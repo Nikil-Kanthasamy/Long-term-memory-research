@@ -49,7 +49,7 @@ class ContentEvaluationTests(unittest.TestCase):
             )
             self.assertFalse((packet / "manifest.jsonl").exists())
             self.assertFalse((packet / "summary.json").exists())
-            packet_text = "\\n".join(
+            packet_text = "\n".join(
                 path.read_text(encoding="utf-8") for path in packet.rglob("*")
                 if path.is_file()
             )
@@ -106,9 +106,9 @@ class ContentEvaluationTests(unittest.TestCase):
             manifest = Path(tmp) / "manifest.jsonl"
             manifest.write_text(
                 json.dumps({"blind_draft_id": "D0001", "case_id": "case-a",
-                            "condition": "no_memory"}) + "\\n" +
+                            "condition": "no_memory"}) + "\n" +
                 json.dumps({"blind_draft_id": "D0002", "case_id": "case-a",
-                            "condition": "memory"}) + "\\n",
+                            "condition": "memory"}) + "\n",
                 encoding="utf-8",
             )
             ratings = Path(tmp) / "ratings.csv"
@@ -146,7 +146,7 @@ class ContentEvaluationTests(unittest.TestCase):
             manifest.write_text(json.dumps({
                 "blind_draft_id": "D0001", "case_id": "case-a",
                 "condition": "no_memory",
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             ratings = Path(tmp) / "ratings.csv"
             fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
             def write_rows(rows):
