@@ -8,6 +8,8 @@ import argparse
 import json
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_text
+
 PRIMARY_PREFIXES = ("eventqa_", "factconsolidation_")
 QUESTION_METADATA_FIELDS = (
     "qa_pair_ids", "question_ids", "question_dates",
