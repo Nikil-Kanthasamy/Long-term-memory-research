@@ -38,7 +38,9 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 )) + "\n",
                 encoding="utf-8",
             )
-            with patch("sys.argv", [
+            with patch("prepare_memoryagentbench.prepare_rows", return_value=[{
+                "source": "eventqa_demo", "chunks": ["A. B."], "qa_pairs": [{"question": "Q1"}],
+            }]), patch("sys.argv", [
                 "prepare_memoryagentbench.py", str(source),
                 "--split", "Accurate_Retrieval", "--output", str(destination),
             ]):
