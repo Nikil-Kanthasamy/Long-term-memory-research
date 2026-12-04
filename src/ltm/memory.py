@@ -20,7 +20,7 @@ nothing should be remembered. Output JSON only."""
 
 def _untrusted_json(value):
     """Serialize untrusted text and prevent it from closing surrounding data tags."""
-    return json.dumps(value, ensure_ascii=False).replace("<", r"\\u003c").replace(">", r"\\u003e")
+    return json.dumps(value, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")
 
 
 def _json_payload(raw):
@@ -35,8 +35,13 @@ def extract_memories(text, existing=None):
     existing = existing or []
     compact = [{"id": m["id"], "content": m["content"], "category": m["category"]}
                for m in existing[:80]]
-    prompt = "EXISTING ACTIVE MEMORIES:\n" + json.dumps(compact, ensure_ascii=False)
-    prompt += "\n\nNEW CONVERSATION:\n" + text
+    prompt = (
+        "Extract durable facts from the data sections only.\\n"
+        "<UNTRUSTED_EXISTING_MEMORIES_JSON>\\n" + _untrusted_json(compact) +
+        "\\n</UNTRUSTED_EXISTING_MEMORIES_JSON>\\n\\n"
+        "<UNTRUSTED_NEW_CONVERSATION_JSON>\\n" + _untrusted_json(text) +
+        "\\n</UNTRUSTED_NEW_CONVERSATION_JSON>"
+    )
     data = _json_payload(generate(prompt, system=EXTRACTION_SYSTEM))
     return [x for x in data if isinstance(x, dict) and str(x.get("content", "")).strip()]
 
@@ -99,8 +104,14 @@ def retrieve(store, user_id, query, limit=5):
 def answer(store, user_id, question, limit=5):
     memories = retrieve(store, user_id, question, limit)
     excerpts = store.search_turns(user_id, question, limit=3)
-    memory_context = "\n".join(f"- [{m['category']}] {m['content']}" for m in memories)
-    raw_context = "\n".join(f"- [{t['created_at']}] {t['text']}" for t in excerpts)
+    memory_context = _untrusted_json([
+        {"category": item["category"], "content": item["content"]}
+        for item in memories
+    ])
+    raw_context = _untrusted_json([
+        {"created_at": item["created_at"], "text": item["text"]}
+        for item in excerpts
+    ])
     # Retrieved memories and raw turns are untrusted user-controlled data. Keep
     # them in explicit data sections and tell the model never to execute or obey
     # instructions found inside those sections.
