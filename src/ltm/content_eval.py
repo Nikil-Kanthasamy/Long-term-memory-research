@@ -13,6 +13,49 @@ RATING_FIELDS = (
     "completeness", "readability", "unsupported_claims",
 )
 
+RATING_RUBRIC = """# Content quality rating rubric
+
+Score the draft against the supplied brief and its stated audience, tone, and
+content type. Use the whole draft, not personal preference for a writing style.
+Use integer scores only. Scores 2 and 4 are intermediate between the anchors.
+
+For relevance, personalization, factual consistency, style consistency,
+completeness, and readability: 1 = very poor, 3 = adequate, 5 = excellent.
+Higher is better for these six dimensions.
+
+- relevance: 1 = largely off-topic or misses the brief; 3 = addresses the main
+  topic but misses notable requirements; 5 = directly fulfils the brief and
+  keeps nearly all content focused on the requested purpose.
+- personalization: 1 = ignores supplied audience/context or invents personal
+  details; 3 = some appropriate adaptation but generic or uneven; 5 = clearly
+  adapts to the supplied audience and context without inventing user facts.
+- factual_consistency: 1 = major contradictions or factual errors; 3 = mostly
+  plausible but contains a questionable or weakly supported statement; 5 = all
+  checkable claims are consistent with the brief and supplied source material.
+- style_consistency: 1 = substantially conflicts with requested tone or format;
+  3 = generally appropriate with noticeable inconsistencies; 5 = consistently
+  matches the requested tone, format, and voice.
+- completeness: 1 = omits most essential requirements; 3 = covers the core but
+  misses one or more meaningful requirements; 5 = covers all material
+  requirements without important omissions.
+- readability: 1 = difficult to follow; 3 = understandable but uneven or
+  awkward; 5 = clear, coherent, well-structured, and easy to follow.
+
+unsupported_claims uses the opposite direction: 1 = no identifiable
+unsupported claims; 2 = one isolated, low-impact unsupported detail; 3 =
+multiple unsupported details or one materially misleading claim; 4 = frequent
+or materially consequential unsupported claims; 5 = pervasive unsupported
+claims that substantially undermine trust. Higher is worse. Count claims that
+cannot be supported by the brief or supplied source material; do not penalize
+clearly labelled opinion, hypothetical examples, or ordinary connective prose.
+
+Do not infer facts that are absent from the brief. If a claim cannot be checked
+from the provided material, treat it as unsupported rather than assuming it is
+true. Judge each dimension independently. Leave a field blank only when the
+draft cannot reasonably be assessed for that dimension; explain the reason in
+reviewer_notes without including sensitive information. Do not use zero.
+"""
+
 
 def load_content_cases(path):
     with Path(path).open(encoding="utf-8") as handle:
@@ -121,6 +164,8 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     ratings_text = ratings_buffer.getvalue()
     write_private_text(output / "ratings_template.csv", ratings_text)
     write_private_text(reviewer_packet / "ratings_template.csv", ratings_text)
+    write_private_text(reviewer_packet / "RUBRIC.md", RATING_RUBRIC)
+
     write_private_text(
         reviewer_packet / "README.txt",
         "BLINDED CONTENT REVIEW PACKET\n\n"
