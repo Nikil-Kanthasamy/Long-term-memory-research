@@ -430,7 +430,8 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             "Bootstrap intervals resample matched cases, not reviewer rows or individual drafts.",
             "Unsupported-claims scores are adverse: higher means more unsupported claims and worse performance; do not reverse this scale when interpreting condition differences.",
             "Inter-rater agreement uses all overlapping reviewer pairs per dimension; kappa values are macro-averaged across reviewer pairs where defined.",
-            "Quadratic-weighted kappa treats the 1-5 scores as ordinal; kappa is undefined for some degenerate marginal distributions and is reported as null in those cases.",\n            "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
+            "Quadratic-weighted kappa treats the 1-5 scores as ordinal; kappa is undefined for some degenerate marginal distributions and is reported as null in those cases.",
+            "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
         ],
     }
     if output_path is not None:
