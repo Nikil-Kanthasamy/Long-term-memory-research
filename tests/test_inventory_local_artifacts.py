@@ -34,8 +34,7 @@ class LocalArtifactInventoryTests(unittest.TestCase):
             rendered = json.dumps(report)
             self.assertNotIn("do not expose", rendered)
             self.assertNotIn("secret answer", rendered)
-            self.assertNotIn("checkpoint", rendered.split('"limitations"')[0]
-                             if False else "")
+            self.assertNotIn("private", rendered)
 
     def test_inventory_does_not_follow_symlinked_files(self):
         if not hasattr(os, "symlink"):
