@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -814,6 +815,24 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
     }
 
 
+def resolve_code_revision(explicit=None):
+    """Resolve the exact source revision for local and CI runs."""
+    if explicit:
+        return str(explicit).strip()
+    environment_revision = os.environ.get("GITHUB_SHA")
+    if environment_revision:
+        return environment_revision
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "not-recorded"
+    revision = result.stdout.strip()
+    return revision if re.fullmatch(r"[0-9a-fA-F]{40}", revision) else "not-recorded"
+
+
 def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
                               args, plan, resumed, model):
     """Build a text-free, secret-free record of the completed experiment."""
@@ -844,7 +863,8 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
             "extracted_memory": "chronological Gemini extraction with versioned memories",
         },
         "token_estimator": "gpt-4o-mini tiktoken proxy; not Gemini billing tokens",
-        "code_revision": getattr(args, "code_revision", None) or os.environ.get("GITHUB_SHA", "not-recorded"),
+        "code_revision": resolve_code_revision(getattr(args, "code_revision", None)),
+        "reader_script_sha256": sha256_file(__file__),
         "python_version": sys.version.split()[0],
     }
     extraction_summary = None
