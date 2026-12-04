@@ -35,18 +35,22 @@ review.
 |---|---|---|
 | Cross-user memory disclosure | Retrieval SQL scopes candidate rows by user ID before lexical, semantic, or hybrid scoring; raw-turn search is also user-scoped. | Store tests cover lexical, semantic, hybrid, raw-turn, history, and deletion isolation. Application callers must still authenticate and supply the correct user ID. |
 | Cross-user lineage mutation or source attachment | Source turns and superseded memories are checked against the same user ID; deletion and lineage traversal are user-scoped. | Tests cover foreign source turns, foreign supersession, history isolation, and deletion isolation. SQLite schema does not provide a full relational authorization boundary by itself. |
-| Prompt injection inside retrieved memory or raw turns | Answer prompts delimit retrieved sections as untrusted data; system instructions explicitly reject role claims, commands, and policy overrides inside them. | Deterministic prompt-construction test verifies delimiters and instruction text. This is defense-in-depth only: model behavior is probabilistic, delimiters can be imitated by content, and no prompt can guarantee resistance to injection. |
+| Prompt injection inside retrieved memory, raw turns, extracted content, or drafts | Extraction, answering, content creation, revision, and editorial review mark retrieved/draft text as untrusted JSON data; angle-bracket delimiters are escaped and task-specific system instructions reject embedded commands and role claims. | Deterministic tests cover these prompt boundaries and delimiter-spoofing cases. This is defense-in-depth only: model behavior is probabilistic and no prompt can guarantee resistance to injection. |
 | Source-turn erasure leaves derived facts behind | `delete_turn` removes the source turn and the connected supersession lineage in one transaction. `delete_memory` is intentionally memory-only and retains the source turn. | Tests cover derived-memory lineage removal, raw-turn removal, unrelated-turn retention, and user scope. Copies in backups, exports, logs, or provider systems are outside this transaction. |
 | Backup corruption or accidental overwrite | SQLite online backup API, integrity/schema validation, temporary snapshot, atomic publication, and explicit overwrite opt-in. | Round-trip, overwrite, same-path, and invalid-snapshot tests. Backups are not encrypted; anyone who can read the file can read its contents. |
 | Malformed backup replaces live data | Restore validates the source and a temporary copy before atomic publication; overwrite requires explicit opt-in. | Test verifies invalid restore preserves an existing destination. A malicious but structurally valid database remains untrusted input and may exploit SQLite or application bugs. |
 | Raw benchmark content leaks through manifests/checkpoints | Manifests and extraction summaries record hashes, counts, configuration, and opaque identifiers rather than raw context/question/answer text. | Tests assert representative private strings are absent. Hashes and metadata can still leak equality, membership, or allow guessing of low-entropy identifiers. |
 | Private per-question scores leak through paired artifacts | Paired sidecars contain hashed question/context identifiers and binary metric values, not source text, answers, or generated predictions. | Sidecar tests verify privacy and integrity binding. Hashes are not anonymization; protect sidecars as research artifacts. |
-| Sensitive content leaks through logs | Extraction failure logging records the turn ID and exception, not the raw turn body. | Existing extraction failure test checks retained source behavior and log marker. Third-party libraries, debug logging, crash dumps, and host telemetry require separate review. |
+| Sensitive content leaks through logs or provider errors | Extraction failure logging records the turn ID and exception, not the raw turn body. Gemini HTTP errors expose status only; malformed provider responses are not dumped into exception text. | Regression tests inject private prompts, keys, and provider response text into failures and assert they are absent from surfaced messages. Third-party libraries, debug logging, crash dumps, and host telemetry require separate review. |
+| API credential exposure through source control | `.env` is ignored by Git; the provider client reads `GEMINI_API_KEY` from the process environment and sends it in the request header rather than the URL. | Keep real credentials out of source files and CI logs. Environment/process inspection and host compromise remain outside repository controls. |
 
 ## Operational safeguards
 
 - Keep the SQLite database, backups, extraction state, prepared benchmark data,
   predictions, and paired score sidecars outside public repositories.
+- Keep the local `.env` file out of source control (it is Git-ignored) and
+  restrict its filesystem permissions; this repository does not set `.env`
+  permissions automatically. Prefer managed secret injection in deployment.
 - Restrict filesystem and process access. The live POSIX SQLite database is
   created with owner-only permissions; backup snapshots are created through a
   temporary file in the destination directory. Verify permissions and ownership
@@ -57,8 +61,10 @@ review.
 - Do not expose the CLI or database to untrusted callers without an authenticated
   application layer, authorization checks, rate limits, and operational logging.
 - Treat provider prompts, provider retention policies, and external integrations
-  as separate data-processing risks. Review provider terms and configure data
-  handling before sending real personal data.
+  as separate data-processing risks. Prompts and retrieved memories are sent to
+  the configured Gemini endpoint; sanitizing local error messages does not prevent
+  the provider from receiving request content. Review provider terms and configure
+  data handling before sending real personal data.
 - Do not publish private manifests, prediction files, extraction checkpoints,
   raw SQLite databases, or paired sidecars merely because they omit raw text.
 - After deletion, account separately for backups, filesystem snapshots, sync
