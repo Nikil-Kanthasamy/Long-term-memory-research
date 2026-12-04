@@ -36,11 +36,11 @@ def extract_memories(text, existing=None):
     compact = [{"id": m["id"], "content": m["content"], "category": m["category"]}
                for m in existing[:80]]
     prompt = (
-        "Extract durable facts from the data sections only.\\n"
-        "<UNTRUSTED_EXISTING_MEMORIES_JSON>\\n" + _untrusted_json(compact) +
-        "\\n</UNTRUSTED_EXISTING_MEMORIES_JSON>\\n\\n"
-        "<UNTRUSTED_NEW_CONVERSATION_JSON>\\n" + _untrusted_json(text) +
-        "\\n</UNTRUSTED_NEW_CONVERSATION_JSON>"
+        "Extract durable facts from the data sections only.\n"
+        "<UNTRUSTED_EXISTING_MEMORIES_JSON>\n" + _untrusted_json(compact) +
+        "\n</UNTRUSTED_EXISTING_MEMORIES_JSON>\n\n"
+        "<UNTRUSTED_NEW_CONVERSATION_JSON>\n" + _untrusted_json(text) +
+        "\n</UNTRUSTED_NEW_CONVERSATION_JSON>"
     )
     data = _json_payload(generate(prompt, system=EXTRACTION_SYSTEM))
     return [x for x in data if isinstance(x, dict) and str(x.get("content", "")).strip()]
