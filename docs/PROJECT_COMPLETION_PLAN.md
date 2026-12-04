@@ -91,6 +91,7 @@ This repository contains several related research tracks. They must not be colla
 - Obtain independent blind ratings for relevance, personalization, factual consistency, style consistency, completeness, readability, and unsupported-claim count.
 - Keep the provenance manifest hidden from reviewers and publish only aggregate results.
 - **Implemented:** the `memory_plus_review` condition now applies the advisory review to produce a revised draft and preserves the pre-review draft for local audit. Still obtain human ratings and validate that the review improves quality rather than merely changing text.
+- **Implemented (4 Dec 2026):** `run_content_evaluation` now writes a separate `reviewer_packet/` containing only opaque-ID drafts, a ratings template, and neutral reviewer instructions. The condition/provenance manifest, condition-bearing summary, memory IDs, and intermediate drafts remain outside that packet. Added deterministic tests for packet contents and documentation in `docs/BLINDED_CONTENT_REVIEW.md`. This is operational blinding, not a guarantee against inference from draft wording; inspect content before external sharing. No human ratings have been collected.
 - Expand the brief set before making broad claims. Eight synthetic briefs are only a workflow pilot.
 - Add tests for private-memory leakage, irrelevant-memory interference, prompt injection, unsupported factual claims, and `--no-memory` behavior.
 
