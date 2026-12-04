@@ -5,7 +5,7 @@ The content evaluation runner writes two deliberately separate areas:
 - The output root contains operator-only provenance, including `manifest.jsonl`,
   `summary.json`, the full draft copies, and intermediate pre-review drafts.
 - `reviewer_packet/` contains only opaque-ID draft files, a ratings template,
-  and reviewer instructions. Share this directory—not the output root—with
+  neutral reviewer instructions, and the condition-neutral scoring rubric. Share this directory—not the output root—with
   reviewers.
 
 The packet does not include condition names, memory IDs, retrieval counts,
@@ -16,7 +16,7 @@ template uses the same opaque draft IDs as the packet filenames.
 
 1. Give each reviewer the complete `reviewer_packet/` directory.
 2. Ask reviewers to rate drafts independently without discussing conditions.
-3. Each reviewer should fill their own copy of `ratings_template.csv`, setting
+3. Each reviewer should read `RUBRIC.md` before rating and fill their own copy of `ratings_template.csv`, setting
    `reviewer_id` and one row per draft. Keep reviewer notes free of personal
    or sensitive information.
 4. Collect completed sheets separately from the operator-only output.
