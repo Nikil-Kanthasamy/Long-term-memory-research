@@ -344,6 +344,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             seen.add(key)
             reviewers.add(reviewer)
             condition = mapping[blind_id]["condition"]
+            reviewer_values[blind_id][reviewer] = {}
             for field in RATING_FIELDS:
                 raw = (row.get(field) or "").strip()
                 if not raw:
@@ -356,6 +357,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                 if str(value) != raw or not 1 <= value <= 5:
                     raise ValueError(f"{field} must be an integer from 1 to 5 on row {line_number}")
                 draft_values[blind_id][field].append(value)
+                reviewer_values[blind_id][reviewer][field] = value
             row_count += 1
 
     draft_means = {
