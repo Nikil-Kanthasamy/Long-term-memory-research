@@ -10,6 +10,8 @@ import argparse
 import json
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_text
+
 DATASET_ID = "ai-hyz/MemoryAgentBench"
 DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
 DEFAULT_SPLITS = ("Accurate_Retrieval", "Conflict_Resolution")
@@ -18,10 +20,10 @@ DEFAULT_SPLITS = ("Accurate_Retrieval", "Conflict_Resolution")
 def export_split(dataset, split, destination):
     rows = dataset[split]
     path = Path(destination)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    rendered = "".join(
+        json.dumps(row, ensure_ascii=False) + "\n" for row in rows
+    )
+    write_private_text(path, rendered)
     return len(rows)
 
 
