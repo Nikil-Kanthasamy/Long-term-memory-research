@@ -17,10 +17,16 @@ def _post(url, payload, api_key):
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")
-        raise GeminiError(f"Gemini API HTTP {exc.code}: {detail}") from exc
-    except urllib.error.URLError as exc:
-        raise GeminiError(f"Could not reach Gemini API: {exc}") from exc
+        # Provider error bodies may echo submitted prompts or other private data.
+        raise GeminiError(
+            f"Gemini API request failed (HTTP {exc.code}); check model access and quota."
+        ) from None
+    except urllib.error.URLError:
+        raise GeminiError("Could not reach the Gemini API; check network connectivity.") from None
+    except TimeoutError:
+        raise GeminiError("Gemini API request timed out.") from None
+    except json.JSONDecodeError:
+        raise GeminiError("Gemini API returned an invalid JSON response.") from None
 
 
 def generate(prompt, system="You are a careful, concise assistant.", max_output_tokens=1200):
@@ -43,7 +49,7 @@ def generate(prompt, system="You are a careful, concise assistant.", max_output_
     except GeminiError:
         raise
     except (KeyError, IndexError, TypeError) as exc:
-        raise GeminiError(f"Unexpected Gemini response: {data}") from exc
+        raise GeminiError("Gemini API response was missing expected candidate content.") from None
 
 
 def embed(text):
@@ -56,4 +62,4 @@ def embed(text):
     try:
         return data["embedding"]["values"]
     except (KeyError, TypeError) as exc:
-        raise GeminiError(f"Unexpected embedding response: {data}") from exc
+        raise GeminiError("Gemini embedding response was missing expected vector data.") from None
