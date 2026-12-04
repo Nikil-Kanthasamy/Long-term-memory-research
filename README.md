@@ -7,7 +7,7 @@ multi-tenant service.
 
 ## Privacy and data lifecycle
 
-See [Privacy and Security Threat Model](docs/PRIVACY_SECURITY_THREAT_MODEL.md)
+See [Privacy and Security Threat Model](docs/PRIVACY_SECURITY_THREAT_MODEL.md) and [Data Retention Inventory](docs/DATA_RETENTION_INVENTORY.md)
 for trust boundaries, regression coverage, data-flow risks, and known limitations.
 
 The local SQLite database and covered generated/benchmark artifacts are written
