@@ -243,6 +243,6 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None):
         }
     if output_path is not None:
         write_private_text(
-            output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\\n"
+            output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n"
         )
     return report
