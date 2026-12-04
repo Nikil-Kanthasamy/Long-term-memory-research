@@ -246,6 +246,23 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "store hash differs"):
                 reader.build_extraction_checkpoint_summary(prepared, root, 1)
 
+    def test_code_revision_resolution_prefers_explicit_then_ci_then_git(self):
+        with patch.dict(os.environ, {"GITHUB_SHA": "a" * 40}):
+            self.assertEqual(reader.resolve_code_revision(), "a" * 40)
+            self.assertEqual(reader.resolve_code_revision("b" * 40), "b" * 40)
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+            reader.subprocess, "run",
+            return_value=SimpleNamespace(stdout=("c" * 40) + "\\n"),
+        ) as run:
+            self.assertEqual(reader.resolve_code_revision(), "c" * 40)
+            run.assert_called_once()
+
+    def test_code_revision_resolution_marks_unavailable_git_metadata(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+            reader.subprocess, "run", side_effect=reader.subprocess.CalledProcessError(1, "git")
+        ):
+            self.assertEqual(reader.resolve_code_revision(), "not-recorded")
+
     def test_experiment_manifest_records_hashes_and_omits_benchmark_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             prepared = Path(tmp) / "prepared.jsonl"
@@ -270,6 +287,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             saved = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["schema_version"], 1)
             self.assertEqual(saved["configuration"]["model"], "test-model")
+            self.assertEqual(saved["configuration"]["reader_script_sha256"], reader.sha256_file(Path(reader.__file__)))
+            self.assertEqual(len(saved["configuration"]["code_revision"]), 40)
             self.assertEqual(
                 saved["configuration"]["prepared_input_sha256"],
                 reader.sha256_file(prepared),
