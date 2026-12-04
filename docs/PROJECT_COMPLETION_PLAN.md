@@ -2,7 +2,7 @@
 
 **Project:** Long-Term Memory Model with content-creation integration  
 **Working branch:** `research/long-term-memory-starter`  
-**Status reviewed:** 3 December 2026  
+**Status reviewed:** 4 December 2026  
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
@@ -122,6 +122,19 @@ The current content creator uses the configured Gemini API. The separate local T
 - Record supported Python versions, optional dependencies, model IDs, and reproducible commands.
 
 **Release gate:** a documented privacy/data-flow review and successful clean-environment installation/demo.
+
+**Current action completed (4 Dec 2026):** audited benchmark artifact writers and
+closed a permissions gap in the resumable reader's control files, prediction
+checkpoints, and manifests, plus score reports, paired score sidecars, and
+cross-run comparison reports. These writers now apply owner-only POSIX mode
+`0600` to the temporary file before atomic publication. Added regression tests
+for the reader, scorer, and comparison writers. Added
+`docs/DATA_RETENTION_INVENTORY.md` to distinguish live SQLite rows, backups,
+prepared benchmark data, predictions, manifests, extraction checkpoints,
+sidecars, content drafts, logs, and hosted-provider copies. This is an operator
+inventory, not a filesystem scanner or universal deletion command. CI has not yet
+reported a run for this latest commit; do not treat these changes as verified
+until the branch workflow completes.
 
 ### G. Integrate and release
 
