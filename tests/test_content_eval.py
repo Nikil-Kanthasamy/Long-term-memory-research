@@ -35,6 +35,30 @@ class ContentEvaluationTests(unittest.TestCase):
             )
             self.assertEqual(summary["drafts"], 3)
             self.assertTrue(summary["manifest_is_private"])
+            packet = Path(tmp) / "reviewer_packet"
+            self.assertTrue(summary["reviewer_packet_excludes_manifest"])
+            self.assertTrue((packet / "ratings_template.csv").exists())
+            self.assertTrue((packet / "README.txt").exists())
+            packet_drafts = sorted((packet / "drafts").glob("*.md"))
+            self.assertEqual(len(packet_drafts), 3)
+            self.assertEqual(
+                {path.name for path in packet_drafts},
+                {path.name for path in draft_files},
+            )
+            self.assertFalse((packet / "manifest.jsonl").exists())
+            self.assertFalse((packet / "summary.json").exists())
+            packet_text = "\\n".join(
+                path.read_text(encoding="utf-8") for path in packet.rglob("*")
+                if path.is_file()
+            )
+            self.assertNotIn("memory_plus_review", packet_text)
+            self.assertNotIn("no_memory", packet_text)
+            with (packet / "ratings_template.csv").open(encoding="utf-8") as handle:
+                packet_rows = list(csv.DictReader(handle))
+            self.assertEqual(
+                {row["blind_draft_id"] for row in packet_rows},
+                {"D0001", "D0002", "D0003"},
+            )
             self.assertEqual(retriever.call_count, 2)
             self.assertFalse((Path(tmp) / "drafts/case-001-no_memory.md").exists())
             draft_files = sorted((Path(tmp) / "drafts").glob("*.md"))
