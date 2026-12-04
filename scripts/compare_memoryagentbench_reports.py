@@ -7,6 +7,7 @@ predictions in the public aggregate artifact.
 import argparse
 import json
 import hashlib
+import math
 import os
 import random
 import tempfile
@@ -240,6 +241,29 @@ def _load_paired_scores(report, path):
         raise IncompatibleReportsError("paired-score row count does not match artifact metadata")
     if len(set(expected_clusters.values())) != artifact["contexts_scored"]:
         raise IncompatibleReportsError("paired-score cluster count does not match artifact metadata")
+
+    # The sidecar is the per-question source of truth for paired inference.
+    # Bind it back to the aggregate means so a separately altered report
+    # cannot silently be combined with an otherwise valid sidecar.
+    for condition, rows in by_condition.items():
+        metrics = report.get("conditions", {}).get(condition)
+        if not isinstance(metrics, dict):
+            raise IncompatibleReportsError(
+                f"score report is missing aggregate metrics for {condition!r}"
+            )
+        for metric in ("substring_exact_match", "exact_match"):
+            aggregate = metrics.get(metric)
+            mean = aggregate.get("mean") if isinstance(aggregate, dict) else None
+            sidecar_mean = sum(row[metric] for row in rows.values()) / len(rows)
+            if (
+                isinstance(mean, bool) or not isinstance(mean, (int, float))
+                or not math.isfinite(mean)
+                or not math.isclose(mean, sidecar_mean, rel_tol=0.0, abs_tol=1e-12)
+            ):
+                raise IncompatibleReportsError(
+                    f"paired-score {metric} mean for {condition!r} "
+                    "does not match the score report aggregate"
+                )
     return artifact, by_condition
 
 
