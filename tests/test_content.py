@@ -18,7 +18,7 @@ class ContentCreationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nested" / "draft.md"
             write_content("Private generated draft", path)
-            self.assertEqual(path.read_text(encoding="utf-8"), "Private generated draft\\n")
+            self.assertEqual(path.read_text(encoding="utf-8"), "Private generated draft\n")
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
