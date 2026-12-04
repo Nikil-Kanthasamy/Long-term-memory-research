@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from src.ltm.content_eval import (\n    load_content_cases, run_content_evaluation, validate_content_ratings, RATING_FIELDS,\n)
+from src.ltm.content_eval import (
+    load_content_cases, run_content_evaluation, validate_content_ratings, RATING_FIELDS,
+)
 
 
 class ContentEvaluationTests(unittest.TestCase):
