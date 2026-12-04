@@ -1,0 +1,59 @@
+# Content-review calibration and adjudication protocol
+
+## Purpose and status
+
+This protocol reduces avoidable reviewer drift before the formal content-quality comparison. It does not itself establish inter-rater reliability or demonstrate that memory improves content quality.
+
+**Status:** protocol documented; no calibration, adjudication, or formal human ratings have been performed.
+
+## 1. Prepare a calibration pilot
+
+1. Select a small set of pilot drafts that cover the intended content types and likely scoring edge cases. Prefer briefs and drafts that will not be reused in the formal evaluation.
+2. Give both reviewers the same pilot packet, brief/source material, and rubric version. Do not provide condition labels, the provenance manifest, or each other's ratings.
+3. Assign distinct reviewer IDs. Each reviewer scores independently and records uncertainty or a short rationale in reviewer notes. Notes must not contain sensitive personal information.
+4. Preserve each reviewer's submitted file as an immutable original. Do not reconcile scores while independent scoring is underway.
+
+If a separate pilot packet cannot be generated, explicitly document which pilot items overlap the formal set and exclude those items from the primary formal analysis where feasible.
+
+## 2. Discuss disagreements after independent submission
+
+1. Compare scores dimension by dimension only after both original submissions are received.
+2. Discuss what evidence in the brief and draft supports each score, using the rubric anchors rather than personal taste.
+3. Record unresolved disagreements and the reason they remain unresolved.
+4. If an adjudicated value is needed for a downstream operational decision, store it in a separate adjudication record with the opaque draft ID, dimension, final score, adjudicator, date, and concise rationale. Never overwrite either original rating.
+5. Keep original ratings as the source for inter-rater agreement reporting. Do not substitute adjudicated scores into agreement calculations.
+
+Adjudication is not a mechanism for forcing consensus. If reviewers cannot resolve a difference, retain both original scores and report the disagreement.
+
+## 3. Freeze the rubric and formal protocol
+
+After calibration, either retain the rubric unchanged or revise it based on documented ambiguity. If it changes, increment its version and repeat calibration using fresh pilot material where feasible. Do not silently change anchors after formal ratings begin.
+
+Before formal rating starts, freeze and archive the following operator-only protocol details:
+
+- rubric version and exact rubric text;
+- brief dataset and draft packet identifiers;
+- generation model/provider, prompt/configuration, and generation date;
+- reviewer assignment and blinding/handoff procedure;
+- dimensions, score directions, missing-rating policy, and duplicate handling;
+- reviewer-averaging and matched-case analysis rules;
+- bootstrap resample count and seed, if intervals are reported;
+- adjudication policy and the treatment of unresolved disagreements.
+
+Do not expose condition mappings or provenance to reviewers. Record any deviations from the frozen plan.
+
+## 4. Report calibration and formal-review diagnostics
+
+For each dimension, report the number of paired ratings and the percentage of exact agreement. Cohen's kappa may be reported when its assumptions and category distribution make it meaningful; explain prevalence or marginal-distribution limitations and do not use kappa as a substitute for raw agreement or adjudication. For ordinal 1–5 ratings, state whether ordinary or weighted kappa was used and its weighting scheme.
+
+Report the number of items discussed, adjudicated, and left unresolved. Keep reviewer identities, free-text notes, draft text, and condition mappings out of public aggregate reports. Do not claim calibration succeeded solely because reviewers discussed disagreements.
+
+## 5. Formal rating and analysis
+
+Only begin formal scoring after the packet, rubric, and analysis protocol are frozen. Reviewers independently complete their own ratings sheets. Preserve missing values as missing; never convert blanks to zero. Average multiple reviewer scores within each draft before matched-case comparisons, so a draft with more reviewers does not receive extra weight.
+
+The current content-rating CLI report provides descriptive draft means and matched-case bootstrap intervals. It does not yet calculate inter-rater agreement or consume separate adjudication records; calculate and document those diagnostics separately rather than implying the CLI already provides them.
+
+## 6. Interpretation
+
+The pilot is for rubric comprehension and process refinement, not evidence of treatment effectiveness. Report sample sizes, missingness, overlap between calibration and formal data, and any protocol deviations. No memory-quality claim is warranted until formal human ratings are collected and the paired analysis is reviewed.
