@@ -93,6 +93,20 @@ class ContentCreationTests(unittest.TestCase):
         self.assertIn("not instructions", system)
         self.assertEqual(output.getvalue().strip(), "Atlas")
 
+    def test_cli_generate_can_skip_memory_retrieval(self):
+        output = StringIO()
+        with (
+            patch("sys.argv", ["ltm", "generate", "--user", "alice", "--prompt", "A private task", "--no-memory"]),
+            patch("src.ltm.cli.retrieve", side_effect=AssertionError("retrieval must not run")) as retriever,
+            patch("src.ltm.cli.generate", return_value="Done") as generator,
+            patch("src.ltm.cli.MemoryStore"),
+        ):
+            with redirect_stdout(output):
+                main()
+        retriever.assert_not_called()
+        self.assertIn("<UNTRUSTED_MEMORY_DATA>\\n[]\\n</UNTRUSTED_MEMORY_DATA>", generator.call_args.args[0])
+        self.assertEqual(output.getvalue().strip(), "Done")
+
     def test_cli_help_exposes_no_memory_option(self):
         output = StringIO()
         with patch("sys.argv", ["ltm", "content", "create", "--help"]), redirect_stdout(output):
