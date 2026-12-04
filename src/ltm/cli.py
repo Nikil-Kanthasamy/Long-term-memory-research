@@ -150,7 +150,8 @@ def main():
             print(json.dumps(summary, indent=2))
         elif args.content_action == "rate":
             from .content_eval import validate_content_ratings
-            report = validate_content_ratings(args.ratings, args.manifest, args.output,\n                bootstrap_resamples=args.bootstrap_resamples, bootstrap_seed=args.bootstrap_seed)
+            report = validate_content_ratings(args.ratings, args.manifest, args.output,
+                bootstrap_resamples=args.bootstrap_resamples, bootstrap_seed=args.bootstrap_seed)
             print(json.dumps({"report": args.output, "ratings_rows": report["ratings_rows"],
                 "reviewer_count": report["reviewer_count"],
                 "missing_rating_cells": report["missing_rating_cells"]}, indent=2))
