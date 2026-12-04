@@ -21,6 +21,10 @@ def main():
     forget = sub.add_parser("forget"); forget.add_argument("--user", required=True); forget.add_argument("--memory-id", required=True, type=int)
     forget_turn = sub.add_parser("forget-turn", help="Erase a raw conversation turn and its derived memory lineage")
     forget_turn.add_argument("--user", required=True); forget_turn.add_argument("--turn-id", required=True, type=int)
+    forget_user = sub.add_parser("forget-user", help="Erase all local turns and memories for one user")
+    forget_user.add_argument("--user", required=True)
+    forget_user.add_argument("--confirm-user", required=True,
+                             help="Must exactly match --user to confirm irreversible local deletion")
     history = sub.add_parser("history"); history.add_argument("--user", required=True); history.add_argument("--query", required=True)
     timeline = sub.add_parser("timeline"); timeline.add_argument("--user", required=True); timeline.add_argument("--memory-id", required=True, type=int)
     backup = sub.add_parser("backup", help="Create a consistent SQLite database backup")
@@ -88,6 +92,11 @@ def main():
         print("Conversation turn and derived memory lineage erased."
               if store.delete_turn(args.user, args.turn_id)
               else "Conversation turn not found.")
+    elif args.command == "forget-user":
+        if args.confirm_user != args.user:
+            parser.error("--confirm-user must exactly match --user")
+        result = store.delete_user_data(args.user)
+        print("Local user data erased: " + __import__("json").dumps(result))
     elif args.command == "history":
         for turn in store.search_turns(args.user, args.query, limit=top_k()):
             print(f"[turn {turn['id']}] {turn['created_at']} (score={turn['score']:.3f}) {turn['text']}")
