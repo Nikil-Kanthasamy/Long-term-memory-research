@@ -84,14 +84,14 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             row(1, "q-4b", "bm25"),
         ]
         self.assertEqual(
-            len(reader.validate_checkpoint_rows(prepared, ordered[:2], ("oracle", "bm25"))),
+            len(reader.validate_checkpoint_rows(prepared, ordered[:2], ("oracle", "bm25"), limit_per_context=2)),
             2,
         )
         for invalid in (ordered[1:3], [ordered[1], ordered[0]]):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(ValueError, "not a prefix"):
                     reader.validate_checkpoint_rows(
-                        prepared, invalid, ("oracle", "bm25")
+                        prepared, invalid, ("oracle", "bm25"), limit_per_context=2
                     )
 
     def test_checkpoint_validation_rejects_foreign_source_and_condition(self):
