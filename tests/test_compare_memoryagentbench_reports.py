@@ -32,6 +32,7 @@ def make_report():
                 "max_contexts": 1, "limit_per_context": 2,
             },
             "scorer": {
+                "sha256": "c" * 64,
                 "protocol": "official-v1", "normalization": "norm-v1",
                 "answer_parser": "parser-v1", "primary_metric": "substring_exact_match",
                 "diagnostic_metric": "exact_match",
@@ -161,6 +162,12 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         report["evaluation_status"] = "partial"
         with self.assertRaisesRegex(IncompatibleReportsError, "partial"):
             compatibility_signature(report)
+
+    def test_rejects_scorer_implementation_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["scorer"]["sha256"] = "d" * 64
+        with self.assertRaisesRegex(IncompatibleReportsError, "scorer"):
+            compare_reports(left, right)
 
     def test_rejects_dataset_revision_mismatch(self):
         left, right = make_report(), make_report()
