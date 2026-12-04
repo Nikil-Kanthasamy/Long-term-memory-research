@@ -213,6 +213,79 @@ def _bootstrap_mean_interval(values, resamples, seed):
     return {"lower_95": lower, "upper_95": upper}
 
 
+
+def _cohens_kappa(pairs, weighted=False):
+    """Return Cohen's kappa for paired 1-5 ratings, or None if undefined."""
+    if not pairs:
+        return None
+    categories = range(1, 6)
+    observed = sum(
+        (1 - ((left - right) / 4) ** 2) if weighted and left != right
+        else (1.0 if left == right else 0.0)
+        for left, right in pairs
+    ) / len(pairs)
+    left_counts = {value: sum(left == value for left, _ in pairs) for value in categories}
+    right_counts = {value: sum(right == value for _, right in pairs) for value in categories}
+    expected = 0.0
+    for left in categories:
+        for right in categories:
+            probability = left_counts[left] * right_counts[right] / (len(pairs) ** 2)
+            if weighted:
+                agreement = 1 - ((left - right) / 4) ** 2
+            else:
+                agreement = 1.0 if left == right else 0.0
+            expected += probability * agreement
+    if expected >= 1.0:
+        return None
+    return (observed - expected) / (1 - expected)
+
+
+def _inter_rater_agreement(reviewer_values, fields):
+    """Calculate pairwise reviewer agreement without exposing reviewer IDs."""
+    reviewer_ids = sorted({reviewer for per_draft in reviewer_values.values() for reviewer in per_draft})
+    result = {}
+    for field in fields:
+        all_pairs = []
+        pair_kappas = []
+        weighted_kappas = []
+        reviewer_pair_count = 0
+        for index, left_reviewer in enumerate(reviewer_ids):
+            for right_reviewer in reviewer_ids[index + 1:]:
+                pairs = []
+                for per_draft in reviewer_values.values():
+                    left = per_draft.get(left_reviewer, {}).get(field)
+                    right = per_draft.get(right_reviewer, {}).get(field)
+                    if left is not None and right is not None:
+                        pairs.append((left, right))
+                if not pairs:
+                    continue
+                reviewer_pair_count += 1
+                all_pairs.extend(pairs)
+                kappa = _cohens_kappa(pairs)
+                weighted_kappa = _cohens_kappa(pairs, weighted=True)
+                if kappa is not None:
+                    pair_kappas.append(kappa)
+                if weighted_kappa is not None:
+                    weighted_kappas.append(weighted_kappa)
+        result[field] = {
+            "paired_ratings": len(all_pairs),
+            "reviewer_pairs_with_overlap": reviewer_pair_count,
+            "exact_agreement": (
+                sum(left == right for left, right in all_pairs) / len(all_pairs)
+                if all_pairs else None
+            ),
+            "cohens_kappa_unweighted_macro": (
+                sum(pair_kappas) / len(pair_kappas) if pair_kappas else None
+            ),
+            "cohens_kappa_quadratic_weighted_macro": (
+                sum(weighted_kappas) / len(weighted_kappas) if weighted_kappas else None
+            ),
+            "reviewer_pair_kappas_defined": len(pair_kappas),
+            "reviewer_pair_weighted_kappas_defined": len(weighted_kappas),
+        }
+    return result
+
+
 def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                              bootstrap_resamples=10000, bootstrap_seed=2026):
     """Validate ratings and compare conditions using matched case-level drafts.
@@ -247,7 +320,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
     condition_set = {item["condition"] for item in mapping.values()}
     preferred_order = ["no_memory", "memory", "memory_plus_review"]
     conditions = [name for name in preferred_order if name in condition_set] + sorted(condition_set - set(preferred_order))
-    draft_values = {blind_id: {field: [] for field in RATING_FIELDS} for blind_id in mapping}
+    draft_values = {blind_id: {field: [] for field in RATING_FIELDS} for blind_id in mapping}\n    reviewer_values = {blind_id: {} for blind_id in mapping}
     missing = {condition: {field: 0 for field in RATING_FIELDS} for condition in conditions}
     reviewers = set()
     seen = set()
@@ -355,7 +428,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             "Pairwise differences are right-hand condition minus left-hand condition.",
             "Bootstrap intervals resample matched cases, not reviewer rows or individual drafts.",
             "Unsupported-claims scores are adverse: higher means more unsupported claims and worse performance; do not reverse this scale when interpreting condition differences.",
-            "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
+            "Inter-rater agreement uses all overlapping reviewer pairs per dimension; kappa values are macro-averaged across reviewer pairs where defined.",\n            "Quadratic-weighted kappa treats the 1-5 scores as ordinal; kappa is undefined for some degenerate marginal distributions and is reported as null in those cases.",\n            "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
         ],
     }
     if output_path is not None:
