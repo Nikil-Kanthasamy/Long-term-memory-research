@@ -100,7 +100,7 @@ def main():
     parser.add_argument("--output", help="Optional JSON output path (owner-only on POSIX)")
     args = parser.parse_args()
     report = inventory_roots(args.root)
-    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\\n"
+    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     if args.output:
         from src.ltm.secure_io import write_private_text
         write_private_text(args.output, rendered)
