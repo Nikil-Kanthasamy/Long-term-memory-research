@@ -201,6 +201,7 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertEqual(comparison["n_matched_cases"], 2)
             self.assertEqual(comparison["mean_paired_difference"], 2.0)
             self.assertEqual(comparison["cases_missing_or_unrated"], 0)
+            self.assertTrue(any("higher means more unsupported claims" in note for note in report["notes"]))
             self.assertEqual(report["conditions"]["memory"]["relevance"]["mean_of_draft_means"], 4.5)
             self.assertEqual(report["conditions"]["no_memory"]["relevance"]["mean_of_draft_means"], 2.5)
             self.assertNotIn("private-case-a", json.dumps(report))
