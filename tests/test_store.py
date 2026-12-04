@@ -134,6 +134,28 @@ class MemoryStoreTests(unittest.TestCase):
         # was removed as part of the same supersession lineage.
         self.assertEqual(len(self.store.search_turns("alice", "Correction")), 1)
 
+    def test_delete_user_data_erases_all_local_turns_and_memories_only_for_user(self):
+        alice_turn = self.store.add_turn("alice", "Alice raw private conversation")
+        self.store.add_memory("alice", "Alice active fact", source_turn_id=alice_turn)
+        old = self.store.add_memory("alice", "Alice older fact")
+        self.store.add_memory("alice", "Alice replacement", supersedes_id=old)
+        bob_turn = self.store.add_turn("bob", "Bob raw conversation")
+        self.store.add_memory("bob", "Bob private fact", source_turn_id=bob_turn)
+
+        result = self.store.delete_user_data("alice")
+
+        self.assertEqual(result, {"memories_deleted": 3, "turns_deleted": 1})
+        self.assertEqual(self.store.all_memories("alice"), [])
+        self.assertEqual(self.store.search_turns("alice", "private"), [])
+        self.assertEqual(len(self.store.active_memories("bob")), 1)
+        self.assertEqual(len(self.store.search_turns("bob", "conversation")), 1)
+
+    def test_delete_user_data_is_idempotent_for_empty_user(self):
+        self.assertEqual(
+            self.store.delete_user_data("missing-user"),
+            {"memories_deleted": 0, "turns_deleted": 0},
+        )
+
     def test_delete_turn_is_user_scoped(self):
         turn_id = self.store.add_turn("alice", "Alice private source")
         self.assertFalse(self.store.delete_turn("bob", turn_id))
