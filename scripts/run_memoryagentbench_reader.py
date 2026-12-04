@@ -945,6 +945,8 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
     )
     temporary = Path(temporary_name)
     try:
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
             handle.flush()
