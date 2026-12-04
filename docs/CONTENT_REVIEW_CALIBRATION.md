@@ -52,7 +52,7 @@ Report the number of items discussed, adjudicated, and left unresolved. Keep rev
 
 Only begin formal scoring after the packet, rubric, and analysis protocol are frozen. Reviewers independently complete their own ratings sheets. Preserve missing values as missing; never convert blanks to zero. Average multiple reviewer scores within each draft before matched-case comparisons, so a draft with more reviewers does not receive extra weight.
 
-The content-rating CLI report provides descriptive draft means, matched-case bootstrap intervals, and inter-rater agreement diagnostics. It still does not consume separate adjudication records; maintain adjudication separately and never overwrite original ratings.
+The content-rating CLI accepts an optional adjudication CSV via `--adjudications`. Each record must include an opaque draft ID, dimension, final score, adjudicator ID, ISO date, and rationale. It validates IDs, score range, dates, and duplicate draft/dimension entries. The aggregate report exposes only adjudication counts by dimension; adjudicator IDs and rationales are excluded. Adjudicated scores never replace original reviewer ratings and are not used in agreement or condition comparisons.
 
 ## 6. Interpretation
 
