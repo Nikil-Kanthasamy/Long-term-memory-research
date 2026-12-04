@@ -20,7 +20,7 @@ sensitive content before sharing the reviewer packet.
 
 ## Collect and validate ratings
 
-Each reviewer should use their own copy of `reviewer_packet/ratings_template.csv`.
+Each reviewer should use the packet's `RUBRIC.md` and their own copy of `reviewer_packet/ratings_template.csv`. The rubric defines 1/3/5 anchors for all dimensions and intermediate scores 2/4.
 Set `reviewer_id`, retain the opaque draft IDs, and enter integer scores from 1
 to 5 for each completed field:
 
@@ -47,19 +47,18 @@ python -m src.ltm.cli content rate \
   --output results/content-ratings-summary.json
 ```
 
-The report gives per-condition descriptive means, observed rating counts, and
-missing counts. It is written using private local file permissions where
-supported. The manifest is required to map opaque IDs back to conditions and
-must never be shared with reviewers.
+The report gives per-condition means after averaging reviewers within each draft, plus matched-case pairwise differences and deterministic case-level bootstrap intervals. It reports complete-pair and missing-pair counts. It is written using private local file permissions where supported. The manifest is required to map opaque IDs back to conditions and must never be shared with reviewers.
 
-## Interpretation limits
+## Scoring direction and interpretation limits
 
-The report is descriptive only. It does not calculate confidence intervals,
-paired effects, p-values, or statistical significance. Do not treat
-`unsupported_claims` as a positive quality dimension: interpret it separately,
-with the scale direction documented to reviewers. Before comparing conditions,
-predefine the rating rubric, reviewer assignment, treatment of missing values,
-and aggregation unit. Prefer complete matched case-level comparisons when
+Six dimensions are positive (higher is better): relevance, personalization,
+factual consistency, style consistency, completeness, and readability.
+`unsupported_claims` is adverse (higher is worse): 1 means no identifiable
+unsupported claims and 5 means pervasive unsupported claims. Keep this metric
+separate from positive quality dimensions; do not combine it into an unqualified
+overall score. The full anchors and examples are in `RUBRIC.md` inside the
+reviewer packet and are also maintained in the runner's rubric constant. Before comparing conditions, freeze the rubric version, reviewer assignment,
+treatment of missing values, and aggregation unit. Prefer complete matched case-level comparisons when
 estimating condition differences; multiple ratings of the same draft are not
 independent samples. Do not claim memory improves content quality until human
 ratings and an appropriate analysis support that conclusion.
