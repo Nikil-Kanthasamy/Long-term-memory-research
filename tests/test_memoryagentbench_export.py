@@ -1,3 +1,5 @@
+import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -21,6 +23,8 @@ class MemoryAgentBenchExportTests(unittest.TestCase):
             self.assertEqual(count, 1)
             self.assertEqual(destination.read_text(encoding="utf-8").strip(), __import__("json").dumps(row))
             self.assertEqual(len(destination.read_text(encoding="utf-8").splitlines()), 1)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":
