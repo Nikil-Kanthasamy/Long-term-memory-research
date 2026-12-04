@@ -84,6 +84,8 @@ This repository contains several related research tracks. They must not be colla
 
 - **Implemented (5 Dec 2026):** strengthened MemoryAgentBench reader provenance for local runs. The run manifest now resolves the source revision in priority order from an explicit `--code-revision`, GitHub Actions `GITHUB_SHA`, or local Git `HEAD`, and records a SHA-256 fingerprint of the exact reader script. If Git metadata is unavailable, it explicitly retains `not-recorded` rather than inventing a revision. Added deterministic tests for resolution precedence, missing Git metadata, and script fingerprinting. This is provenance-only; it does not invoke the benchmark model or alter predictions.
 
+- **Implemented (5 Dec 2026):** made reader decoding settings explicit constants and included the actual temperature, output-token cap, and provider API path in the experiment manifest. The request now consumes the same constants that the manifest records, preventing documentation/config drift. Added a manifest regression assertion. No API calls were made.
+
 ### D. Evaluate memory-aware content creation
 
 **Existing capability:** blog, article, social, email, newsletter, report, script, and product-description formats; memory retrieval can be disabled; drafts can be revised and editorially reviewed.
