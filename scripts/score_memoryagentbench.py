@@ -479,6 +479,8 @@ def write_json_atomic(destination, payload):
         prefix=f".{destination.name}.", suffix=".tmp", dir=str(destination.parent)
     )
     try:
+        if os.name == "posix":
+            os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(payload, indent=2) + "\n")
             handle.flush()
