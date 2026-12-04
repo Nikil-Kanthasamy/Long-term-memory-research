@@ -1,12 +1,22 @@
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
 
-from src.ltm.longmemeval import run_longmemeval
+from src.ltm.longmemeval import run_longmemeval, write_hypotheses_jsonl
 
 
 class LongMemEvalAdapterTests(unittest.TestCase):
+    def test_hypothesis_jsonl_output_has_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "predictions" / "hypotheses.jsonl"
+            write_hypotheses_jsonl([{"question_id": "q1", "hypothesis": "Private answer"}], path)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["hypothesis"], "Private answer")
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
     def test_bm25_prefers_relevant_document_and_normalizes_length(self):
         from src.ltm.longmemeval import _bm25_scores
 
