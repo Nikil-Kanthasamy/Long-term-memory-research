@@ -165,6 +165,13 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     ratings_text = ratings_buffer.getvalue()
     write_private_text(output / "ratings_template.csv", ratings_text)
     write_private_text(reviewer_packet / "ratings_template.csv", ratings_text)
+    adjudication_buffer = io.StringIO(newline="")
+    adjudication_writer = csv.DictWriter(
+        adjudication_buffer,
+        fieldnames=["blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"],
+    )
+    adjudication_writer.writeheader()
+    write_private_text(output / "adjudications_template.csv", adjudication_buffer.getvalue())
     write_private_text(reviewer_packet / "RUBRIC.md", RATING_RUBRIC)
 
     write_private_text(
