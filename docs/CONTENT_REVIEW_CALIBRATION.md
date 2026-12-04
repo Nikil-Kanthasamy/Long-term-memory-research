@@ -44,7 +44,7 @@ Do not expose condition mappings or provenance to reviewers. Record any deviatio
 
 ## 4. Report calibration and formal-review diagnostics
 
-For each dimension, report the number of paired ratings and the percentage of exact agreement. Cohen's kappa may be reported when its assumptions and category distribution make it meaningful; explain prevalence or marginal-distribution limitations and do not use kappa as a substitute for raw agreement or adjudication. For ordinal 1–5 ratings, state whether ordinary or weighted kappa was used and its weighting scheme.
+The `ltm content rate` report now calculates, for each dimension, paired-rating coverage, exact agreement, unweighted Cohen's kappa, and quadratic-weighted Cohen's kappa. With more than two reviewers, it evaluates each overlapping reviewer pair and macro-averages defined kappa values; reviewer IDs are not included in the report. Kappa is `null` when undefined (for example, when both reviewers use a single category and expected agreement is 1). Interpret kappa alongside raw agreement and category distributions; it is not a substitute for adjudication.
 
 Report the number of items discussed, adjudicated, and left unresolved. Keep reviewer identities, free-text notes, draft text, and condition mappings out of public aggregate reports. Do not claim calibration succeeded solely because reviewers discussed disagreements.
 
@@ -52,7 +52,7 @@ Report the number of items discussed, adjudicated, and left unresolved. Keep rev
 
 Only begin formal scoring after the packet, rubric, and analysis protocol are frozen. Reviewers independently complete their own ratings sheets. Preserve missing values as missing; never convert blanks to zero. Average multiple reviewer scores within each draft before matched-case comparisons, so a draft with more reviewers does not receive extra weight.
 
-The current content-rating CLI report provides descriptive draft means and matched-case bootstrap intervals. It does not yet calculate inter-rater agreement or consume separate adjudication records; calculate and document those diagnostics separately rather than implying the CLI already provides them.
+The content-rating CLI report provides descriptive draft means, matched-case bootstrap intervals, and inter-rater agreement diagnostics. It still does not consume separate adjudication records; maintain adjudication separately and never overwrite original ratings.
 
 ## 6. Interpretation
 
