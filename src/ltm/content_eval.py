@@ -320,7 +320,8 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
     condition_set = {item["condition"] for item in mapping.values()}
     preferred_order = ["no_memory", "memory", "memory_plus_review"]
     conditions = [name for name in preferred_order if name in condition_set] + sorted(condition_set - set(preferred_order))
-    draft_values = {blind_id: {field: [] for field in RATING_FIELDS} for blind_id in mapping}\n    reviewer_values = {blind_id: {} for blind_id in mapping}
+    draft_values = {blind_id: {field: [] for field in RATING_FIELDS} for blind_id in mapping}
+    reviewer_values = {blind_id: {} for blind_id in mapping}
     missing = {condition: {field: 0 for field in RATING_FIELDS} for condition in conditions}
     reviewers = set()
     seen = set()
