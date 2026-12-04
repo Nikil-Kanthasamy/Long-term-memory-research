@@ -341,9 +341,31 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             prepared = Path(directory) / "prepared.jsonl"
             predictions = Path(directory) / "predictions.jsonl"
             manifest_path = Path(directory) / "manifest.json"
-            prepared.write_text("{}", encoding="utf-8")
-            predictions.write_text(json.dumps({"condition": "oracle"}) + chr(10), encoding="utf-8")
-            manifest = {"schema_version": 1, "configuration": {"prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(), "conditions": ["oracle"]}, "execution": {"prediction_output_sha256": hashlib.sha256(predictions.read_bytes()).hexdigest(), "prediction_rows": 1, "prediction_rows_by_condition": {"oracle": 1}}}
+            prepared.write_text(json.dumps({
+                "split": "A", "source": "s", "context_index": 0,
+                "chunks": ["Paris is in France."],
+                "qa_pairs": [{"question": "Where is Paris?", "answers": ["Paris"]}],
+            }) + chr(10), encoding="utf-8")
+            predictions.write_text(json.dumps({
+                "split": "A", "source": "s", "context_index": 0,
+                "question_index": 0, "condition": "oracle",
+                "prediction": "Answer: Paris",
+            }) + chr(10), encoding="utf-8")
+            manifest = {
+                "schema_version": 1,
+                "configuration": {
+                    "prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
+                    "conditions": ["oracle"], "max_contexts": 1,
+                    "limit_per_context": 1,
+                },
+                "execution": {
+                    "prediction_output_sha256": hashlib.sha256(predictions.read_bytes()).hexdigest(),
+                    "prediction_rows": 1, "prediction_rows_by_condition": {"oracle": 1},
+                    "expected_prediction_rows": 1,
+                    "expected_prediction_rows_by_condition": {"oracle": 1},
+                    "is_complete": True, "prediction_coverage_fraction": 1.0,
+                },
+            }
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             self.assertEqual(validate_reader_manifest(manifest_path, prepared, predictions)["conditions"], ["oracle"])
             predictions.write_text(predictions.read_text() + " ", encoding="utf-8")
@@ -355,9 +377,20 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             prepared = Path(directory) / "prepared.jsonl"
             predictions = Path(directory) / "predictions.jsonl"
             manifest_path = Path(directory) / "manifest.json"
-            prepared.write_text("{}", encoding="utf-8")
+            prepared.write_text(json.dumps({
+                "split": "A", "source": "s", "context_index": 0,
+                "chunks": ["Paris is in France."],
+                "qa_pairs": [{"question": "Where is Paris?", "answers": ["Paris"]}],
+            }) + chr(10), encoding="utf-8")
             predictions.write_text(json.dumps({"condition": "oracle"}) + chr(10), encoding="utf-8")
-            manifest = {"schema_version": 1, "configuration": {"prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(), "conditions": ["oracle", "bm25"]}, "execution": {"prediction_output_sha256": hashlib.sha256(predictions.read_bytes()).hexdigest(), "prediction_rows": 1, "prediction_rows_by_condition": {"oracle": 1}}}
+            manifest = {"schema_version": 1, "configuration": {
+                "prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
+                "conditions": ["oracle", "bm25"], "max_contexts": 1,
+                "limit_per_context": 1,
+            }, "execution": {
+                "prediction_output_sha256": hashlib.sha256(predictions.read_bytes()).hexdigest(),
+                "prediction_rows": 1, "prediction_rows_by_condition": {"oracle": 1},
+            }}
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "prediction conditions"):
                 validate_reader_manifest(manifest_path, prepared, predictions)
