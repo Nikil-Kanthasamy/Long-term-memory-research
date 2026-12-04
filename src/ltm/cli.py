@@ -58,6 +58,9 @@ def main():
     content_eval.add_argument("--user", required=True); content_eval.add_argument("--dataset", required=True)
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=int, default=5)
     content_eval.add_argument("--no-review", action="store_true", help="Skip the memory-plus-review condition")
+    content_rate = content_sub.add_parser("rate", help="Validate blinded ratings and create a redacted aggregate report")
+    content_rate.add_argument("--ratings", required=True); content_rate.add_argument("--manifest", required=True)
+    content_rate.add_argument("--output", default="results/content-ratings-summary.json")
     args = parser.parse_args()
     store = None if args.command in {"longmemeval", "restore"} else MemoryStore(db_path())
     if args.command == "add":
@@ -143,6 +146,12 @@ def main():
             summary = run_content_evaluation(store, args.user, load_content_cases(args.dataset),
                 args.output_dir, top_k=args.k, include_review=not args.no_review)
             print(json.dumps(summary, indent=2))
+        elif args.content_action == "rate":
+            from .content_eval import validate_content_ratings
+            report = validate_content_ratings(args.ratings, args.manifest, args.output)
+            print(json.dumps({"report": args.output, "ratings_rows": report["ratings_rows"],
+                "reviewer_count": report["reviewer_count"],
+                "missing_rating_cells": report["missing_rating_cells"]}, indent=2))
     elif args.command == "longmemeval":
         import json
         from pathlib import Path
