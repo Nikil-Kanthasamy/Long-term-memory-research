@@ -199,7 +199,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         mapping[blind_id] = {"case_id": case_id, "condition": condition}
         case_conditions[case_id][condition] = blind_id
 
-    conditions = sorted({item["condition"] for item in mapping.values()})
+    condition_set = {item["condition"] for item in mapping.values()}\n    preferred_order = ["no_memory", "memory", "memory_plus_review"]\n    conditions = [name for name in preferred_order if name in condition_set] + sorted(condition_set - set(preferred_order))
     draft_values = {blind_id: {field: [] for field in RATING_FIELDS} for blind_id in mapping}
     missing = {condition: {field: 0 for field in RATING_FIELDS} for condition in conditions}
     reviewers = set()
@@ -256,7 +256,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             condition_summary[condition][field] = {
                 "drafts_rated": len(values),
                 "missing_rating_rows": missing[condition][field],
-                "mean_of_draft_means": sum(values) / len(values) if values else None,
+                "mean": sum(values) / len(values) if values else None,\n                "mean_of_draft_means": sum(values) / len(values) if values else None,
             }
 
     comparisons = {}
