@@ -37,6 +37,17 @@ def make_report():
                 "answer_parser": "parser-v1", "primary_metric": "substring_exact_match",
                 "diagnostic_metric": "exact_match",
             },
+            "reader_configuration": {
+                "model": "gemini-2.5-flash",
+                "code_revision": "a" * 40,
+                "reader_script_sha256": "b" * 64,
+                "top_k": 5,
+                "reader_system_prompt_sha256": "d" * 64,
+                "extraction_system_prompt_sha256": "e" * 64,
+                "retrieval": {"bm25": "bm25-v1", "memory_store": "sqlite-lexical"},
+                "generation": {"temperature": 0.3, "max_output_tokens": 128},
+                "token_estimator": "gpt4o-tiktoken-v1",
+            },
             "statistics": {
                 "bootstrap_seed": 7, "bootstrap_resamples": 1000,
                 "bootstrap_unit": "source/context group", "confidence_level": 0.95,
@@ -167,6 +178,24 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         left, right = make_report(), make_report()
         right["reproducibility"]["scorer"]["sha256"] = "d" * 64
         with self.assertRaisesRegex(IncompatibleReportsError, "scorer"):
+            compare_reports(left, right)
+
+    def test_rejects_reader_implementation_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_configuration"]["reader_script_sha256"] = "f" * 64
+        with self.assertRaisesRegex(IncompatibleReportsError, "reader_protocol"):
+            compare_reports(left, right)
+
+    def test_rejects_reader_model_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_configuration"]["model"] = "different-model"
+        with self.assertRaisesRegex(IncompatibleReportsError, "reader_protocol"):
+            compare_reports(left, right)
+
+    def test_rejects_reader_retrieval_setting_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_configuration"]["top_k"] = 10
+        with self.assertRaisesRegex(IncompatibleReportsError, "reader_protocol"):
             compare_reports(left, right)
 
     def test_rejects_dataset_revision_mismatch(self):
