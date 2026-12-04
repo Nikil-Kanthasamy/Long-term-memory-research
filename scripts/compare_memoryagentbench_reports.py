@@ -7,7 +7,9 @@ predictions in the public aggregate artifact.
 import argparse
 import json
 import hashlib
+import os
 import random
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -354,9 +356,23 @@ def main():
         parser.error(str(exc))
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name("." + destination.name + ".tmp")
-    temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(destination)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+    )
+    try:
+        if os.name == "posix":
+            os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(result, indent=2) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, destination)
+    except BaseException:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
     print(json.dumps({
         "output": str(destination),
         "conditions": sorted(result["comparison"]["condition_deltas"]),
