@@ -110,6 +110,10 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                     "path": path.name, "sha256": hashlib.sha256(raw).hexdigest(),
                     "schema_version": 1, "questions_scored": 2, "contexts_scored": 1,
                 }
+            for report, mean in ((left, 0.5), (right, 1.0)):
+                for condition in ("oracle", "bm25"):
+                    report["conditions"][condition]["substring_exact_match"]["mean"] = mean
+                    report["conditions"][condition]["exact_match"]["mean"] = mean
             result = compare_paired_score_artifacts(
                 left, right, paths[0], paths[1], seed=17, resamples=200
             )
@@ -119,6 +123,12 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
             )
             self.assertEqual(result["conditions"]["oracle"]["contexts"], 1)
             self.assertIn("No p-value", result["interpretation"])
+
+            right["conditions"]["oracle"]["exact_match"]["mean"] = 0.25
+            with self.assertRaisesRegex(IncompatibleReportsError, "does not match"):
+                compare_paired_score_artifacts(
+                    left, right, paths[0], paths[1], seed=17, resamples=200
+                )
 
     def test_paired_sidecar_hash_mismatch_is_rejected(self):
         import hashlib
