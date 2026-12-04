@@ -244,6 +244,58 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertEqual(summary["conditions"], ["no_memory", "memory"])
             self.assertEqual(generator.call_count, 2)
 
+    def test_inter_rater_agreement_reports_exact_and_weighted_kappa_without_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text("".join(json.dumps({
+                "blind_draft_id": f"D{i}", "case_id": f"case-{i}", "condition": "memory"
+            }) + "\\n" for i in range(1, 5)), encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            values = {"D1": (1, 1), "D2": (2, 2), "D3": (3, 4), "D4": (5, 5)}
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                for draft_id, (left, right) in values.items():
+                    for reviewer, score in (("private-A", left), ("private-B", right)):
+                        writer.writerow({
+                            "reviewer_id": reviewer, "blind_draft_id": draft_id,
+                            **{field: str(score) for field in RATING_FIELDS},
+                        })
+            report = validate_content_ratings(ratings, manifest)
+            agreement = report["inter_rater_agreement"]["relevance"]
+            self.assertEqual(agreement["paired_ratings"], 4)
+            self.assertEqual(agreement["reviewer_pairs_with_overlap"], 1)
+            self.assertEqual(agreement["exact_agreement"], 0.75)
+            self.assertIsNotNone(agreement["cohens_kappa_unweighted_macro"])
+            self.assertIsNotNone(agreement["cohens_kappa_quadratic_weighted_macro"])
+            self.assertNotIn("private-A", json.dumps(report))
+            self.assertNotIn("private-B", json.dumps(report))
+
+    def test_inter_rater_agreement_handles_missing_and_undefined_kappa(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text("".join(json.dumps({
+                "blind_draft_id": f"D{i}", "case_id": f"case-{i}", "condition": "memory"
+            }) + "\\n" for i in range(1, 3)), encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                for draft_id in ("D1", "D2"):
+                    for reviewer in ("reviewer-one", "reviewer-two"):
+                        writer.writerow({
+                            "reviewer_id": reviewer, "blind_draft_id": draft_id,
+                            **{field: "3" for field in RATING_FIELDS},
+                        })
+            report = validate_content_ratings(ratings, manifest)
+            agreement = report["inter_rater_agreement"]["relevance"]
+            self.assertEqual(agreement["paired_ratings"], 2)
+            self.assertEqual(agreement["exact_agreement"], 1.0)
+            self.assertIsNone(agreement["cohens_kappa_unweighted_macro"])
+            self.assertIsNone(agreement["cohens_kappa_quadratic_weighted_macro"])
+
 
 if __name__ == "__main__":
     unittest.main()
