@@ -27,6 +27,10 @@ template uses the same opaque draft IDs as the packet filenames.
    manifest. Publish only reviewed aggregate results and disclose the number
    of briefs, drafts, reviewers, missing ratings, and analysis choices.
 
+## Calibration and adjudication
+
+Follow the staged procedure in [CONTENT_REVIEW_CALIBRATION.md](CONTENT_REVIEW_CALIBRATION.md) before formal scoring. Do not describe reviewers as calibrated until the independent pilot, discussion, and rubric freeze have actually occurred.
+
 ## Limits of blinding
 
 Opaque filenames and packet separation prevent direct disclosure of the
