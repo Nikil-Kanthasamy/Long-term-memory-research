@@ -56,7 +56,7 @@ class ContentEvaluationTests(unittest.TestCase):
             )
             self.assertIn("unsupported_claims uses the opposite direction", packet_text)
             self.assertIn("1 = no identifiable", packet_text)
-            self.assertIn("5 = pervasive unsupported claims", packet_text)
+            self.assertIn("5 = pervasive unsupported\\nclaims", packet_text)
             self.assertNotIn("memory_plus_review", packet_text)
             self.assertNotIn("no_memory", packet_text)
             with (packet / "ratings_template.csv").open(encoding="utf-8") as handle:
