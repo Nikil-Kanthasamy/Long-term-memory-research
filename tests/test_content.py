@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -7,11 +9,19 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from src.ltm.cli import main
-from src.ltm.content import CONTENT_TYPES, LENGTH_TOKEN_BUDGETS, build_content_prompt, create_content, editorial_review, revise_content
+from src.ltm.content import CONTENT_TYPES, LENGTH_TOKEN_BUDGETS, build_content_prompt, create_content, editorial_review, revise_content, write_content
 from src.ltm.store import MemoryStore
 
 
 class ContentCreationTests(unittest.TestCase):
+    def test_generated_content_file_has_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nested" / "draft.md"
+            write_content("Private generated draft", path)
+            self.assertEqual(path.read_text(encoding="utf-8"), "Private generated draft\\n")
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
     def test_supported_content_formats(self):
         self.assertEqual(set(CONTENT_TYPES), {"blog", "article", "social", "email", "newsletter", "report", "script", "product"})
 
