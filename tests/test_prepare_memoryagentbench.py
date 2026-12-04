@@ -1,4 +1,7 @@
+import os
+import stat
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,6 +26,26 @@ def row(source, context, questions, answers):
 
 
 class MemoryAgentBenchPreparationTests(unittest.TestCase):
+    def test_prepared_benchmark_output_uses_private_permissions(self):
+        from unittest.mock import patch
+        from prepare_memoryagentbench import main
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            destination = Path(directory) / "prepared.jsonl"
+            source.write_text(
+                __import__("json").dumps(row(
+                    "eventqa_demo", "A. B.", ["Q1"], [["A1"]]
+                )) + "\n",
+                encoding="utf-8",
+            )
+            with patch("sys.argv", [
+                "prepare_memoryagentbench.py", str(source),
+                "--split", "Accurate_Retrieval", "--output", str(destination),
+            ]):
+                main()
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+
     def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
         sentences = ["one", "two", "three", "four"]
         chunks = chunk_text_into_sentences(
