@@ -42,6 +42,8 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertTrue((packet / "ratings_template.csv").exists())
             self.assertTrue((packet / "README.txt").exists())
             self.assertTrue((packet / "RUBRIC.md").exists())
+            self.assertTrue((Path(tmp) / "adjudications_template.csv").exists())
+            self.assertFalse((packet / "adjudications_template.csv").exists())
             packet_drafts = sorted((packet / "drafts").glob("*.md"))
             self.assertEqual(len(packet_drafts), 3)
             self.assertEqual(
