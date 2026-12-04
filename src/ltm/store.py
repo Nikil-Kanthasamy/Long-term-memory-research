@@ -293,6 +293,23 @@ class MemoryStore:
                        (user_id, int(turn_id)))
             return True
 
+    def delete_user_data(self, user_id):
+        """Erase every local turn and memory for one user in a single transaction.
+
+        This affects only the live database. Backups, exported files, provider-side
+        copies, and filesystem snapshots must be handled separately.
+        """
+        with self.connect() as db:
+            memory_count = db.execute(
+                "SELECT COUNT(*) FROM memories WHERE user_id=?", (user_id,)
+            ).fetchone()[0]
+            turn_count = db.execute(
+                "SELECT COUNT(*) FROM turns WHERE user_id=?", (user_id,)
+            ).fetchone()[0]
+            db.execute("DELETE FROM memories WHERE user_id=?", (user_id,))
+            db.execute("DELETE FROM turns WHERE user_id=?", (user_id,))
+            return {"memories_deleted": int(memory_count), "turns_deleted": int(turn_count)}
+
     def search_turns(self, user_id, query, limit=5):
         query_terms = set(_terms(query))
         with self.connect() as db:
