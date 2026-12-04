@@ -36,6 +36,44 @@ class LocalArtifactInventoryTests(unittest.TestCase):
             self.assertNotIn("secret answer", rendered)
             self.assertNotIn("private", rendered)
 
+    def test_inventory_classifies_backups_reports_and_generated_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            names = [
+                "memory-backup.sqlite3",
+                "evaluation-report.json",
+                "content-draft.md",
+                "run.manifest.json",
+                "live-memory.sqlite3",
+            ]
+            for name in names:
+                (root / name).write_text("private", encoding="utf-8")
+            report = inventory_roots([root])
+            by_name = {Path(item["path"]).name: item["category"]
+                       for item in report["artifacts"]}
+            self.assertEqual(by_name["memory-backup.sqlite3"], "database-backup")
+            self.assertEqual(by_name["evaluation-report.json"], "evaluation-report")
+            self.assertEqual(by_name["content-draft.md"], "generated-content")
+            self.assertEqual(by_name["run.manifest.json"], "manifest-or-score-sidecar")
+            self.assertEqual(by_name["live-memory.sqlite3"], "live-or-checkpoint-database")
+
+    def test_inventory_does_not_traverse_symlinked_directories(self):
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "scan"
+            outside = Path(directory) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (outside / "predictions.jsonl").write_text("private", encoding="utf-8")
+            link = root / "linked-directory"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlink creation not permitted")
+            report = inventory_roots([root])
+            self.assertEqual(report["file_count"], 0)
+
     def test_inventory_does_not_follow_symlinked_files(self):
         if not hasattr(os, "symlink"):
             self.skipTest("symlinks unavailable")
