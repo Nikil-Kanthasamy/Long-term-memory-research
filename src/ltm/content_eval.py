@@ -123,12 +123,12 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     write_private_text(reviewer_packet / "ratings_template.csv", ratings_text)
     write_private_text(
         reviewer_packet / "README.txt",
-        "BLINDED CONTENT REVIEW PACKET\\n\\n"
+        "BLINDED CONTENT REVIEW PACKET\n\n"
         "Rate each draft using only its opaque draft ID. Do not attempt to infer "
         "or discuss experimental conditions. Enter your reviewer ID and ratings "
         "in ratings_template.csv; duplicate a draft row if multiple ratings are "
         "requested from you. Do not rename draft files or add condition labels. "
-        "Return the completed ratings sheet separately from the drafts.\\n",
+        "Return the completed ratings sheet separately from the drafts.\n",
     )
 
     summary = {
