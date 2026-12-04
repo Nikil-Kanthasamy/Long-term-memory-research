@@ -149,3 +149,100 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         output / "summary.json", json.dumps(summary, indent=2) + "\n"
     )
     return summary
+
+
+def validate_content_ratings(ratings_path, manifest_path, output_path=None):
+    """Validate blinded ratings and write a condition-level aggregate report.
+
+    Scores are integers from 1 to 5; blank cells remain missing. Reviewer notes
+    and reviewer identities are never copied into the aggregate report.
+    """
+    with Path(manifest_path).open(encoding="utf-8") as handle:
+        manifest = [json.loads(line) for line in handle if line.strip()]
+    if not manifest:
+        raise ValueError("Content evaluation manifest must not be empty")
+    mapping = {}
+    for record in manifest:
+        blind_id = record.get("blind_draft_id")
+        case_id = record.get("case_id")
+        condition = record.get("condition")
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (blind_id, case_id, condition)):
+            raise ValueError("Manifest records require draft, case, and condition IDs")
+        if blind_id in mapping:
+            raise ValueError(f"Duplicate draft ID in manifest: {blind_id}")
+        mapping[blind_id] = {"case_id": case_id, "condition": condition}
+
+    required = {"reviewer_id", "blind_draft_id", *RATING_FIELDS}
+    seen = set()
+    scores = {condition: {field: [] for field in RATING_FIELDS}
+              for condition in sorted({item["condition"] for item in mapping.values()})}
+    missing = {condition: {field: 0 for field in RATING_FIELDS} for condition in scores}
+    reviewers = set()
+    row_count = 0
+    with Path(ratings_path).open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+            raise ValueError("Ratings CSV is missing required columns")
+        for line_number, row in enumerate(reader, start=2):
+            reviewer = (row.get("reviewer_id") or "").strip()
+            blind_id = (row.get("blind_draft_id") or "").strip()
+            if not reviewer:
+                raise ValueError(f"Missing reviewer_id on ratings row {line_number}")
+            if blind_id not in mapping:
+                raise ValueError(f"Unknown blind_draft_id on ratings row {line_number}")
+            key = (reviewer, blind_id)
+            if key in seen:
+                raise ValueError(f"Duplicate reviewer/draft rating on row {line_number}")
+            seen.add(key)
+            reviewers.add(reviewer)
+            condition = mapping[blind_id]["condition"]
+            for field in RATING_FIELDS:
+                raw = (row.get(field) or "").strip()
+                if not raw:
+                    missing[condition][field] += 1
+                    continue
+                try:
+                    value = int(raw)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"{field} must be an integer from 1 to 5 on row {line_number}"
+                    ) from exc
+                if str(value) != raw or not 1 <= value <= 5:
+                    raise ValueError(
+                        f"{field} must be an integer from 1 to 5 on row {line_number}"
+                    )
+                scores[condition][field].append(value)
+            row_count += 1
+
+    report = {
+        "schema_version": 1,
+        "ratings_rows": row_count,
+        "reviewer_count": len(reviewers),
+        "draft_count": len(mapping),
+        "missing_rating_cells": sum(sum(fields.values()) for fields in missing.values()),
+        "conditions": {},
+        "notes": [
+            "Blank ratings are missing, never converted to zero.",
+            "Reviewer identities and free-text notes are excluded.",
+            "Unsupported-claims scores are reported as supplied; interpret their direction separately.",
+            "This report is descriptive and does not establish statistical significance.",
+        ],
+    }
+    for condition in scores:
+        report["conditions"][condition] = {
+            field: {
+                "n": len(scores[condition][field]),
+                "missing": missing[condition][field],
+                "mean": (
+                    sum(scores[condition][field]) / len(scores[condition][field])
+                    if scores[condition][field] else None
+                ),
+            }
+            for field in RATING_FIELDS
+        }
+    if output_path is not None:
+        write_private_text(
+            output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\\n"
+        )
+    return report
