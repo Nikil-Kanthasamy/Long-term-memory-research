@@ -7,6 +7,9 @@ review.
 
 ## Scope and protected assets
 
+See [Data Retention Inventory](DATA_RETENTION_INVENTORY.md) for artifact classes,
+typical locations, sensitivity, and operator deletion boundaries.
+
 - User conversation turns and extracted memories, including superseded versions.
 - Embeddings and temporal/supersession metadata linked to those memories.
 - SQLite databases, backup snapshots, restore destinations, and extraction checkpoints.
@@ -42,7 +45,7 @@ review.
 | Malformed backup replaces live data | Restore validates the source and a temporary copy before atomic publication; overwrite requires explicit opt-in. | Test verifies invalid restore preserves an existing destination. A malicious but structurally valid database remains untrusted input and may exploit SQLite or application bugs. |
 | Raw benchmark content leaks through manifests/checkpoints | Manifests and extraction summaries record hashes, counts, configuration, and opaque identifiers rather than raw context/question/answer text. | Tests assert representative private strings are absent. Hashes and metadata can still leak equality, membership, or allow guessing of low-entropy identifiers. |
 | Private per-question scores leak through paired artifacts | Paired sidecars contain hashed question/context identifiers and binary metric values, not source text, answers, or generated predictions. | Sidecar tests verify privacy and integrity binding. Hashes are not anonymization; protect sidecars as research artifacts. |
-| Generated artifacts are readable by other local users or partially written after interruption | Generated drafts, pre-review drafts, content-evaluation manifests and rating files, CLI evaluation reports, LongMemEval hypotheses, benchmark exports/prepared inputs, reader predictions, journals, extraction progress, and reader manifests use owner-only POSIX file mode 0600; relevant writers publish atomically. | Tests verify permissions, replacement of symlink destinations without following the link, UTF-8 output, and absence of temporary files after success. Directory permissions, copies made outside these writers, and non-POSIX ACLs remain host responsibilities. |
+| Generated artifacts are readable by other local users or partially written after interruption | Generated drafts, pre-review drafts, content-evaluation manifests and rating files, CLI evaluation reports, LongMemEval hypotheses, benchmark exports/prepared inputs, reader predictions, request journals, extraction progress, reader manifests, score reports, paired score sidecars, and cross-run comparison reports use owner-only POSIX file mode 0600; their writers publish atomically. | Tests verify permissions, replacement of symlink destinations without following the link, UTF-8 output, and absence of temporary files after success. Directory permissions, copies made outside these writers, and non-POSIX ACLs remain host responsibilities. |
 | Sensitive content leaks through logs or provider errors | Extraction failure logging records the turn ID and exception, not the raw turn body. Gemini HTTP errors expose status only; malformed provider responses are not dumped into exception text. | Regression tests inject private prompts, keys, and provider response text into failures and assert they are absent from surfaced messages. Third-party libraries, debug logging, crash dumps, and host telemetry require separate review. |
 | API credential exposure through source control | `.env` is ignored by Git; the provider client reads `GEMINI_API_KEY` from the process environment and sends it in the request header rather than the URL. | Keep real credentials out of source files and CI logs. Environment/process inspection and host compromise remain outside repository controls. |
 
