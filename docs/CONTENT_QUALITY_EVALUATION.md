@@ -44,7 +44,8 @@ The operator validates the returned ratings against the private manifest:
 python -m src.ltm.cli content rate \
   --ratings completed-ratings.csv \
   --manifest results/content-eval/manifest.jsonl \
-  --output results/content-ratings-summary.json \\\n  --adjudications completed-adjudications.csv
+  --output results/content-ratings-summary.json \\
+  --adjudications completed-adjudications.csv
 ```
 
 The report gives per-condition means after averaging reviewers within each draft, matched-case pairwise differences and deterministic case-level bootstrap intervals. It reports complete-pair and missing-pair counts. For each rating dimension it also reports paired-rating coverage, exact agreement, unweighted Cohen's kappa, and quadratic-weighted Cohen's kappa. With more than two reviewers, kappa values are macro-averaged over overlapping reviewer pairs where defined; undefined kappa is `null`, not zero. These are diagnostics, not proof of reliability. Optional adjudications are supplied separately with `--adjudications`; required columns are `blind_draft_id`, `dimension`, `final_score`, `adjudicator_id`, `decision_date` (YYYY-MM-DD), and `rationale`. Adjudication counts are aggregated separately; final scores never overwrite original ratings or enter condition comparisons. It is written using private local file permissions where supported. The manifest is required to map opaque IDs back to conditions and must never be shared with reviewers.
