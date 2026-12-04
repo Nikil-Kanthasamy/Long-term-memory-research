@@ -151,17 +151,40 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     return summary
 
 
-def validate_content_ratings(ratings_path, manifest_path, output_path=None):
-    """Validate blinded ratings and write a condition-level aggregate report.
+def _bootstrap_mean_interval(values, resamples, seed):
+    """Percentile bootstrap interval over independent case-level differences."""
+    if resamples < 1:
+        raise ValueError("bootstrap_resamples must be at least 1")
+    if not values:
+        return None
+    rng = random.Random(seed)
+    n = len(values)
+    means = sorted(
+        sum(values[rng.randrange(n)] for _ in range(n)) / n
+        for _ in range(resamples)
+    )
+    lower = means[int(0.025 * (resamples - 1))]
+    upper = means[int(0.975 * (resamples - 1))]
+    return {"lower_95": lower, "upper_95": upper}
 
-    Scores are integers from 1 to 5; blank cells remain missing. Reviewer notes
-    and reviewer identities are never copied into the aggregate report.
+
+def validate_content_ratings(ratings_path, manifest_path, output_path=None,
+                             bootstrap_resamples=10000, bootstrap_seed=2026):
+    """Validate ratings and compare conditions using matched case-level drafts.
+
+    Reviewer scores are averaged within each draft first. Draft means are then
+    paired by case_id, so extra reviewers do not inflate the analysis sample.
     """
+    if isinstance(bootstrap_resamples, bool) or not isinstance(bootstrap_resamples, int) or bootstrap_resamples < 1:
+        raise ValueError("bootstrap_resamples must be a positive integer")
+    if isinstance(bootstrap_seed, bool) or not isinstance(bootstrap_seed, int):
+        raise ValueError("bootstrap_seed must be an integer")
     with Path(manifest_path).open(encoding="utf-8") as handle:
         manifest = [json.loads(line) for line in handle if line.strip()]
     if not manifest:
         raise ValueError("Content evaluation manifest must not be empty")
     mapping = {}
+    case_conditions = {}
     for record in manifest:
         blind_id = record.get("blind_draft_id")
         case_id = record.get("case_id")
@@ -171,17 +194,20 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None):
             raise ValueError("Manifest records require draft, case, and condition IDs")
         if blind_id in mapping:
             raise ValueError(f"Duplicate draft ID in manifest: {blind_id}")
+        if condition in case_conditions.setdefault(case_id, {}):
+            raise ValueError("Manifest has more than one draft for a case/condition")
         mapping[blind_id] = {"case_id": case_id, "condition": condition}
+        case_conditions[case_id][condition] = blind_id
 
-    required = {"reviewer_id", "blind_draft_id", *RATING_FIELDS}
-    seen = set()
-    scores = {condition: {field: [] for field in RATING_FIELDS}
-              for condition in sorted({item["condition"] for item in mapping.values()})}
-    missing = {condition: {field: 0 for field in RATING_FIELDS} for condition in scores}
+    conditions = sorted({item["condition"] for item in mapping.values()})
+    draft_values = {blind_id: {field: [] for field in RATING_FIELDS} for blind_id in mapping}
+    missing = {condition: {field: 0 for field in RATING_FIELDS} for condition in conditions}
     reviewers = set()
+    seen = set()
     row_count = 0
     with Path(ratings_path).open(encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
+        required = {"reviewer_id", "blind_draft_id", *RATING_FIELDS}
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
             raise ValueError("Ratings CSV is missing required columns")
         for line_number, row in enumerate(reader, start=2):
@@ -205,44 +231,85 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None):
                 try:
                     value = int(raw)
                 except ValueError as exc:
-                    raise ValueError(
-                        f"{field} must be an integer from 1 to 5 on row {line_number}"
-                    ) from exc
+                    raise ValueError(f"{field} must be an integer from 1 to 5 on row {line_number}") from exc
                 if str(value) != raw or not 1 <= value <= 5:
-                    raise ValueError(
-                        f"{field} must be an integer from 1 to 5 on row {line_number}"
-                    )
-                scores[condition][field].append(value)
+                    raise ValueError(f"{field} must be an integer from 1 to 5 on row {line_number}")
+                draft_values[blind_id][field].append(value)
             row_count += 1
 
+    draft_means = {
+        blind_id: {
+            field: (sum(values) / len(values) if values else None)
+            for field, values in fields.items()
+        }
+        for blind_id, fields in draft_values.items()
+    }
+    condition_summary = {}
+    for condition in conditions:
+        condition_summary[condition] = {}
+        for field in RATING_FIELDS:
+            values = [
+                draft_means[blind_id][field]
+                for blind_id, meta in mapping.items()
+                if meta["condition"] == condition and draft_means[blind_id][field] is not None
+            ]
+            condition_summary[condition][field] = {
+                "drafts_rated": len(values),
+                "missing_rating_rows": missing[condition][field],
+                "mean_of_draft_means": sum(values) / len(values) if values else None,
+            }
+
+    comparisons = {}
+    for left_index, left in enumerate(conditions):
+        for right in conditions[left_index + 1:]:
+            key = f"{right}_minus_{left}"
+            comparisons[key] = {}
+            for field in RATING_FIELDS:
+                differences = []
+                complete_cases = 0
+                for case_id, by_condition in case_conditions.items():
+                    left_id, right_id = by_condition.get(left), by_condition.get(right)
+                    if left_id is None or right_id is None:
+                        continue
+                    left_score = draft_means[left_id][field]
+                    right_score = draft_means[right_id][field]
+                    if left_score is None or right_score is None:
+                        continue
+                    complete_cases += 1
+                    differences.append(right_score - left_score)
+                interval = _bootstrap_mean_interval(
+                    differences, bootstrap_resamples,
+                    bootstrap_seed + left_index * 1009 + conditions.index(right) * 9176 + RATING_FIELDS.index(field),
+                )
+                comparisons[key][field] = {
+                    "n_matched_cases": len(differences),
+                    "cases_missing_or_unrated": len(case_conditions) - complete_cases,
+                    "mean_paired_difference": sum(differences) / len(differences) if differences else None,
+                    "bootstrap_95_percentile_interval": interval,
+                }
+
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "ratings_rows": row_count,
         "reviewer_count": len(reviewers),
         "draft_count": len(mapping),
+        "case_count": len(case_conditions),
         "missing_rating_cells": sum(sum(fields.values()) for fields in missing.values()),
-        "conditions": {},
+        "aggregation": "reviewer mean per draft, then paired draft means per case",
+        "bootstrap": {"resamples": bootstrap_resamples, "seed": bootstrap_seed,
+                      "unit": "matched case-level paired differences"},
+        "conditions": condition_summary,
+        "matched_condition_comparisons": comparisons,
         "notes": [
             "Blank ratings are missing, never converted to zero.",
-            "Reviewer identities and free-text notes are excluded.",
-            "Unsupported-claims scores are reported as supplied; interpret their direction separately.",
-            "This report is descriptive and does not establish statistical significance.",
+            "Reviewer identities, case IDs, blind draft IDs, and free-text notes are excluded.",
+            "Each draft contributes one mean regardless of how many reviewers rated it.",
+            "Pairwise differences are right-hand condition minus left-hand condition.",
+            "Bootstrap intervals resample matched cases, not reviewer rows or individual drafts.",
+            "Unsupported-claims scores are reported in their supplied scale direction; reviewers must define whether higher means more or fewer unsupported claims.",
+            "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
         ],
     }
-    for condition in scores:
-        report["conditions"][condition] = {
-            field: {
-                "n": len(scores[condition][field]),
-                "missing": missing[condition][field],
-                "mean": (
-                    sum(scores[condition][field]) / len(scores[condition][field])
-                    if scores[condition][field] else None
-                ),
-            }
-            for field in RATING_FIELDS
-        }
     if output_path is not None:
-        write_private_text(
-            output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n"
-        )
+        write_private_text(output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report
