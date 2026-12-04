@@ -39,7 +39,10 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         raise ValueError("cases must not be empty")
     output = Path(output_dir)
     drafts_dir = output / "drafts"
+    reviewer_packet = output / "reviewer_packet"
+    reviewer_drafts_dir = reviewer_packet / "drafts"
     drafts_dir.mkdir(parents=True, exist_ok=True)
+    reviewer_drafts_dir.mkdir(parents=True, exist_ok=True)
     records = []
     total_conditions = 3 if include_review else 2
     blind_ids = [f"D{number:04d}" for number in range(1, len(cases) * total_conditions + 1)]
@@ -90,9 +93,11 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 )
                 record["editorial_review"] = review
                 record["pre_review_draft_file"] = f"intermediate/{pre_review_filename}"
-            write_private_text(
-                drafts_dir / filename, final_content.rstrip() + "\n"
-            )
+            # Keep the reviewer-facing packet physically separate from the
+            # provenance manifest and operator summary in the output root.
+            draft_text = final_content.rstrip() + "\n"
+            write_private_text(drafts_dir / filename, draft_text)
+            write_private_text(reviewer_drafts_dir / filename, draft_text)
             record["review_applied"] = condition == "memory_plus_review"
             records.append(record)
 
@@ -113,7 +118,18 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     writer.writeheader()
     for blind_id in rating_ids:
         writer.writerow({"reviewer_id": "", "blind_draft_id": blind_id})
-    write_private_text(output / "ratings_template.csv", ratings_buffer.getvalue())
+    ratings_text = ratings_buffer.getvalue()
+    write_private_text(output / "ratings_template.csv", ratings_text)
+    write_private_text(reviewer_packet / "ratings_template.csv", ratings_text)
+    write_private_text(
+        reviewer_packet / "README.txt",
+        "BLINDED CONTENT REVIEW PACKET\\n\\n"
+        "Rate each draft using only its opaque draft ID. Do not attempt to infer "
+        "or discuss experimental conditions. Enter your reviewer ID and ratings "
+        "in ratings_template.csv; duplicate a draft row if multiple ratings are "
+        "requested from you. Do not rename draft files or add condition labels. "
+        "Return the completed ratings sheet separately from the drafts.\\n",
+    )
 
     summary = {
         "cases": len(cases),
@@ -122,6 +138,8 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         "rating_fields": list(RATING_FIELDS),
         "rating_order_seed": random_seed,
         "manifest_is_private": True,
+        "reviewer_packet": "reviewer_packet/",
+        "reviewer_packet_excludes_manifest": True,
         "note": (
             "No quality scores are inferred. Complete ratings_template.csv with "
             "blinded human ratings; duplicate rows for additional reviewers."
