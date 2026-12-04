@@ -41,6 +41,7 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertTrue(summary["reviewer_packet_excludes_manifest"])
             self.assertTrue((packet / "ratings_template.csv").exists())
             self.assertTrue((packet / "README.txt").exists())
+            self.assertTrue((packet / "RUBRIC.md").exists())
             packet_drafts = sorted((packet / "drafts").glob("*.md"))
             self.assertEqual(len(packet_drafts), 3)
             self.assertEqual(
@@ -53,6 +54,9 @@ class ContentEvaluationTests(unittest.TestCase):
                 path.read_text(encoding="utf-8") for path in packet.rglob("*")
                 if path.is_file()
             )
+            self.assertIn("unsupported_claims uses the opposite direction", packet_text)
+            self.assertIn("1 = no identifiable", packet_text)
+            self.assertIn("5 = pervasive unsupported claims", packet_text)
             self.assertNotIn("memory_plus_review", packet_text)
             self.assertNotIn("no_memory", packet_text)
             with (packet / "ratings_template.csv").open(encoding="utf-8") as handle:
