@@ -15,6 +15,8 @@ def main():
     search = sub.add_parser("search"); search.add_argument("--user", required=True); search.add_argument("--query", required=True)
     ask = sub.add_parser("ask"); ask.add_argument("--user", required=True); ask.add_argument("--question", required=True)
     gen = sub.add_parser("generate"); gen.add_argument("--user", required=True); gen.add_argument("--prompt", required=True)
+    gen.add_argument("--no-memory", action="store_true",
+                     help="Skip memory retrieval and send only the task to Gemini")
     forget = sub.add_parser("forget"); forget.add_argument("--user", required=True); forget.add_argument("--memory-id", required=True, type=int)
     forget_turn = sub.add_parser("forget-turn", help="Erase a raw conversation turn and its derived memory lineage")
     forget_turn.add_argument("--user", required=True); forget_turn.add_argument("--turn-id", required=True, type=int)
@@ -60,7 +62,7 @@ def main():
             print(f"[{item['id']}] ({item['category']}, score={item['score']:.3f}) {item['content']}")
     elif args.command == "ask": print(answer(store, args.user, args.question, top_k()))
     elif args.command == "generate":
-        memories = retrieve(store, args.user, args.prompt, top_k())
+        memories = [] if args.no_memory else retrieve(store, args.user, args.prompt, top_k())
         import json
         context = json.dumps(
             [m["content"] for m in memories], ensure_ascii=False
