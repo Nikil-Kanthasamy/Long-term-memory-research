@@ -297,5 +297,74 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertIsNone(agreement["cohens_kappa_quadratic_weighted_macro"])
 
 
+    def test_adjudications_are_validated_and_reported_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "blind_draft_id": "D1", "case_id": "case-a", "condition": "memory"
+            }) + "\n", encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                for reviewer, score in (("r1-private", "2"), ("r2-private", "4")):
+                    writer.writerow({
+                        "reviewer_id": reviewer, "blind_draft_id": "D1",
+                        **{field: score for field in RATING_FIELDS},
+                    })
+            adjudications = Path(tmp) / "adjudications.csv"
+            adjudication_fields = [
+                "blind_draft_id", "dimension", "final_score",
+                "adjudicator_id", "decision_date", "rationale",
+            ]
+            with adjudications.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=adjudication_fields)
+                writer.writeheader()
+                writer.writerow({
+                    "blind_draft_id": "D1", "dimension": "relevance",
+                    "final_score": "3", "adjudicator_id": "adjudicator-private",
+                    "decision_date": "2026-12-04", "rationale": "Resolved using brief requirements",
+                })
+            report = validate_content_ratings(ratings, manifest, adjudications_path=adjudications)
+            self.assertEqual(report["adjudications"]["records"], 1)
+            self.assertEqual(report["adjudications"]["by_dimension"]["relevance"], 1)
+            self.assertEqual(report["conditions"]["memory"]["relevance"]["mean"], 3)
+            serialized = json.dumps(report)
+            self.assertNotIn("adjudicator-private", serialized)
+            self.assertNotIn("Resolved using brief", serialized)
+            self.assertNotIn("r1-private", serialized)
+
+    def test_adjudications_reject_duplicates_and_invalid_scores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "blind_draft_id": "D1", "case_id": "case-a", "condition": "memory"
+            }) + "\n", encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+            adjudications = Path(tmp) / "adjudications.csv"
+            fields = ["blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"]
+            row = {
+                "blind_draft_id": "D1", "dimension": "relevance", "final_score": "3",
+                "adjudicator_id": "a1", "decision_date": "2026-12-04", "rationale": "Reason",
+            }
+            def validate(rows):
+                with adjudications.open("w", encoding="utf-8", newline="") as handle:
+                    writer = csv.DictWriter(handle, fieldnames=fields)
+                    writer.writeheader()
+                    writer.writerows(rows)
+                return validate_content_ratings(ratings, manifest, adjudications_path=adjudications)
+            with self.assertRaisesRegex(ValueError, "Duplicate adjudication"):
+                validate([row, row])
+            with self.assertRaisesRegex(ValueError, "integer from 1 to 5"):
+                validate([{**row, "final_score": "9"}])
+            with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
+                validate([{**row, "decision_date": "yesterday"}])
+
+
 if __name__ == "__main__":
     unittest.main()
