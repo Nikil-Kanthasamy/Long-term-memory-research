@@ -644,10 +644,12 @@ def validate_checkpoint_rows(prepared, rows, conditions, top_k=5,
                             max_contexts=1, limit_per_context=1):
     """Reject stale, foreign, or malformed checkpoint rows before resuming."""
     expected = {}
+    expected_order = []
     for identity, metadata, _prompt in iter_requests(
         prepared, conditions, top_k, max_contexts, limit_per_context
     ):
         expected[identity] = metadata
+        expected_order.append(identity)
 
     seen = set()
     for row_number, row in enumerate(rows, start=1):
@@ -691,6 +693,12 @@ def validate_checkpoint_rows(prepared, rows, conditions, top_k=5,
             raise ValueError(
                 f"checkpoint row {row_number}: source does not match prepared QA identity"
             )
+    actual_order = [prediction_key(row) for row in rows]
+    if actual_order != expected_order[:len(actual_order)]:
+        raise ValueError(
+            "checkpoint rows are not a prefix of the deterministic prepared request order; "
+            "restore the original checkpoint or use a new output path"
+        )
     return seen
 
 
@@ -875,6 +883,25 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
         },
         "python_version": sys.version.split()[0],
     }
+    expected_rows_by_condition = {
+        condition: 0 for condition in args.conditions
+    }
+    for _identity, metadata, _prompt in iter_requests(
+        load_jsonl(prepared_path), args.conditions, args.top_k,
+        args.max_contexts, args.limit_per_context,
+    ):
+        expected_rows_by_condition[metadata["condition"]] += 1
+    expected_prediction_rows = sum(expected_rows_by_condition.values())
+    actual_rows_by_condition = {
+        condition: counts.get(condition, 0) for condition in args.conditions
+    }
+    if len(predictions) != expected_prediction_rows or actual_rows_by_condition != expected_rows_by_condition:
+        raise ValueError(
+            "cannot write a completed experiment manifest: prediction checkpoint "
+            f"coverage is {len(predictions)}/{expected_prediction_rows} rows; "
+            "resume the missing requests before finalizing"
+        )
+
     extraction_summary = None
     if "ltm_extracted_memory" in args.conditions:
         prepared_rows = load_jsonl(prepared_path)
@@ -890,7 +917,11 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
         "execution": {
             "resumed": bool(resumed),
             "prediction_rows": len(predictions),
+            "expected_prediction_rows": expected_prediction_rows,
+            "is_complete": True,
+            "prediction_coverage_fraction": 1.0,
             "prediction_rows_by_condition": counts,
+            "expected_prediction_rows_by_condition": expected_rows_by_condition,
             "prediction_output_sha256": sha256_file(prediction_path),
             "preflight_plan": plan,
             "manifest_path": str(manifest_path),
