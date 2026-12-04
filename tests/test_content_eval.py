@@ -136,7 +136,7 @@ class ContentEvaluationTests(unittest.TestCase):
             saved = output.read_text(encoding="utf-8")
             self.assertNotIn("reviewer-secret", saved)
             self.assertNotIn("private reviewer note", saved)
-            self.assertEqual(json.loads(saved)["schema_version"], 1)
+            self.assertEqual(json.loads(saved)["schema_version"], 2)
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
 
