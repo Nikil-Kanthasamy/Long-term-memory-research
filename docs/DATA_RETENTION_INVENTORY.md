@@ -1,6 +1,6 @@
 # Data Retention Inventory
 
-**Status:** operator guide for the research branch; not an automated deletion system.
+**Status:** operator guide for the research branch; includes a read-only local metadata scanner, not an automated deletion system.
 
 This inventory separates live application records from exported artifacts and copies
 held by external systems. Paths below are defaults or common conventions; CLI
@@ -27,6 +27,24 @@ restore, or evaluation is using it.
 | Logs, temporary files, caches and copied exports | Host-specific paths, CI logs, editor backups, sync folders and removable media | Variable, potentially high | This repository does not discover or erase these locations. Apply host, CI, sync-provider and media-retention policies separately. |
 | Hosted model-provider request/response records | Configured Gemini endpoint and provider account | Potentially very high: prompts, retrieved memories, source text and generated outputs | Governed by provider terms, account settings, region, retention and deletion mechanisms. Local deletion does not delete provider-side records. Verify provider policy independently. |
 
+## Read-only local inventory
+
+The repository includes `scripts/inventory_local_artifacts.py`. Supply each local
+file or directory explicitly; the scanner does not search the entire machine:
+
+```bash
+python scripts/inventory_local_artifacts.py --root data --root results
+python scripts/inventory_local_artifacts.py --root results --output results/artifact-inventory.json
+```
+
+It reports paths, categories, sizes, modification timestamps, POSIX mode bits,
+and symlink status. It does not open artifact contents, hash files, delete or move
+anything, or discover provider-side/cloud copies. The report includes full local
+paths, so treat both stdout and any saved inventory as potentially sensitive.
+The scanner does not traverse symlinked directories; symlink entries are reported
+without following their targets. Classification is heuristic and should be
+reviewed before using it to make deletion decisions.
+
 ## Operational deletion procedure
 
 1. Identify the exact user, run, study, and artifact paths in scope. Record the owner
@@ -46,7 +64,7 @@ restore, or evaluation is using it.
 
 ## Important limitations
 
-- There is no universal artifact-discovery or artifact-erasure command.
+- There is no universal artifact-discovery or artifact-erasure command. The local scanner only inventories explicitly supplied paths and cannot discover all copies.
 - `forget-user` purges only the selected user's rows from the live configured
   SQLite database. It does not traverse the filesystem or enumerate other DB copies.
 - POSIX mode `0600` and atomic replacement reduce accidental local exposure and
