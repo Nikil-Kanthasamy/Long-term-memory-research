@@ -539,6 +539,8 @@ def atomic_write_text(path, content):
     )
     temporary = Path(temporary_name)
     try:
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(content)
             handle.flush()
@@ -573,6 +575,8 @@ def atomic_append_jsonl(path, row):
     )
     temporary = Path(temporary_name)
     try:
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(previous)
             handle.write(encoded)
