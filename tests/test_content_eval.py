@@ -92,6 +92,7 @@ class ContentEvaluationTests(unittest.TestCase):
                     Path(tmp) / "manifest.jsonl",
                     Path(tmp) / "ratings_template.csv",
                     Path(tmp) / "summary.json",
+                    *[path for path in packet.rglob("*") if path.is_file()],
                 ]
                 for artifact in private_artifacts:
                     with self.subTest(artifact=artifact.name):
