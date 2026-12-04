@@ -252,7 +252,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertEqual(reader.resolve_code_revision("b" * 40), "b" * 40)
         with patch.dict(os.environ, {}, clear=True), patch.object(
             reader.subprocess, "run",
-            return_value=SimpleNamespace(stdout=("c" * 40) + "\\n"),
+            return_value=SimpleNamespace(stdout=("c" * 40)),
         ) as run:
             self.assertEqual(reader.resolve_code_revision(), "c" * 40)
             run.assert_called_once()
