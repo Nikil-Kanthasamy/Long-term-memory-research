@@ -82,6 +82,8 @@ This repository contains several related research tracks. They must not be colla
 
 **Release gate:** complete paired predictions for every included QA key under every condition, valid official scoring, transparent exclusions, and no benchmark text in public artifacts.
 
+- **Implemented (5 Dec 2026):** strengthened MemoryAgentBench reader provenance for local runs. The run manifest now resolves the source revision in priority order from an explicit `--code-revision`, GitHub Actions `GITHUB_SHA`, or local Git `HEAD`, and records a SHA-256 fingerprint of the exact reader script. If Git metadata is unavailable, it explicitly retains `not-recorded` rather than inventing a revision. Added deterministic tests for resolution precedence, missing Git metadata, and script fingerprinting. This is provenance-only; it does not invoke the benchmark model or alter predictions.
+
 ### D. Evaluate memory-aware content creation
 
 **Existing capability:** blog, article, social, email, newsletter, report, script, and product-description formats; memory retrieval can be disabled; drafts can be revised and editorially reviewed.
