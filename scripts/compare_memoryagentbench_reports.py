@@ -91,6 +91,33 @@ def compatibility_signature(report, compare_bootstrap=True):
         or any(char not in "0123456789abcdef" for char in scorer_sha256)
     ):
         raise IncompatibleReportsError("scorer provenance SHA-256 is invalid")
+    reader_configuration = _required(
+        reproducibility, "reader_configuration", "reproducibility"
+    )
+    reader_fields = (
+        "model", "code_revision", "reader_script_sha256", "top_k",
+        "reader_system_prompt_sha256", "extraction_system_prompt_sha256",
+        "retrieval", "generation", "token_estimator",
+    )
+    for field in reader_fields:
+        _required(reader_configuration, field, "reader configuration provenance")
+    for field in (
+        "reader_script_sha256", "reader_system_prompt_sha256",
+        "extraction_system_prompt_sha256",
+    ):
+        value = reader_configuration[field]
+        if (
+            not isinstance(value, str) or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
+        ):
+            raise IncompatibleReportsError(
+                f"reader configuration {field} must be a lowercase SHA-256 fingerprint"
+            )
+    if (
+        not isinstance(reader_configuration["code_revision"], str)
+        or not reader_configuration["code_revision"].strip()
+    ):
+        raise IncompatibleReportsError("reader code revision provenance is invalid")
     for field in ("max_contexts", "limit_per_context", "prepared_contexts_in_scope", "prepared_questions_in_scope"):
         _required(scope, field, "reader evaluation scope")
     if scope["max_contexts"] != manifest["max_contexts"] or scope["limit_per_context"] != manifest["limit_per_context"]:
@@ -114,6 +141,13 @@ def compatibility_signature(report, compare_bootstrap=True):
         },
         "coverage": _coverage_signature(report),
         "conditions": sorted(report["conditions"]),
+        "reader_protocol": {
+            key: reader_configuration[key] for key in (
+                "model", "code_revision", "reader_script_sha256", "top_k",
+                "reader_system_prompt_sha256", "extraction_system_prompt_sha256",
+                "retrieval", "generation", "token_estimator",
+            )
+        },
         "scorer": {
             "sha256": scorer_sha256,
             **{
