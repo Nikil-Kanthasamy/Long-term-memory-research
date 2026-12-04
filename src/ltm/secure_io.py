@@ -20,8 +20,6 @@ def write_private_text(path, text):
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, destination)
-        if os.name == "posix":
-            os.chmod(destination, 0o600)
     except BaseException:
         try:
             os.close(descriptor)
