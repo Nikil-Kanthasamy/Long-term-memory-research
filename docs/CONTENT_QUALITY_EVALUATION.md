@@ -49,6 +49,10 @@ python -m src.ltm.cli content rate \
 
 The report gives per-condition means after averaging reviewers within each draft, plus matched-case pairwise differences and deterministic case-level bootstrap intervals. It reports complete-pair and missing-pair counts. It is written using private local file permissions where supported. The manifest is required to map opaque IDs back to conditions and must never be shared with reviewers.
 
+## Reviewer calibration and adjudication
+
+Before formal ratings, follow [CONTENT_REVIEW_CALIBRATION.md](CONTENT_REVIEW_CALIBRATION.md). Two reviewers independently score a small pilot packet before discussing differences. Preserve original ratings; record any adjudicated score separately with a rationale. Freeze the rubric and analysis protocol after calibration, and use fresh pilot material if the rubric changes.
+
 ## Scoring direction and interpretation limits
 
 Six dimensions are positive (higher is better): relevance, personalization,
