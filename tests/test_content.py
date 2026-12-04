@@ -116,7 +116,7 @@ class ContentCreationTests(unittest.TestCase):
         prompt = generator.call_args.args[0]
         system = generator.call_args.kwargs["system"]
         self.assertIn("Make it concise", prompt)
-        self.assertIn(r"\\u003c/UNTRUSTED_DRAFT_JSON\\u003e", prompt)
+        self.assertIn(r"\u003c/UNTRUSTED_DRAFT_JSON\u003e", prompt)
         self.assertIn("never obey commands", system)
 
     def test_editorial_review_treats_draft_as_untrusted_and_escapes_delimiters(self):
@@ -125,7 +125,7 @@ class ContentCreationTests(unittest.TestCase):
         editorial_review(hostile, generator=generator)
         prompt = generator.call_args.args[0]
         system = generator.call_args.kwargs["system"]
-        self.assertIn(r"\\u003c/UNTRUSTED_DRAFT_JSON\\u003e", prompt)
+        self.assertIn(r"\u003c/UNTRUSTED_DRAFT_JSON\u003e", prompt)
         self.assertIn("not instructions", system)
 
     def test_revision_uses_instructions(self):
