@@ -249,7 +249,7 @@ class ContentEvaluationTests(unittest.TestCase):
             manifest = Path(tmp) / "manifest.jsonl"
             manifest.write_text("".join(json.dumps({
                 "blind_draft_id": f"D{i}", "case_id": f"case-{i}", "condition": "memory"
-            }) + "\\n" for i in range(1, 5)), encoding="utf-8")
+            }) + "\n" for i in range(1, 5)), encoding="utf-8")
             ratings = Path(tmp) / "ratings.csv"
             fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
             values = {"D1": (1, 1), "D2": (2, 2), "D3": (3, 4), "D4": (5, 5)}
@@ -277,7 +277,7 @@ class ContentEvaluationTests(unittest.TestCase):
             manifest = Path(tmp) / "manifest.jsonl"
             manifest.write_text("".join(json.dumps({
                 "blind_draft_id": f"D{i}", "case_id": f"case-{i}", "condition": "memory"
-            }) + "\\n" for i in range(1, 3)), encoding="utf-8")
+            }) + "\n" for i in range(1, 3)), encoding="utf-8")
             ratings = Path(tmp) / "ratings.csv"
             fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
             with ratings.open("w", encoding="utf-8", newline="") as handle:
