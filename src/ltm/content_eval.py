@@ -1,5 +1,6 @@
 """Controlled content-generation comparisons and human-rating templates."""
 import csv
+import datetime
 import io
 import json
 import random
@@ -286,8 +287,54 @@ def _inter_rater_agreement(reviewer_values, fields):
     return result
 
 
+
+def _validate_adjudications(path, mapping):
+    """Validate separate adjudication records; never alter original ratings."""
+    if path is None:
+        return {"records": 0, "by_dimension": {field: 0 for field in RATING_FIELDS}}
+    counts = {field: 0 for field in RATING_FIELDS}
+    seen = set()
+    rows = 0
+    required = {"blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"}
+    with Path(path).open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+            raise ValueError("Adjudications CSV is missing required columns")
+        for line_number, row in enumerate(reader, start=2):
+            blind_id = (row.get("blind_draft_id") or "").strip()
+            dimension = (row.get("dimension") or "").strip()
+            adjudicator = (row.get("adjudicator_id") or "").strip()
+            decision_date = (row.get("decision_date") or "").strip()
+            rationale = (row.get("rationale") or "").strip()
+            if blind_id not in mapping:
+                raise ValueError(f"Unknown adjudication draft ID on row {line_number}")
+            if dimension not in RATING_FIELDS:
+                raise ValueError(f"Unknown adjudication dimension on row {line_number}")
+            if not adjudicator or not rationale:
+                raise ValueError(f"Adjudicator and rationale are required on row {line_number}")
+            try:
+                datetime.date.fromisoformat(decision_date)
+            except ValueError as exc:
+                raise ValueError(f"decision_date must be YYYY-MM-DD on row {line_number}") from exc
+            raw_score = (row.get("final_score") or "").strip()
+            try:
+                score = int(raw_score)
+            except ValueError as exc:
+                raise ValueError(f"final_score must be an integer from 1 to 5 on row {line_number}") from exc
+            if str(score) != raw_score or not 1 <= score <= 5:
+                raise ValueError(f"final_score must be an integer from 1 to 5 on row {line_number}")
+            key = (blind_id, dimension)
+            if key in seen:
+                raise ValueError(f"Duplicate adjudication for draft/dimension on row {line_number}")
+            seen.add(key)
+            counts[dimension] += 1
+            rows += 1
+    return {"records": rows, "by_dimension": counts}
+
+
 def validate_content_ratings(ratings_path, manifest_path, output_path=None,
-                             bootstrap_resamples=10000, bootstrap_seed=2026):
+                             bootstrap_resamples=10000, bootstrap_seed=2026,
+                             adjudications_path=None):
     """Validate ratings and compare conditions using matched case-level drafts.
 
     Reviewer scores are averaged within each draft first. Draft means are then
@@ -360,6 +407,8 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                 reviewer_values[blind_id][reviewer][field] = value
             row_count += 1
 
+    adjudication_summary = _validate_adjudications(adjudications_path, mapping)
+
     draft_means = {
         blind_id: {
             field: (sum(values) / len(values) if values else None)
@@ -424,6 +473,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                       "unit": "matched case-level paired differences"},
         "conditions": condition_summary,
         "inter_rater_agreement": _inter_rater_agreement(reviewer_values, RATING_FIELDS),
+        "adjudications": adjudication_summary,
         "matched_condition_comparisons": comparisons,
         "notes": [
             "Blank ratings are missing, never converted to zero.",
@@ -432,6 +482,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             "Pairwise differences are right-hand condition minus left-hand condition.",
             "Bootstrap intervals resample matched cases, not reviewer rows or individual drafts.",
             "Unsupported-claims scores are adverse: higher means more unsupported claims and worse performance; do not reverse this scale when interpreting condition differences.",
+            "Adjudicated scores are reported as separate counts and never replace original reviewer ratings or enter agreement calculations.",
             "Inter-rater agreement uses all overlapping reviewer pairs per dimension; kappa values are macro-averaged across reviewer pairs where defined.",
             "Quadratic-weighted kappa treats the 1-5 scores as ordinal; kappa is undefined for some degenerate marginal distributions and is reported as null in those cases.",
             "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
