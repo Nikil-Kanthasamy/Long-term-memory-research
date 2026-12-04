@@ -47,7 +47,7 @@ python -m src.ltm.cli content rate \
   --output results/content-ratings-summary.json
 ```
 
-The report gives per-condition means after averaging reviewers within each draft, plus matched-case pairwise differences and deterministic case-level bootstrap intervals. It reports complete-pair and missing-pair counts. It is written using private local file permissions where supported. The manifest is required to map opaque IDs back to conditions and must never be shared with reviewers.
+The report gives per-condition means after averaging reviewers within each draft, matched-case pairwise differences and deterministic case-level bootstrap intervals. It reports complete-pair and missing-pair counts. For each rating dimension it also reports paired-rating coverage, exact agreement, unweighted Cohen's kappa, and quadratic-weighted Cohen's kappa. With more than two reviewers, kappa values are macro-averaged over overlapping reviewer pairs where defined; undefined kappa is `null`, not zero. These are diagnostics, not proof of reliability. It is written using private local file permissions where supported. The manifest is required to map opaque IDs back to conditions and must never be shared with reviewers.
 
 ## Reviewer calibration and adjudication
 
