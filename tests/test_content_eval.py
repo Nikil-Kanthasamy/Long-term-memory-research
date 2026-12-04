@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from src.ltm.content_eval import load_content_cases, run_content_evaluation
+from src.ltm.content_eval import (\n    load_content_cases, run_content_evaluation, validate_content_ratings, RATING_FIELDS,\n)
 
 
 class ContentEvaluationTests(unittest.TestCase):
@@ -97,6 +97,72 @@ class ContentEvaluationTests(unittest.TestCase):
                 for artifact in private_artifacts:
                     with self.subTest(artifact=artifact.name):
                         self.assertEqual(stat.S_IMODE(artifact.stat().st_mode), 0o600)
+
+
+    def test_validate_ratings_preserves_missing_and_redacts_reviewer_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(
+                json.dumps({"blind_draft_id": "D0001", "case_id": "case-a",
+                            "condition": "no_memory"}) + "\\n" +
+                json.dumps({"blind_draft_id": "D0002", "case_id": "case-a",
+                            "condition": "memory"}) + "\\n",
+                encoding="utf-8",
+            )
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS, "reviewer_notes"]
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                writer.writerow({
+                    "reviewer_id": "reviewer-secret", "blind_draft_id": "D0001",
+                    **{field: "4" for field in RATING_FIELDS},
+                    "reviewer_notes": "private reviewer note",
+                })
+                writer.writerow({
+                    "reviewer_id": "reviewer-secret", "blind_draft_id": "D0002",
+                    **{field: "" for field in RATING_FIELDS},
+                    "reviewer_notes": "another private note",
+                })
+            output = Path(tmp) / "aggregate.json"
+            report = validate_content_ratings(ratings, manifest, output)
+            self.assertEqual(report["ratings_rows"], 2)
+            self.assertEqual(report["reviewer_count"], 1)
+            self.assertEqual(report["missing_rating_cells"], len(RATING_FIELDS))
+            self.assertEqual(report["conditions"]["no_memory"]["relevance"]["mean"], 4)
+            self.assertIsNone(report["conditions"]["memory"]["relevance"]["mean"])
+            saved = output.read_text(encoding="utf-8")
+            self.assertNotIn("reviewer-secret", saved)
+            self.assertNotIn("private reviewer note", saved)
+            self.assertEqual(json.loads(saved)["schema_version"], 1)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
+
+    def test_validate_ratings_rejects_duplicates_unknown_ids_and_bad_scores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "blind_draft_id": "D0001", "case_id": "case-a",
+                "condition": "no_memory",
+            }) + "\\n", encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            def write_rows(rows):
+                with ratings.open("w", encoding="utf-8", newline="") as handle:
+                    writer = csv.DictWriter(handle, fieldnames=fields)
+                    writer.writeheader()
+                    writer.writerows(rows)
+            valid = {"reviewer_id": "r1", "blind_draft_id": "D0001",
+                     **{field: "3" for field in RATING_FIELDS}}
+            write_rows([valid, valid])
+            with self.assertRaisesRegex(ValueError, "Duplicate reviewer/draft"):
+                validate_content_ratings(ratings, manifest)
+            write_rows([{**valid, "blind_draft_id": "D9999"}])
+            with self.assertRaisesRegex(ValueError, "Unknown blind_draft_id"):
+                validate_content_ratings(ratings, manifest)
+            write_rows([{**valid, "relevance": "6"}])
+            with self.assertRaisesRegex(ValueError, "integer from 1 to 5"):
+                validate_content_ratings(ratings, manifest)
 
     def test_review_condition_can_be_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
