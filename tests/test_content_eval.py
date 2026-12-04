@@ -43,7 +43,7 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertEqual(len(packet_drafts), 3)
             self.assertEqual(
                 {path.name for path in packet_drafts},
-                {path.name for path in draft_files},
+                {path.name for path in (Path(tmp) / "drafts").glob("*.md")},
             )
             self.assertFalse((packet / "manifest.jsonl").exists())
             self.assertFalse((packet / "summary.json").exists())
