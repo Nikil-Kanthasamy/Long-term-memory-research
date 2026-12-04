@@ -166,6 +166,68 @@ class ContentEvaluationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "integer from 1 to 5"):
                 validate_content_ratings(ratings, manifest)
 
+    def test_matched_analysis_averages_reviewers_before_pairing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            records = []
+            for case_id, ids in {
+                "private-case-a": {"no_memory": "D1", "memory": "D2", "memory_plus_review": "D3"},
+                "private-case-b": {"no_memory": "D4", "memory": "D5"},
+            }.items():
+                for condition, blind_id in ids.items():
+                    records.append({"blind_draft_id": blind_id, "case_id": case_id, "condition": condition})
+            manifest.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS, "reviewer_notes"]
+            values = {"D1": [2, 2], "D2": [4, 4, 4], "D3": [5],
+                      "D4": [3], "D5": [5]}
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                for blind_id, scores in values.items():
+                    for index, score in enumerate(scores):
+                        writer.writerow({
+                            "reviewer_id": f"reviewer-{index}",
+                            "blind_draft_id": blind_id,
+                            **{field: str(score) for field in RATING_FIELDS},
+                            "reviewer_notes": "do not export",
+                        })
+            report = validate_content_ratings(ratings, manifest, bootstrap_resamples=200, bootstrap_seed=7)
+            comparison = report["matched_condition_comparisons"]["memory_minus_no_memory"]["relevance"]
+            self.assertEqual(comparison["n_matched_cases"], 2)
+            self.assertEqual(comparison["mean_paired_difference"], 2.0)
+            self.assertEqual(comparison["cases_missing_or_unrated"], 0)
+            self.assertEqual(report["conditions"]["memory"]["relevance"]["mean_of_draft_means"], 4.5)
+            self.assertEqual(report["conditions"]["no_memory"]["relevance"]["mean_of_draft_means"], 2.5)
+            self.assertNotIn("private-case-a", json.dumps(report))
+            self.assertNotIn("D1", json.dumps(report))
+            self.assertNotIn("reviewer-0", json.dumps(report))
+            self.assertNotIn("do not export", json.dumps(report))
+            repeated = validate_content_ratings(ratings, manifest, bootstrap_resamples=200, bootstrap_seed=7)
+            self.assertEqual(
+                comparison["bootstrap_95_percentile_interval"],
+                repeated["matched_condition_comparisons"]["memory_minus_no_memory"]["relevance"]["bootstrap_95_percentile_interval"],
+            )
+            review_pair = report["matched_condition_comparisons"]["memory_plus_review_minus_no_memory"]["relevance"]
+            self.assertEqual(review_pair["n_matched_cases"], 1)
+            self.assertEqual(review_pair["cases_missing_or_unrated"], 1)
+
+    def test_matched_analysis_rejects_duplicate_case_condition_and_bad_bootstrap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            duplicate = [
+                {"blind_draft_id": "D1", "case_id": "case", "condition": "memory"},
+                {"blind_draft_id": "D2", "case_id": "case", "condition": "memory"},
+            ]
+            manifest.write_text("".join(json.dumps(row) + "\n" for row in duplicate), encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            ratings.write_text("reviewer_id,blind_draft_id," + ",".join(RATING_FIELDS) + "\nr,D1," + ",".join(["3"] * len(RATING_FIELDS)) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "more than one draft"):
+                validate_content_ratings(ratings, manifest)
+            manifest.write_text(json.dumps({"blind_draft_id": "D1", "case_id": "case", "condition": "memory"}) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "positive integer"):
+                validate_content_ratings(ratings, manifest, bootstrap_resamples=0)
+
     def test_review_condition_can_be_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
             generator = Mock(side_effect=["No-memory draft", "Memory draft"])
