@@ -459,6 +459,7 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         "dataset_revision": configuration.get("dataset_revision"),
         "model": configuration.get("model"),
         "code_revision": configuration.get("code_revision"),
+        "reader_configuration": configuration,
         "conditions": configured_conditions,
         "max_contexts": configuration.get("max_contexts"),
         "limit_per_context": configuration.get("limit_per_context"),
