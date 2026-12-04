@@ -104,7 +104,7 @@ class ContentCreationTests(unittest.TestCase):
             with redirect_stdout(output):
                 main()
         retriever.assert_not_called()
-        self.assertIn("<UNTRUSTED_MEMORY_DATA>\\n[]\\n</UNTRUSTED_MEMORY_DATA>", generator.call_args.args[0])
+        self.assertIn("<UNTRUSTED_MEMORY_DATA>\n[]\n</UNTRUSTED_MEMORY_DATA>", generator.call_args.args[0])
         self.assertEqual(output.getvalue().strip(), "Done")
 
     def test_cli_help_exposes_no_memory_option(self):
