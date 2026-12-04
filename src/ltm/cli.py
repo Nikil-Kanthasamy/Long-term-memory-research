@@ -5,6 +5,7 @@ from .llm import generate
 from .memory import answer, remember, retrieve
 from .eval import evaluate_cases, load_cases
 from .store import MemoryStore
+from .secure_io import write_private_text
 
 
 def main():
@@ -106,8 +107,7 @@ def main():
         rendered = __import__("json").dumps(report, indent=2)
         if args.output:
             from pathlib import Path
-            Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-            Path(args.output).write_text(rendered + "\n", encoding="utf-8")
+            write_private_text(args.output, rendered + "\n")
         print(rendered)
     elif args.command == "content":
         from pathlib import Path
@@ -140,8 +140,8 @@ def main():
         from .longmemeval import run_longmemeval, write_hypotheses_jsonl
         report = run_longmemeval(args.dataset, k=args.k, limit=args.limit, generate_answers=args.generate_answers, retrieval_mode=args.retrieval_mode)
         hypotheses = report.pop("hypotheses")
-        output = Path(args.output); output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        output = Path(args.output)
+        write_private_text(output, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
         if args.generate_answers:
             write_hypotheses_jsonl(hypotheses, args.predictions)
             print(f"Saved {len(hypotheses)} hypotheses to {args.predictions}")
