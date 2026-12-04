@@ -1,10 +1,12 @@
 """Controlled content-generation comparisons and human-rating templates."""
 import csv
+import io
 import json
 import random
 from pathlib import Path
 
 from .content import create_content, editorial_review, revise_content
+from .secure_io import write_private_text
 
 RATING_FIELDS = (
     "relevance", "personalization", "factual_consistency", "style_consistency",
@@ -74,8 +76,9 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 pre_review_path = output / "intermediate"
                 pre_review_path.mkdir(parents=True, exist_ok=True)
                 pre_review_filename = f"{blind_id}.pre-review.md"
-                (pre_review_path / pre_review_filename).write_text(
-                    result["content"].rstrip() + "\n", encoding="utf-8"
+                write_private_text(
+                    pre_review_path / pre_review_filename,
+                    result["content"].rstrip() + "\n",
                 )
                 final_content = revise_content(
                     result["content"],
@@ -87,30 +90,30 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 )
                 record["editorial_review"] = review
                 record["pre_review_draft_file"] = f"intermediate/{pre_review_filename}"
-            (drafts_dir / filename).write_text(
-                final_content.rstrip() + "\n", encoding="utf-8"
+            write_private_text(
+                drafts_dir / filename, final_content.rstrip() + "\n"
             )
             record["review_applied"] = condition == "memory_plus_review"
             records.append(record)
 
-    with (output / "manifest.jsonl").open("w", encoding="utf-8") as handle:
-        for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    manifest_text = "".join(
+        json.dumps(record, ensure_ascii=False) + "\n" for record in records
+    )
+    write_private_text(output / "manifest.jsonl", manifest_text)
 
     # One row per draft is a starting template. Add one duplicate row per
     # additional reviewer and fill reviewer_id; do not share the manifest.
     rating_ids = [record["blind_draft_id"] for record in records]
     rng.shuffle(rating_ids)
-    with (output / "ratings_template.csv").open(
-        "w", encoding="utf-8", newline=""
-    ) as handle:
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=["reviewer_id", "blind_draft_id", *RATING_FIELDS, "reviewer_notes"],
-        )
-        writer.writeheader()
-        for blind_id in rating_ids:
-            writer.writerow({"reviewer_id": "", "blind_draft_id": blind_id})
+    ratings_buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(
+        ratings_buffer,
+        fieldnames=["reviewer_id", "blind_draft_id", *RATING_FIELDS, "reviewer_notes"],
+    )
+    writer.writeheader()
+    for blind_id in rating_ids:
+        writer.writerow({"reviewer_id": "", "blind_draft_id": blind_id})
+    write_private_text(output / "ratings_template.csv", ratings_buffer.getvalue())
 
     summary = {
         "cases": len(cases),
@@ -124,7 +127,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             "blinded human ratings; duplicate rows for additional reviewers."
         ),
     }
-    (output / "summary.json").write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+    write_private_text(
+        output / "summary.json", json.dumps(summary, indent=2) + "\n"
     )
     return summary
