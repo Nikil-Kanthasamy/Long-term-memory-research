@@ -421,6 +421,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         "bootstrap": {"resamples": bootstrap_resamples, "seed": bootstrap_seed,
                       "unit": "matched case-level paired differences"},
         "conditions": condition_summary,
+        "inter_rater_agreement": _inter_rater_agreement(reviewer_values, RATING_FIELDS),
         "matched_condition_comparisons": comparisons,
         "notes": [
             "Blank ratings are missing, never converted to zero.",
