@@ -179,10 +179,10 @@ def main():
     args = parser.parse_args()
     records = prepare_rows(read_jsonl(args.jsonl), args.split, args.chunk_size)
     destination = Path(args.output)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("w", encoding="utf-8") as handle:
-        for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    rendered = "".join(
+        json.dumps(record, ensure_ascii=False) + "\n" for record in records
+    )
+    write_private_text(destination, rendered)
     print(json.dumps({
         "split": args.split,
         "primary_contexts": len(records),
