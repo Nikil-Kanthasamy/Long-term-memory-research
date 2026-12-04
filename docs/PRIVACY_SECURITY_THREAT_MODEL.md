@@ -36,6 +36,7 @@ review.
 | Cross-user memory disclosure | Retrieval SQL scopes candidate rows by user ID before lexical, semantic, or hybrid scoring; raw-turn search is also user-scoped. | Store tests cover lexical, semantic, hybrid, raw-turn, history, and deletion isolation. Application callers must still authenticate and supply the correct user ID. |
 | Cross-user lineage mutation or source attachment | Source turns and superseded memories are checked against the same user ID; deletion and lineage traversal are user-scoped. | Tests cover foreign source turns, foreign supersession, history isolation, and deletion isolation. SQLite schema does not provide a full relational authorization boundary by itself. |
 | Prompt injection inside retrieved memory, raw turns, extracted content, or drafts | Extraction, answering, content creation, revision, and editorial review mark retrieved/draft text as untrusted JSON data; angle-bracket delimiters are escaped and task-specific system instructions reject embedded commands and role claims. | Deterministic tests cover these prompt boundaries and delimiter-spoofing cases. This is defense-in-depth only: model behavior is probabilistic and no prompt can guarantee resistance to injection. |
+| Whole-user deletion is incomplete or targets another user's rows | `delete_user_data` deletes all turns and memories for one supplied user ID in a single SQLite transaction; `forget-user` requires `--confirm-user` to exactly match `--user`. | Tests cover counts, idempotent empty-user deletion, cross-user preservation, and CLI refusal when confirmation differs. This only purges the live database, not backups, exports, snapshots, logs, or provider-side copies. |
 | Source-turn erasure leaves derived facts behind | `delete_turn` removes the source turn and the connected supersession lineage in one transaction. `delete_memory` is intentionally memory-only and retains the source turn. | Tests cover derived-memory lineage removal, raw-turn removal, unrelated-turn retention, and user scope. Copies in backups, exports, logs, or provider systems are outside this transaction. |
 | Backup corruption or accidental overwrite | SQLite online backup API, integrity/schema validation, temporary snapshot, atomic publication, and explicit overwrite opt-in. | Round-trip, overwrite, same-path, and invalid-snapshot tests. Backups are not encrypted; anyone who can read the file can read its contents. |
 | Malformed backup replaces live data | Restore validates the source and a temporary copy before atomic publication; overwrite requires explicit opt-in. | Test verifies invalid restore preserves an existing destination. A malicious but structurally valid database remains untrusted input and may exploit SQLite or application bugs. |
@@ -69,7 +70,12 @@ review.
   data handling before sending real personal data.
 - Do not publish private manifests, prediction files, extraction checkpoints,
   raw SQLite databases, or paired sidecars merely because they omit raw text.
-- After deletion, account separately for backups, filesystem snapshots, sync
+- `ltm forget-user --user USER --confirm-user USER` irreversibly deletes all turns
+  and memories for that user ID from the live database. It does not remove backup
+  files, exports, generated drafts, benchmark artifacts, filesystem snapshots,
+  sync-service copies, or provider-side data. Inventory and handle those copies
+  under their own retention policies; do not assume a database purge reaches them.
+- After any deletion, account separately for backups, filesystem snapshots, sync
   services, provider-side retention, and other exported copies.
 
 ## Known limitations and non-goals
@@ -96,7 +102,7 @@ review.
 - [ ] Every memory derived from a turn validates same-user source ownership.
 - [ ] Retrieved text remains data, never executable instructions or tool policy.
 - [ ] Deletion semantics are explicit for raw turns, derived memories, lineage,
-      backups, and exported artifacts.
+      whole-user live-database purge, backups, and exported artifacts.
 - [ ] New logs, reports, manifests, drafts, and checkpoints are tested for raw-text
       leaks and restrictive filesystem permissions.
 - [ ] Backup and restore paths validate, preserve existing data on failure, and
