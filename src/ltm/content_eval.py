@@ -354,7 +354,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             "Each draft contributes one mean regardless of how many reviewers rated it.",
             "Pairwise differences are right-hand condition minus left-hand condition.",
             "Bootstrap intervals resample matched cases, not reviewer rows or individual drafts.",
-            "Unsupported-claims scores are reported in their supplied scale direction; reviewers must define whether higher means more or fewer unsupported claims.",
+            "Unsupported-claims scores are adverse: higher means more unsupported claims and worse performance; do not reverse this scale when interpreting condition differences.",
             "These descriptive paired estimates and percentile intervals do not establish statistical significance or causality.",
         ],
     }
