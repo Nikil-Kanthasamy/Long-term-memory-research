@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .llm import generate
 from .memory import retrieve
+from .secure_io import write_private_text
 
 CONTENT_TYPES = {
     "blog": "Write an engaging, well-structured blog post with a compelling title, clear sections, practical examples, and a useful conclusion.",
@@ -165,6 +166,4 @@ def editorial_review(text, generator=None):
 
 def write_content(text, output_path):
     path = Path(output_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text.rstrip() + "\n", encoding="utf-8")
-    return str(path)
+    return write_private_text(path, text.rstrip() + "\n")
