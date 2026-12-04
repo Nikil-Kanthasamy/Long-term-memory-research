@@ -131,10 +131,13 @@ cross-run comparison reports. These writers now apply owner-only POSIX mode
 for the reader, scorer, and comparison writers. Added
 `docs/DATA_RETENTION_INVENTORY.md` to distinguish live SQLite rows, backups,
 prepared benchmark data, predictions, manifests, extraction checkpoints,
-sidecars, content drafts, logs, and hosted-provider copies. This is an operator
-inventory, not a filesystem scanner or universal deletion command. CI has not yet
-reported a run for this latest commit; do not treat these changes as verified
-until the branch workflow completes.
+sidecars, content drafts, logs, and hosted-provider copies. Audited the existing
+read-only `scripts/inventory_local_artifacts.py` scanner, documented its
+explicit-root usage and limitations, and expanded tests for artifact categories
+and symlink-directory boundaries. The scanner reports local metadata only; it
+does not inspect contents, delete artifacts, or discover provider/cloud copies.
+GitHub Actions run [47251900032](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47251900032)
+passed 298 tests with 0 failures and 56 optional PyTorch skips.
 
 ### G. Integrate and release
 
