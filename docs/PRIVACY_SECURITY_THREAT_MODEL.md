@@ -41,6 +41,7 @@ review.
 | Malformed backup replaces live data | Restore validates the source and a temporary copy before atomic publication; overwrite requires explicit opt-in. | Test verifies invalid restore preserves an existing destination. A malicious but structurally valid database remains untrusted input and may exploit SQLite or application bugs. |
 | Raw benchmark content leaks through manifests/checkpoints | Manifests and extraction summaries record hashes, counts, configuration, and opaque identifiers rather than raw context/question/answer text. | Tests assert representative private strings are absent. Hashes and metadata can still leak equality, membership, or allow guessing of low-entropy identifiers. |
 | Private per-question scores leak through paired artifacts | Paired sidecars contain hashed question/context identifiers and binary metric values, not source text, answers, or generated predictions. | Sidecar tests verify privacy and integrity binding. Hashes are not anonymization; protect sidecars as research artifacts. |
+| Generated artifacts are readable by other local users or partially written after interruption | Generated drafts, pre-review drafts, content-evaluation manifests and rating files, CLI evaluation reports, and LongMemEval hypotheses use atomic same-directory replacement and owner-only POSIX file mode 0600. | Tests verify permissions, replacement of symlink destinations without following the link, UTF-8 output, and absence of temporary files after success. Directory permissions, copies made outside these writers, and non-POSIX ACLs remain host responsibilities. |
 | Sensitive content leaks through logs or provider errors | Extraction failure logging records the turn ID and exception, not the raw turn body. Gemini HTTP errors expose status only; malformed provider responses are not dumped into exception text. | Regression tests inject private prompts, keys, and provider response text into failures and assert they are absent from surfaced messages. Third-party libraries, debug logging, crash dumps, and host telemetry require separate review. |
 | API credential exposure through source control | `.env` is ignored by Git; the provider client reads `GEMINI_API_KEY` from the process environment and sends it in the request header rather than the URL. | Keep real credentials out of source files and CI logs. Environment/process inspection and host compromise remain outside repository controls. |
 
@@ -51,10 +52,11 @@ review.
 - Keep the local `.env` file out of source control (it is Git-ignored) and
   restrict its filesystem permissions; this repository does not set `.env`
   permissions automatically. Prefer managed secret injection in deployment.
-- Restrict filesystem and process access. The live POSIX SQLite database is
-  created with owner-only permissions; backup snapshots are created through a
-  temporary file in the destination directory. Verify permissions and ownership
-  after copying files across systems or filesystems.
+- Restrict filesystem and process access. The live POSIX SQLite database and
+  generated content/evaluation artifacts are written with owner-only permissions;
+  backups and private output files use temporary files in the destination directory
+  and atomic publication. Verify permissions and ownership after copying files
+  across systems or filesystems.
 - Use encrypted storage and encrypted, access-controlled off-host backups when
   required by the sensitivity of the data. This repository does not implement
   encryption at rest or key management.
@@ -95,7 +97,8 @@ review.
 - [ ] Retrieved text remains data, never executable instructions or tool policy.
 - [ ] Deletion semantics are explicit for raw turns, derived memories, lineage,
       backups, and exported artifacts.
-- [ ] New logs, reports, manifests, and checkpoints are tested for raw-text leaks.
+- [ ] New logs, reports, manifests, drafts, and checkpoints are tested for raw-text
+      leaks and restrictive filesystem permissions.
 - [ ] Backup and restore paths validate, preserve existing data on failure, and
       document overwrite behavior.
 - [ ] External model/provider data flows and retention are reviewed before use.
