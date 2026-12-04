@@ -61,6 +61,39 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         keys = reader.validate_checkpoint_rows(prepared, [row], ("oracle",))
         self.assertEqual(keys, {reader.prediction_key(row)})
 
+    def test_checkpoint_validation_requires_deterministic_prefix_order(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [
+                {"qa_pair_id": "q-4a", "question": "Where is Paris?"},
+                {"qa_pair_id": "q-4b", "question": "Where is France?"},
+            ],
+        }]
+        def row(question_index, qa_pair_id, condition):
+            return {
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 4, "question_index": question_index,
+                "qa_pair_id": qa_pair_id, "condition": condition,
+                "prediction": "Answer: supported",
+            }
+        ordered = [
+            row(0, "q-4a", "oracle"),
+            row(0, "q-4a", "bm25"),
+            row(1, "q-4b", "oracle"),
+            row(1, "q-4b", "bm25"),
+        ]
+        self.assertEqual(
+            len(reader.validate_checkpoint_rows(prepared, ordered[:2], ("oracle", "bm25"))),
+            2,
+        )
+        for invalid in (ordered[1:3], [ordered[1], ordered[0]]):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "not a prefix"):
+                    reader.validate_checkpoint_rows(
+                        prepared, invalid, ("oracle", "bm25")
+                    )
+
     def test_checkpoint_validation_rejects_foreign_source_and_condition(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
@@ -269,11 +302,18 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             predictions = Path(tmp) / "predictions.jsonl"
             manifest_path = Path(tmp) / "manifest.json"
             prepared.write_text(json.dumps({
-                "context": "PRIVATE CONTEXT TEXT",
-                "qa_pairs": [{"question": "PRIVATE QUESTION", "answer": "PRIVATE ANSWER"}],
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 4, "chunks": ["PRIVATE CONTEXT TEXT"],
+                "qa_pairs": [{
+                    "qa_pair_id": "q-4", "question": "PRIVATE QUESTION",
+                    "answers": ["PRIVATE ANSWER"],
+                }],
             }) + "\n", encoding="utf-8")
             predictions.write_text(json.dumps({
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
                 "condition": "bm25", "prediction": "PRIVATE MODEL ANSWER",
+                "estimated_input_tokens_gpt4o": 12,
             }) + "\n", encoding="utf-8")
             args = SimpleNamespace(
                 conditions=["bm25"], top_k=5, max_contexts=1,
@@ -303,6 +343,10 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 reader.sha256_file(predictions),
             )
             self.assertEqual(saved["execution"]["prediction_rows_by_condition"], {"bm25": 1})
+            self.assertEqual(saved["execution"]["expected_prediction_rows"], 1)
+            self.assertEqual(saved["execution"]["expected_prediction_rows_by_condition"], {"bm25": 1})
+            self.assertTrue(saved["execution"]["is_complete"])
+            self.assertEqual(saved["execution"]["prediction_coverage_fraction"], 1.0)
             serialized = manifest_path.read_text(encoding="utf-8")
             for private_text in (
                 "PRIVATE CONTEXT TEXT", "PRIVATE QUESTION", "PRIVATE ANSWER",
