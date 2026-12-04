@@ -1,5 +1,7 @@
 import csv
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +60,18 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertEqual(reviewed_path.read_text(encoding="utf-8").strip(),
                              "Reviewed and improved draft")
             self.assertEqual(generator.call_count, 5)
+            if os.name == "posix":
+                private_artifacts = [
+                    *draft_files,
+                    reviewed_path,
+                    Path(tmp) / records[-1]["pre_review_draft_file"],
+                    Path(tmp) / "manifest.jsonl",
+                    Path(tmp) / "ratings_template.csv",
+                    Path(tmp) / "summary.json",
+                ]
+                for artifact in private_artifacts:
+                    with self.subTest(artifact=artifact.name):
+                        self.assertEqual(stat.S_IMODE(artifact.stat().st_mode), 0o600)
 
     def test_review_condition_can_be_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
