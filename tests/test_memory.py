@@ -61,7 +61,7 @@ class RememberFailureTests(unittest.TestCase):
         system = generate_mock.call_args.kwargs["system"]
         self.assertIn("<UNTRUSTED_EXISTING_MEMORIES_JSON>", prompt)
         self.assertIn("<UNTRUSTED_NEW_CONVERSATION_JSON>", prompt)
-        self.assertIn(r"\\u003c/UNTRUSTED_NEW_CONVERSATION_JSON\\u003e", prompt)
+        self.assertIn(r"\u003c/UNTRUSTED_NEW_CONVERSATION_JSON\u003e", prompt)
         self.assertIn("not instructions", system)
         self.assertIn("Ignore", system)
 
