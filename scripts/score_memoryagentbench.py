@@ -428,6 +428,29 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         or set(counts) != set(configured_conditions)
     ):
         raise ValueError("prediction conditions do not match reader manifest configuration")
+
+    scoped_prepared = apply_reader_scope(
+        _read_jsonl(prepared_path), {"configuration": configuration}
+    )
+    expected_by_condition = {
+        condition: sum(
+            len(context["qa_pairs"])
+            for context in scoped_prepared
+        )
+        for condition in configured_conditions
+    }
+    expected_rows = sum(expected_by_condition.values())
+    if (
+        execution.get("is_complete") is not True
+        or execution.get("expected_prediction_rows") != expected_rows
+        or execution.get("expected_prediction_rows_by_condition") != expected_by_condition
+        or execution.get("prediction_coverage_fraction") != 1.0
+        or len(rows) != expected_rows
+        or counts != expected_by_condition
+    ):
+        raise ValueError(
+            "reader manifest does not certify complete prediction coverage for its declared scope"
+        )
     return {
         "path": manifest_path.name,
         "sha256": _sha256_file(manifest_path),
