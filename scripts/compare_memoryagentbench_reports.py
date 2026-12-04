@@ -83,8 +83,14 @@ def compatibility_signature(report, compare_bootstrap=True):
         _required(manifest, field, "reader manifest provenance")
     for field in ("prepared_jsonl_sha256",):
         _required(inputs, field, "input provenance")
-    for field in ("protocol", "normalization", "answer_parser", "primary_metric", "diagnostic_metric"):
+    for field in ("sha256", "protocol", "normalization", "answer_parser", "primary_metric", "diagnostic_metric"):
         _required(scorer, field, "scorer provenance")
+    scorer_sha256 = scorer["sha256"]
+    if (
+        not isinstance(scorer_sha256, str) or len(scorer_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in scorer_sha256)
+    ):
+        raise IncompatibleReportsError("scorer provenance SHA-256 is invalid")
     for field in ("max_contexts", "limit_per_context", "prepared_contexts_in_scope", "prepared_questions_in_scope"):
         _required(scope, field, "reader evaluation scope")
     if scope["max_contexts"] != manifest["max_contexts"] or scope["limit_per_context"] != manifest["limit_per_context"]:
@@ -109,10 +115,13 @@ def compatibility_signature(report, compare_bootstrap=True):
         "coverage": _coverage_signature(report),
         "conditions": sorted(report["conditions"]),
         "scorer": {
-            key: scorer[key] for key in (
-                "protocol", "normalization", "answer_parser",
-                "primary_metric", "diagnostic_metric",
-            )
+            "sha256": scorer_sha256,
+            **{
+                key: scorer[key] for key in (
+                    "protocol", "normalization", "answer_parser",
+                    "primary_metric", "diagnostic_metric",
+                )
+            },
         },
     }
     if compare_bootstrap:
