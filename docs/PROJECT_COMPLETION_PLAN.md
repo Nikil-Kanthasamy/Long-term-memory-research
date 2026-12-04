@@ -86,6 +86,8 @@ This repository contains several related research tracks. They must not be colla
 
 - **Implemented (5 Dec 2026):** made reader decoding settings explicit constants and included the actual temperature, output-token cap, and provider API path in the experiment manifest. The request now consumes the same constants that the manifest records, preventing documentation/config drift. Added a manifest regression assertion. No API calls were made.
 
+- **Implemented (5 Dec 2026):** hardened MemoryAgentBench prediction checkpoint integrity. Resume validation now requires checkpoint rows to be an exact prefix of the deterministic prepared request order, in addition to rejecting duplicate, foreign, and malformed rows. The reader refuses to publish a completed manifest unless every expected QA-condition prediction is present, and records expected totals, per-condition expected counts, and an explicit complete flag. The scorer independently recomputes expected coverage from the prepared input and manifest scope, then rejects incomplete or inconsistent manifests before scoring. Added regression tests for reordered/holed checkpoints and complete-manifest coverage. This is deterministic integrity validation only; no benchmark or provider calls were made.
+
 ### D. Evaluate memory-aware content creation
 
 **Existing capability:** blog, article, social, email, newsletter, report, script, and product-description formats; memory retrieval can be disabled; drafts can be revised and editorially reviewed.
