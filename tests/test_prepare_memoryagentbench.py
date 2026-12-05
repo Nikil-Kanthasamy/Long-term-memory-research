@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import stat
 import sys
@@ -38,6 +40,18 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 )) + "\n",
                 encoding="utf-8",
             )
+            source_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }
+            Path(str(source) + ".manifest.json").write_text(
+                json.dumps(source_manifest), encoding="utf-8"
+            )
             with patch("prepare_memoryagentbench.prepare_rows", return_value=[{
                 "source": "eventqa_demo", "chunks": ["A. B."], "qa_pairs": [{"question": "Q1"}],
             }]), patch("sys.argv", [
@@ -47,6 +61,26 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 main()
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+
+    def test_export_manifest_rejects_changed_source_file(self):
+        import json
+        from prepare_memoryagentbench import load_export_manifest
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            manifest = Path(directory) / "source.manifest.json"
+            source.write_text('{"context":"original"}\\n', encoding="utf-8")
+            manifest.write_text(json.dumps({
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned-revision",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }), encoding="utf-8")
+            source.write_text('{"context":"tampered"}\\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "hash does not match"):
+                load_export_manifest(manifest, source, "Accurate_Retrieval")
 
     def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
         sentences = ["one", "two", "three", "four"]
