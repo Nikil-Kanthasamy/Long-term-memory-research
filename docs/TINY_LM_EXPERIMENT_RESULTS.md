@@ -44,6 +44,8 @@ uses relevant facts.
 
 ### Full LongMemEval session retrieval and oracle-evidence check
 
+The uploaded 43-file ZIP artifact (32,812 bytes compressed; 75,843 bytes uncompressed) was downloaded and checked: no per-case/question/prompt/answer fields, raw example records, checkpoints, or generated chats were present. The two example JSON files in the archive were count-only redaction placeholders. Artifact SHA-256: `f7ac5e344ab88255dfa721e4dc59a7612d2343baa31abef7171c9656ed940194`.
+
 The corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) also built a separate full-session retrieval baseline over 500 LongMemEval S questions:
 
 | Retriever | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR |
