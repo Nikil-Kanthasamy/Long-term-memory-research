@@ -844,10 +844,41 @@ def resolve_code_revision(explicit=None):
     return revision if re.fullmatch(r"[0-9a-fA-F]{40}", revision) else "not-recorded"
 
 
+def load_prepared_manifest(prepared_path):
+    """Verify the prepared JSONL against its text-free source provenance manifest."""
+    prepared_path = Path(prepared_path)
+    manifest_path = Path(str(prepared_path) + ".manifest.json")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ValueError("prepared dataset manifest has an unsupported schema")
+    if manifest.get("artifact_type") != "memoryagentbench-prepared":
+        raise ValueError("prepared dataset manifest has an invalid artifact type")
+    if manifest.get("prepared_jsonl_sha256") != sha256_file(prepared_path):
+        raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
+    for field in ("dataset_id", "dataset_revision", "split"):
+        value = manifest.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    for field in (
+        "source_export_manifest_sha256", "source_export_jsonl_sha256",
+        "preparation_script_sha256",
+    ):
+        value = manifest.get(field)
+        if (
+            not isinstance(value, str) or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
+        ):
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    return manifest, manifest_path
+
+
 def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
                               args, plan, resumed, model):
     """Build a text-free, secret-free record of the completed experiment."""
-    from scripts.export_memoryagentbench import DATASET_ID, DATASET_REVISION
+    prepared_manifest, prepared_manifest_path = load_prepared_manifest(prepared_path)
 
     predictions = load_jsonl(prediction_path)
     counts = {}
@@ -856,9 +887,11 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
         counts[condition] = counts.get(condition, 0) + 1
 
     configuration = {
-        "dataset_id": DATASET_ID,
-        "dataset_revision": DATASET_REVISION,
+        "dataset_id": prepared_manifest["dataset_id"],
+        "dataset_revision": prepared_manifest["dataset_revision"],
         "prepared_input_sha256": sha256_file(prepared_path),
+        "prepared_manifest_sha256": sha256_file(prepared_manifest_path),
+        "prepared_split": prepared_manifest["split"],
         "model": model,
         "conditions": list(args.conditions),
         "top_k": args.top_k,
@@ -1040,6 +1073,7 @@ def main():
            args.max_total_requests) < 1:
         parser.error("top-k, limits, token budget, and request cap must be positive")
 
+    load_prepared_manifest(args.prepared)
     prepared = load_jsonl(args.prepared)
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
