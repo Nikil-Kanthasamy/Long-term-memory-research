@@ -469,11 +469,23 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
         total_tokens += extraction["estimated_input_tokens_gpt4o"]
 
     qa_requests = sum(item["requests"] for item in by_condition.values())
+    total_requests = qa_requests + extraction["requests"]
     return {
         "contexts_in_scope": min(len(prepared), max_contexts),
         "conditions": list(conditions),
+        "top_k": top_k,
+        "limit_per_context": limit_per_context,
+        "max_input_tokens": max_input_tokens,
+        "max_output_tokens_per_request": READER_MAX_OUTPUT_TOKENS,
+        "max_output_tokens_total_cap": total_requests * READER_MAX_OUTPUT_TOKENS,
+        "qa_estimate_notes": {
+            "ltm_extracted_memory": (
+                "No extraction is run during preflight; its QA prompt estimate uses "
+                "the full-context fallback and may differ from actual extracted-memory prompts."
+            ),
+        },
         "completed_requests_skipped": skipped,
-        "remaining_requests": qa_requests + extraction["requests"],
+        "remaining_requests": total_requests,
         "remaining_qa_requests": qa_requests,
         "extraction": {
             **extraction,
