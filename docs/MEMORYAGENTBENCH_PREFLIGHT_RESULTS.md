@@ -76,3 +76,22 @@ The full-scope estimates repeated exactly:
 
 This confirms the earlier no-call estimate; it does not authorize or perform generation. Any provider-backed run still requires a frozen protocol, provider-specific price estimate, and explicit owner budget approval.
 
+
+
+## Repeat no-call validation — run 47552802998
+
+The full-scope no-call export, preparation, lexical diagnostic, structural audit, and token/request preflight completed successfully in [run 47552802998](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552802998).
+
+The repeated run confirmed the same scope and request envelope:
+
+| Split | Contexts | Questions | QA requests | Extraction requests | Total requests | Proxy input tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| Accurate_Retrieval | 15 | 1,500 in-scope | 6,000 | 919 | 6,919 | 808,814,879 |
+| Conflict_Resolution | 8 | 800 | 3,200 | 190 | 3,390 | 186,994,776 |
+| **Total** | **23** | **2,300** | **9,200** | **1,109** | **10,309** | **995,809,655** |
+
+The run retained the one-request guard (`max_total_requests=1`), reported `within_request_budget=false`, and made **no Gemini API calls**. The two structural audits reported zero warnings. No provider price estimate is available; GPT-4o-mini tiktoken counts remain a proxy, not Gemini billed-token counts.
+
+The uploaded artifact contains six aggregate JSON files (4,449 bytes compressed; 13,809 bytes uncompressed), SHA-256 `084e363b04a6c1ebf3737e513ee920b5406d590beccf58786908903576174937`. I downloaded and inspected it: the files contain aggregate counts, structural summaries, lexical coverage summaries, and preflight estimates only; no raw dialogue, question/answer text, per-question rows, or generated answers were present.
+
+This repeat confirms preflight reproducibility. It is still not a benchmark generation run and does not authorize the 10,309-request provider experiment.
