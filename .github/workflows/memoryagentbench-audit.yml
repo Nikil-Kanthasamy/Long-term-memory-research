@@ -123,7 +123,7 @@ jobs:
               "### Full-scope no-call generation preflight",
               "",
               "| Split | Contexts | QA requests | Extraction requests | Total requests | Input-token estimate (proxy) | Output-token cap |",
-              "|---|---:|---:|---:|---:|---:|",
+              "|---|---:|---:|---:|---:|---:|---:|",
           ])
           for path in preflight_paths:
               report = json.loads(path.read_text(encoding="utf-8"))
@@ -131,7 +131,7 @@ jobs:
               lines.append(
                   f"| {split} | {report['contexts_in_scope']} | {report['remaining_qa_requests']} "
                   f"| {report['extraction']['requests']} | {report['remaining_requests']} "
-                  f"| {report['estimated_input_tokens_gpt4o']} |"
+                  f"| {report['estimated_input_tokens_gpt4o']} | {report['max_output_tokens_total_cap']} |"
               )
           lines.extend([
               "",
