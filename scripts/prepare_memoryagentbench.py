@@ -5,6 +5,7 @@ and FactConsolidation. Output contains benchmark text and must stay local under
 the git-ignored data/ directory; never upload or commit it.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,6 +16,35 @@ QUESTION_METADATA_FIELDS = (
     "qa_pair_ids", "question_ids", "question_dates",
     "question_types", "previous_events",
 )
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load_export_manifest(path, source_path, split):
+    manifest_path = Path(path)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"export manifest is unreadable: {manifest_path}") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ValueError("export manifest has an unsupported schema")
+    if manifest.get("artifact_type") != "memoryagentbench-export":
+        raise ValueError("export manifest has an invalid artifact type")
+    if manifest.get("split") != split:
+        raise ValueError("export manifest split does not match preparation split")
+    if manifest.get("export_jsonl_sha256") != sha256_file(source_path):
+        raise ValueError("export manifest hash does not match source JSONL")
+    if not isinstance(manifest.get("dataset_id"), str) or not manifest["dataset_id"].strip():
+        raise ValueError("export manifest dataset ID is invalid")
+    if not isinstance(manifest.get("dataset_revision"), str) or not manifest["dataset_revision"].strip():
+        raise ValueError("export manifest dataset revision is invalid")
+    if (isinstance(manifest.get("exported_rows"), bool)
+            or not isinstance(manifest.get("exported_rows"), int)
+            or manifest["exported_rows"] < 0):
+        raise ValueError("export manifest row count is invalid")
+    return manifest
+
+
 QUESTION_METADATA_OUTPUT_NAMES = {
     "qa_pair_ids": "qa_pair_id",
     "question_ids": "question_id",
@@ -176,13 +206,40 @@ def main():
     parser.add_argument("--split", required=True)
     parser.add_argument("--output", required=True, help="local output JSONL under data/")
     parser.add_argument("--chunk-size", type=int, default=4096)
+    parser.add_argument("--export-manifest", help="source export manifest; defaults to <jsonl>.manifest.json")
+    parser.add_argument("--manifest-output", help="prepared manifest; defaults to <output>.manifest.json")
     args = parser.parse_args()
-    records = prepare_rows(read_jsonl(args.jsonl), args.split, args.chunk_size)
+    source_path = Path(args.jsonl)
+    export_manifest_path = Path(args.export_manifest) if args.export_manifest else Path(str(source_path) + ".manifest.json")
+    export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
+    source_rows = read_jsonl(source_path)
+    if len(source_rows) != export_manifest["exported_rows"]:
+        raise ValueError("export manifest row count does not match source JSONL")
+    records = prepare_rows(source_rows, args.split, args.chunk_size)
     destination = Path(args.output)
     rendered = "".join(
         json.dumps(record, ensure_ascii=False) + "\n" for record in records
     )
     write_private_text(destination, rendered)
+    prepared_manifest = {
+        "schema_version": 1,
+        "artifact_type": "memoryagentbench-prepared",
+        "dataset_id": export_manifest["dataset_id"],
+        "dataset_revision": export_manifest["dataset_revision"],
+        "split": args.split,
+        "source_export_manifest_sha256": sha256_file(export_manifest_path),
+        "source_export_jsonl_sha256": sha256_file(source_path),
+        "preparation_script_sha256": sha256_file(__file__),
+        "prepared_jsonl_sha256": sha256_file(destination),
+        "chunk_size": args.chunk_size,
+        "exported_rows": len(source_rows),
+        "prepared_contexts": len(records),
+        "prepared_questions": sum(len(record["qa_pairs"]) for record in records),
+    }
+    manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
+    write_private_text(
+        manifest_output, json.dumps(prepared_manifest, indent=2, sort_keys=True) + "\n"
+    )
     print(json.dumps({
         "split": args.split,
         "primary_contexts": len(records),
@@ -190,6 +247,7 @@ def main():
         "questions": sum(len(record["qa_pairs"]) for record in records),
         "output": str(destination),
         "contains_benchmark_text": True,
+        "manifest": str(manifest_output),
     }, indent=2))
 
 
