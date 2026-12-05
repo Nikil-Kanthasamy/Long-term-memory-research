@@ -202,6 +202,18 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(IncompatibleReportsError, "reader_protocol"):
             compare_reports(left, right)
 
+    def test_rejects_tokenizer_runtime_version_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_configuration"]["runtime_versions"]["tiktoken"] = "0.10.0"
+        with self.assertRaisesRegex(IncompatibleReportsError, "reader_protocol"):
+            compare_reports(left, right)
+
+    def test_rejects_chunking_protocol_mismatch(self):
+        left, right = make_report(), make_report()
+        right["reproducibility"]["reader_configuration"]["prepared_chunking"]["algorithm"] = "other"
+        with self.assertRaisesRegex(IncompatibleReportsError, "reader_protocol"):
+            compare_reports(left, right)
+
     def test_rejects_dataset_revision_mismatch(self):
         left, right = make_report(), make_report()
         right["reproducibility"]["reader_manifest"]["dataset_revision"] = "revision-b"
