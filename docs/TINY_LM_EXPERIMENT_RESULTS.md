@@ -19,9 +19,7 @@ synthetic memory QA cases:
 | Byte + causal copy | 0/16 exact | 0/64 exact | 0/16 exact |
 
 Retrieval did expose the literal gold answer in 16/16 familiar cases, 59/64
-unseen cases (92.2%), and 16/16 paraphrase-alias cases for the base variants.
-The copy variant showed the same 16/16 familiar and 59/64 unseen retrieval
-counts. Despite this evidence exposure, generated-answer exact-match accuracy
+unseen cases (92.2%), and 16/16 paraphrase-alias cases for all three variants. Despite this evidence exposure, generated-answer exact-match accuracy
 remained zero. Token F1 was also low. This isolates the primary failure:
 retrieval often finds the evidence, but the tiny generator does not reliably
 turn it into the required answer.
