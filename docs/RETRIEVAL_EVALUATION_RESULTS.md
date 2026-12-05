@@ -123,3 +123,10 @@ The 100-user bootstrap unit is retained; question rows are not treated as indepe
 
 The relevance definition remains the official turn-level `has_answer=true` label. The result is retrieval-only, not answer generation or semantic judging. It reinforces that the positive PRAGMA RRF result must not be generalized to other datasets or retrieval units.
 
+
+
+## Aggregate artifact follow-up — LongMemEval per-question rank map (5 Dec 2026)
+
+A follow-up audit of the LongMemEval turn-retrieval artifact [run 47556220165](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47556220165) found a 470-entry mapping from hashed question IDs to individual first-relevant ranks. This contained no raw question text, but was not aggregate-only and should not be redistributed as such. The sanitizer now removes all fields ending in `_by_question`.
+
+The corrected rerun [run 47557251780](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251780) passed. Its downloaded artifact was inspected: the rank map and question IDs are absent, while aggregate results are unchanged from the prior run. BM25 hit@10 remains 0.848936, recall@10 0.762340, and MRR 0.663039; broad stopword BM25 hit@10 0.872340 / recall@10 0.789043; BM25+Jaccard RRF hit@10 0.827660 / recall@10 0.728582. The LoCoMo [47557251712](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251712) and PRAGMA [47557251717](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251717) reruns also passed and their artifacts were checked for example-level rows.
