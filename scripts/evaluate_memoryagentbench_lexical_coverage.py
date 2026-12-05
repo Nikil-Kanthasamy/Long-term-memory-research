@@ -72,6 +72,27 @@ def bm25_ranked_indices(query, prepared):
     return [index for _, index in scores]
 
 
+def retrieval_query(pair, source):
+    """Use a candidate-blind query for EventQA; retain the ordinary question elsewhere."""
+    if source.startswith("eventqa_"):
+        previous_event = pair.get("previous_event")
+        if isinstance(previous_event, str):
+            query = previous_event.strip()
+        elif isinstance(previous_event, list):
+            query = " ".join(
+                value.strip() for value in previous_event if isinstance(value, str) and value.strip()
+            )
+        else:
+            query = ""
+        if not query:
+            raise ValueError("EventQA question is missing previous_event retrieval context")
+        return query, "previous_event_only_candidate_blind"
+    question = pair.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("question must be non-empty text")
+    return question, "full_question"
+
+
 def alias_covered(normalized_chunks, aliases):
     if not aliases:
         return False
@@ -91,7 +112,8 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
             aliases = flatten_aliases(pair.get("answers", []))
             if not aliases:
                 raise ValueError("question has no non-empty normalized answer aliases")
-            ranked_indices = bm25_ranked_indices(pair["question"], prepared_documents)
+            query, _ = retrieval_query(pair, source)
+            ranked_indices = bm25_ranked_indices(query, prepared_documents)
             for k in ks:
                 key = f"bm25_top_{k}"
                 bucket = aggregates[source][key]
@@ -104,9 +126,13 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
             bucket["covered"] += int(alias_covered(normalized_chunks, aliases))
 
     source_reports = {}
+    query_protocols = {}
     total = defaultdict(lambda: {"covered": 0, "questions": 0})
     for source, measures in sorted(aggregates.items()):
         source_reports[source] = {}
+        query_protocols[source] = (
+            "previous_event_only_candidate_blind" if source.startswith("eventqa_") else "full_question"
+        )
         for metric, counts in sorted(measures.items()):
             source_reports[source][metric] = {
                 **counts,
@@ -124,7 +150,12 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
     return {
         "benchmark": "MemoryAgentBench",
         "diagnostic": "literal normalized answer-alias occurrence in retrieved chunks",
-        "interpretation": "lexical evidence-coverage proxy only; not semantic recall or answer accuracy",
+        "interpretation": (
+            "lexical answer-alias containment only; not semantic recall or answer accuracy. "
+            "Pooled overall values mix heterogeneous tasks and query protocols and must not "
+            "be interpreted as a cross-task retrieval score."
+        ),
+        "query_protocols": query_protocols,
         "sources": source_reports,
         "overall": overall,
     }
