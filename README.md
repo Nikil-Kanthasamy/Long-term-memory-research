@@ -61,7 +61,7 @@ See the [Interim Research Report](docs/INTERIM_RESEARCH_REPORT.md) for the curre
 ## Privacy and data lifecycle
 
 See [Privacy and Security Threat Model](docs/PRIVACY_SECURITY_THREAT_MODEL.md) and [Data Retention Inventory](docs/DATA_RETENTION_INVENTORY.md)
-for trust boundaries, regression coverage, data-flow risks, and known limitations.
+for trust boundaries, regression coverage, data-flow risks, and known limitations. Review [Third-party Dataset Notices](docs/THIRD_PARTY_DATASET_NOTICES.md) before redistributing benchmark-derived material or using these datasets commercially.
 
 The local SQLite database and covered generated/benchmark artifacts are written
 with owner-only POSIX permissions where supported. Atomic replacement is used
