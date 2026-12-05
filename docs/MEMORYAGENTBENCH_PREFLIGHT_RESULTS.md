@@ -52,7 +52,7 @@ EventQA uses the aligned `previous_event` field instead of multiple-choice candi
 
 ## Artifact and next gate
 
-The successful workflow uploaded six aggregate JSON files: two structural audits, two lexical coverage summaries, and two preflight summaries. The artifact contains no raw dataset rows, dialogue text, per-question records, generated answers, or model checkpoints.
+The successful workflow uploaded six aggregate JSON files: two structural audits, two lexical coverage summaries, and two preflight summaries. The artifact contains no raw dataset rows, dialogue text, per-question records, generated answers, or model checkpoints. The downloaded ZIP is 4,449 bytes (13,809 uncompressed bytes across six files); its SHA-256 is `8da4704e8ea6856c89f27e866cf9cd0d89aada360e7aece960c324a60bbfaf6d`.
 
 Before any answer-generation run:
 1. Review this full request/token envelope and decide whether the experiment is scientifically and financially justified.
