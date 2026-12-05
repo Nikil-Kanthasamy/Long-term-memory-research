@@ -1,0 +1,55 @@
+name: MemoryAgentBench environment smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/long-term-memory-starter
+    paths:
+      - .github/workflows/memoryagentbench-env-smoke.yml
+      - requirements-memoryagentbench.txt
+      - scripts/prepare_memoryagentbench.py
+      - scripts/run_memoryagentbench_reader.py
+      - tests/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memoryagentbench-env-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  optional-environment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install optional benchmark pipeline dependencies
+        run: python -m pip install -r requirements-memoryagentbench.txt
+      - name: Verify tokenizer resources and provenance
+        run: |
+          python - <<'PY'
+          import json
+          import nltk
+          import tiktoken
+          from scripts.prepare_memoryagentbench import _official_tokenizer, chunking_provenance
+
+          _official_tokenizer()
+          provenance = chunking_provenance(4096)
+          assert provenance["algorithm"] == "memoryagentbench-sentence-boundary-v1"
+          assert provenance["tokenizer_encoding_name"] == tiktoken.encoding_for_model("gpt-4o-mini").name
+          assert len(provenance["punkt_pickle_sha256"]) == 64
+          assert len(provenance["punkt_tab_english_sha256"]) == 64
+          print(json.dumps({
+              "python": __import__("sys").version,
+              "nltk": nltk.__version__,
+              "tiktoken": tiktoken.__version__,
+              "chunking": provenance,
+          }, indent=2))
+          PY
+      - name: Run complete unit suite with optional dependencies installed
+        run: python -m unittest discover -s tests -v
