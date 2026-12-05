@@ -9,6 +9,8 @@ on:
       - .github/workflows/memoryagentbench-audit.yml
       - scripts/audit_memoryagentbench.py
       - scripts/prepare_memoryagentbench.py
+      - scripts/export_memoryagentbench.py
+      - requirements-memoryagentbench.txt
       - scripts/evaluate_memoryagentbench_lexical_coverage.py
       - tests/test_memoryagentbench_lexical_coverage.py
 
@@ -33,7 +35,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install optional dataset and preparation dependencies
-        run: python -m pip install "datasets>=3,<5" nltk tiktoken
+        run: python -m pip install -r requirements-memoryagentbench.txt
 
       - name: Export pinned benchmark splits
         run: |
