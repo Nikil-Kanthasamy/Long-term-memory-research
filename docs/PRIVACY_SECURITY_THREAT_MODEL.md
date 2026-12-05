@@ -114,3 +114,5 @@ typical locations, sensitivity, and operator deletion boundaries.
 - [ ] Backup and restore paths validate, preserve existing data on failure, and
       document overwrite behavior.
 - [ ] External model/provider data flows and retention are reviewed before use.
+
+- CI benchmark workflows must upload aggregate-only JSON reports. Before artifact publication, `scripts/sanitize_retrieval_report.py` removes per-question records, IDs, prompts, contexts, dialogue text, generated answers, and example-level failure payloads. Raw datasets, prepared cases, checkpoints, and chat outputs remain outside public workflow artifacts. Review new report fields and artifact path globs whenever a workflow changes; the sanitizer is defense in depth, not a substitute for source-level review.
