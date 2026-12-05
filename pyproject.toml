@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "long-term-memory-research"
+version = "0.1.0"
+description = "Local-first long-term memory research baseline and evaluation tools"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Research prototype; see repository license and dataset-specific terms" }
+dependencies = []
+
+[project.optional-dependencies]
+memoryagentbench = [
+    "datasets>=3,<5",
+    "nltk>=3.9,<4",
+    "tiktoken>=0.7,<1",
+]
+
+[project.scripts]
+ltm = "src.ltm.cli:main"
+
+[tool.setuptools]
+packages = ["src.ltm"]
+package-dir = { "src.ltm" = "src/ltm" }
