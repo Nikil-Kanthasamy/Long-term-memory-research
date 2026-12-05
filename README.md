@@ -47,7 +47,7 @@ checkpoints local under the ignored `data/` tree. From the repository root:
 
     python scripts/export_memoryagentbench.py --output-dir data/memoryagentbench-local
     python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-local/Accurate_Retrieval.prepared.jsonl
-    python scripts/run_memoryagentbench_reader.py --prepared data/memoryagentbench-local/Accurate_Retrieval.prepared.jsonl --output data/memoryagentbench-local/Accurate_Retrieval.predictions.jsonl --preflight-only
+    python scripts/run_memoryagentbench_reader.py --prepared data/memoryagentbench-local/Accurate_Retrieval.prepared.jsonl --output data/memoryagentbench-local/Accurate_Retrieval.predictions.jsonl --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory --max-contexts 15 --limit-per-context 100 --max-total-requests 1 --preflight-only
 
 Review the preflight scope and request budget before any generation. A real
 reader run uses the configured Gemini API and can incur provider charges; it
