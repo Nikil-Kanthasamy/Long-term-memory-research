@@ -133,3 +133,14 @@ This note supersedes older branch-count and PR-head figures above for the curren
 - Corrected full CPU TinyLM workflow [run 47554701086](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701086) was still running at this refresh. Do not report it as passed until its final status and sanitized artifact are inspected.
 - Human evaluation, license/rights decisions, external deployment review, and owner approval remain release blockers. `main` is unchanged.
 
+
+
+## Status refresh — sanitizer hardening and current review head (5 December 2026)
+
+- Integration head: `5d6807c3720e0c99a12dbd307b336f22f6307c3f`; research head: `9a0a2fd1af435cf215c0f2e56b148a97ef23ac0c`. Both point to identical tree `acd420c940e48ff73c11c79fc85851b1fa8d4aa2`.
+- Integration compares 37 commits ahead / 0 behind `main`, with 165 changed files. `main` remains at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`.
+- PR #3 remains open, draft, and unmerged. Latest PR-head standard CI passed twice on Python 3.11, 3.12, and 3.13: [47556235561](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47556235561) and [47556234260](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47556234260).
+- The corrected TinyLM full CPU/PyTorch workflow [47554701086](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701086) passed all steps. Its 43-file aggregate-only artifact was downloaded and inspected; SHA-256 `416738c205149ccf97cc0790743b7fa6f4ef196e7617fbc06b3f4c6d1c21a34e`.
+- A follow-up sanitizer review identified direct `relevant_memory` / `irrelevant_memory` aliases as a possible bypass of the input-field redaction list. Those aliases are now explicitly removed and regression-tested on both branches. Current-head standard CI passed after this change.
+- Retrieval reruns for LoCoMo [47556220175](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47556220175) and PRAGMA [47556220113](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47556220113) were started after sanitizer changes; LoCoMo has passed, PRAGMA was still running at the time of this note.
+- Human ratings, evidence annotation/adjudication, software-license choice, third-party source-rights review, provider budget approval, external deployment/security review, and owner approval remain open. No merge or change to `main` was performed.
