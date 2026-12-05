@@ -5,6 +5,59 @@ long-term memory system, content-generation workflows, and reproducible memory
 benchmark tooling. It is an evolving research project, not a production-ready
 multi-tenant service.
 
+## Setup and development
+
+Use Python 3.11 (the version exercised by the standard GitHub Actions workflow).
+The core memory store, CLI, scorer, and standard unit tests use the Python
+standard library:
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install --upgrade pip
+    python -m pip install -r requirements.txt
+    python -m unittest discover -s tests -v
+
+This repository is not currently packaged as an installable wheel; run commands
+from the repository root. The unit-test workflow intentionally does not install
+optional benchmark or PyTorch dependencies. Tests that require unavailable
+optional model libraries are reported as skips.
+
+### Optional research dependencies
+
+- MemoryAgentBench export, preparation, and token estimation:
+  `python -m pip install -r requirements-memoryagentbench.txt`
+- WikiText dataset download:
+  `python -m pip install -r requirements-tiny-lm-data.txt`
+- From-scratch TinyLM training:
+  `python -m pip install -r requirements-tiny-lm.txt`
+  Choose a PyTorch build appropriate to the host CPU/CUDA platform.
+
+The optional files declare supported version ranges, not a fully resolved lock.
+MemoryAgentBench export/preparation/run manifests record the actual dataset
+revision, runtime versions, tokenizer encoding, Punkt resource hashes, and
+source-script fingerprints. Preserve those manifests with the private local
+artifacts when reproducing a run.
+
+### MemoryAgentBench workflow
+
+Keep all benchmark text, prepared JSONL, predictions, extraction state, and
+checkpoints local under the ignored `data/` tree. From the repository root:
+
+    python scripts/export_memoryagentbench.py --output-dir data/memoryagentbench-local
+    python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-local/Accurate_Retrieval.prepared.jsonl
+    python scripts/run_memoryagentbench_reader.py --prepared data/memoryagentbench-local/Accurate_Retrieval.prepared.jsonl --output data/memoryagentbench-local/Accurate_Retrieval.predictions.jsonl --preflight-only
+
+Review the preflight scope and request budget before any generation. A real
+reader run uses the configured Gemini API and can incur provider charges; it
+requires `GEMINI_API_KEY`. Do not launch the full benchmark without an approved
+budget and a frozen experiment protocol. Score only completed predictions:
+
+    python scripts/score_memoryagentbench.py --help
+
+See [Project Completion Plan](docs/PROJECT_COMPLETION_PLAN.md) for research
+release gates and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md)
+for provenance details.
+
 ## Privacy and data lifecycle
 
 See [Privacy and Security Threat Model](docs/PRIVACY_SECURITY_THREAT_MODEL.md) and [Data Retention Inventory](docs/DATA_RETENTION_INVENTORY.md)
