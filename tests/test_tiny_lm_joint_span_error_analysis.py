@@ -7,6 +7,7 @@ from scripts.analyze_tiny_lm_joint_span_errors import analyze, gold_span, summar
 
 
 class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
+    # Keep the signed-error and aggregate-redaction contract covered by CI.
     def test_gold_span_uses_byte_offsets_and_answer_independent_truncation(self):
         case = {
             "id": "one",
