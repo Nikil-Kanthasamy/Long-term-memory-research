@@ -1,5 +1,7 @@
 """Create aggregate-only copies of retrieval reports for CI artifact upload.
 
+Top-level row arrays are replaced with a count-only redaction record.
+
 Detailed benchmark outputs can contain questions, dialogue snippets, IDs, or
 per-example rankings. This script recursively removes example-level payloads
 while retaining aggregate metrics and protocol metadata.
