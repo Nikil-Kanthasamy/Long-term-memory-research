@@ -822,6 +822,56 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertIn("full-context fallback", plan["qa_estimate_notes"]["ltm_extracted_memory"])
         generate.assert_not_called()
 
+    def test_sampled_preflight_scales_tokens_but_keeps_full_request_counts(self):
+        prepared = []
+        for context_index in (1, 2):
+            prepared.append({
+                "split": "Accurate_Retrieval",
+                "source": "eventqa_demo",
+                "context_index": context_index,
+                "chunks": [f"Context {context_index} contains a fact."],
+                "qa_pairs": [
+                    {"qa_pair_id": f"q-{context_index}-{index}", "question": f"Question {index} about context {context_index}?"}
+                    for index in range(4)
+                ],
+            })
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch("run_memoryagentbench_reader.generate") as generate:
+            plan = estimate_run(
+                prepared,
+                conditions=("oracle", "bm25"),
+                max_contexts=2,
+                limit_per_context=4,
+                sample_questions_per_context=2,
+                encoding=fake_encoding,
+            )
+        self.assertEqual(plan["remaining_qa_requests"], 16)
+        self.assertEqual(plan["remaining_requests"], 16)
+        self.assertEqual(plan["by_condition"]["oracle"]["requests"], 8)
+        self.assertEqual(plan["by_condition"]["bm25"]["requests"], 8)
+        self.assertEqual(plan["preflight_sampling"]["sample_questions_per_context"], 2)
+        self.assertEqual(plan["preflight_sampling"]["sampled_qa_requests"], 8)
+        self.assertEqual(plan["preflight_sampling"]["full_scope_qa_requests"], 16)
+        self.assertGreater(
+            plan["estimated_input_tokens_gpt4o"],
+            sum(item["sampled_input_tokens_gpt4o"] for item in plan["by_condition"].values()),
+        )
+        self.assertEqual(plan["max_output_tokens_total_cap"], 16 * reader.READER_MAX_OUTPUT_TOKENS)
+        generate.assert_not_called()
+
+    def test_sampled_preflight_rejects_completed_checkpoint_rows(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        completed = {("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle")}
+        with self.assertRaisesRegex(ValueError, "cannot be combined"):
+            estimate_run(
+                prepared, completed_keys=completed, sample_questions_per_context=1,
+                encoding=SimpleNamespace(encode=lambda text: text.split()),
+            )
+
     def test_cli_resume_loads_checkpoint_and_appends_only_missing_prediction(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
