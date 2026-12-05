@@ -61,3 +61,18 @@ Before any answer-generation run:
 4. Obtain explicit approval for provider calls. The no-call workflow itself is not authorization.
 
 Human evidence annotations remain necessary for evidence-level quality claims. No MemoryAgentBench generation or paid provider benchmark has been run.
+
+
+## Repeat full-scope no-call verification (5 December 2026)
+
+The later pinned export/audit workflow [run 47552802998](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552802998) completed successfully. Its six-file aggregate artifact [15947680994](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552802998/artifacts/15947680994) was downloaded and inspected. It contains only structural audit counts, lexical coverage summaries, and the two no-call preflight summaries; no raw dataset rows, dialogue, per-question records, generated answers, or checkpoints were present.
+
+The full-scope estimates repeated exactly:
+
+- Accurate_Retrieval: 6,919 total planned requests and 808,814,879 proxy input tokens.
+- Conflict_Resolution: 3,390 total planned requests and 186,994,776 proxy input tokens.
+- Combined: 10,309 requests, 995,809,655 proxy input tokens, and a 1,319,552 output-token cap.
+- `preflight_only=true`, `max_total_requests=1`, `within_request_budget=false`, and `price_estimate=null` in both reports.
+
+This confirms the earlier no-call estimate; it does not authorize or perform generation. Any provider-backed run still requires a frozen protocol, provider-specific price estimate, and explicit owner budget approval.
+
