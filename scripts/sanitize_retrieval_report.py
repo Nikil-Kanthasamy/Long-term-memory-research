@@ -27,13 +27,23 @@ PRIVATE_KEYS = {
 
 def aggregate_only(value):
     if isinstance(value, dict):
-        return {
-            key: aggregate_only(item)
-            for key, item in value.items()
-            if key.lower() not in PRIVATE_KEYS
-            and not key.lower().endswith("_examples")
-            and not key.lower().endswith("_cases")
-        }
+        safe = {}
+        for key, item in value.items():
+            normalized_key = key.lower()
+            # "memory" is both a sensitive data-field name and the name of the
+            # relevant-memory evaluation condition. Preserve only its structured
+            # aggregate metric object, under an unambiguous condition label.
+            if normalized_key == "memory" and isinstance(item, dict):
+                safe["relevant_memory"] = aggregate_only(item)
+                continue
+            if (
+                normalized_key in PRIVATE_KEYS
+                or normalized_key.endswith("_examples")
+                or normalized_key.endswith("_cases")
+            ):
+                continue
+            safe[key] = aggregate_only(item)
+        return safe
     if isinstance(value, list):
         return [aggregate_only(item) for item in value]
     return value
