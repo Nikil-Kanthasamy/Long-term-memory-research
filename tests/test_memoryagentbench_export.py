@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import stat
 import sys
@@ -21,6 +23,17 @@ class MemoryAgentBenchExportTests(unittest.TestCase):
             destination = Path(directory) / "split.jsonl"
             count = export_split({"Accurate_Retrieval": [row]}, "Accurate_Retrieval", destination)
             self.assertEqual(count, 1)
+            manifest = json.loads(
+                Path(str(destination) + ".manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["dataset_id"], "ai-hyz/MemoryAgentBench")
+            self.assertEqual(manifest["dataset_revision"], "00d1946269e29b41eed74511997afa8171b91e08")
+            self.assertEqual(manifest["split"], "Accurate_Retrieval")
+            self.assertEqual(manifest["exported_rows"], 1)
+            self.assertEqual(
+                manifest["export_jsonl_sha256"],
+                hashlib.sha256(destination.read_bytes()).hexdigest(),
+            )
             self.assertEqual(destination.read_text(encoding="utf-8").strip(), __import__("json").dumps(row))
             self.assertEqual(len(destination.read_text(encoding="utf-8").splitlines()), 1)
             if os.name == "posix":
