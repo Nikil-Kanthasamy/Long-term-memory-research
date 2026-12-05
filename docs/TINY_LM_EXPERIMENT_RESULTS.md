@@ -1,0 +1,69 @@
+# TinyLM experiment results and limits
+
+**Reviewed:** 5 December 2026  
+**Workflow:** [TinyLM full training/evaluation run 47461096990](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47461096990)
+
+This is a small from-scratch byte/BPE Transformer research track. It is separate
+from the persistent SQLite memory application and is not a replacement for the
+hosted Gemini generator.
+
+## Generated-answer evaluation
+
+The run evaluated byte, BPE, and causal-copy variants on manually authored
+synthetic memory QA cases:
+
+| Variant | Familiar cases | Unseen-fact cases | Paraphrase-alias cases |
+|---|---:|---:|---:|
+| Byte | 0/16 exact | 0/64 exact | 0/16 exact |
+| BPE | 0/16 exact | 0/64 exact | 0/16 exact |
+| Byte + causal copy | 0/16 exact | 0/64 exact | 0/16 exact |
+
+Retrieval did expose the literal gold answer in 16/16 familiar cases, 59/64
+unseen cases (92.2%), and 16/16 paraphrase-alias cases for the base variants.
+The copy variant showed the same 16/16 familiar and 59/64 unseen retrieval
+counts. Despite this evidence exposure, generated-answer exact-match accuracy
+remained zero. Token F1 was also low. This isolates the primary failure:
+retrieval often finds the evidence, but the tiny generator does not reliably
+turn it into the required answer.
+
+Teacher-forced gold-answer NLL often decreased with relevant memory, including
+cluster-bootstrap intervals below zero on the byte/BPE familiar and unseen
+sets. That is a likelihood diagnostic, not free-generation accuracy. Irrelevant
+memory sometimes also reduced NLL, so it does not prove the model selectively
+uses relevant facts.
+
+## Extractive span experiments
+
+- Joint span selection on 57 synthetic evaluation examples improved from 0%
+  before supervision to 49.1% after one training run. Across three seeds the
+  mean was 48.0% (range 42.1%–52.6%).
+- A paraphrased-question set of 14 examples reached a three-seed mean of 69.0%
+  (range 64.3%–71.4%).
+- An independent paraphrase-fact set of 40 examples reached only 28.3%
+  (range 25%–35%).
+- On a 20-example LongMemEval oracle-evidence extractive subset, the three-seed
+  mean exact-span accuracy was 3.3% (range 0%–10%).
+
+The synthetic in-distribution span result does not transfer to independent
+paraphrase facts or real LongMemEval evidence. The contextual-versus-token-
+embedding key ablation favored contextual keys in all three paired seeds, with
+a mean exact-span difference of +17.5 percentage points; three seeds are too
+few to establish a robust architectural conclusion.
+
+## Conclusion
+
+The from-scratch TinyLM does **not** pass the memory-grounded answer-quality
+gate. Keep it experimental and do not make it the default content generator.
+The SQLite memory application and retrieval evaluation should be assessed
+separately from this small generator. Larger held-out real-user-safe datasets,
+more independent clusters, and stronger free-generation evaluation are needed
+before revisiting integration.
+
+## CI artifact note
+
+All model training and evaluation steps in run 47461096990 completed, but the
+final artifact-sanitization step failed because one generated JSON file was a
+top-level array rather than an object. The artifact upload was skipped, so this
+run published no checkpoint or report artifact. The sanitizer now replaces
+top-level record arrays with count-only redaction records and has regression
+coverage; a corrected full workflow rerun is being used to verify publication.
