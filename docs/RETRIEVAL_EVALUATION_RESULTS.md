@@ -83,3 +83,30 @@ semantic evidence quality.
    hosted generation-provider calls.
 5. CI artifacts are sanitized aggregate reports. Raw datasets, dialogue text,
    per-question cases, predictions, and model checkpoints are not published.
+
+
+## Repeat retrieval runs — 5 December 2026
+
+The independent LoCoMo and PRAGMA workflows were rerun on the hardened research tree. The aggregate artifacts were downloaded and inspected; they contain metric summaries and protocol metadata only.
+
+### LoCoMo repeat
+
+[Run 47554701104](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701104) completed successfully on 1,531 eligible turn-retrieval questions across 10 conversation clusters.
+
+- BM25 baseline repeated hit@10 0.5363, recall@10 0.4849, and MRR 0.3496.
+- Broad stopword removal improved hit@10 by 0.0418 (conversation-cluster bootstrap 95% CI [0.0268, 0.0556]) and recall@10 by 0.0397 ([0.0275, 0.0513]).
+- Selective stopword removal was inconclusive: hit@10 change +0.0026 (95% CI [-0.0050, 0.0091]).
+- BM25+Jaccard RRF was substantially worse on this turn-level protocol: hit@10 change -0.1515 (95% CI [-0.1810, -0.1285]) and recall@10 change -0.1382 ([-0.1646, -0.1171]).
+
+The negative RRF result is important: the PRAGMA fusion improvement below does not generalize to LoCoMo. Keep BM25 as the default and treat fusion as dataset- and retrieval-unit-specific.
+
+### PRAGMA repeat
+
+[Run 47554701121](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701121) completed successfully on 400 session-retrieval questions from 100 users.
+
+- BM25 repeated hit@10 0.9950 and MRR 0.8416.
+- BM25+Jaccard RRF improved recall@10 by 0.0905 (user-cluster bootstrap 95% CI [0.0785, 0.1023]) and MRR by 0.0466 ([0.0244, 0.0692]); hit@10 changed by only +0.0050 ([0.0000, 0.0125]).
+- Broad stopword removal reduced recall@10 by 0.0151 ([-0.0226, -0.0076]) and MRR by 0.0117 ([-0.0193, -0.0052]).
+
+The 100-user bootstrap unit is retained; question rows are not treated as independent. These remain retrieval-only results, not answer accuracy.
+
