@@ -34,6 +34,7 @@ on:
       - "scripts/build_longmemeval_span_eval.py"
       - "tests/test_longmemeval_span_eval.py"
       - "scripts/download_longmemeval.py"
+      - "scripts/sanitize_retrieval_report.py"
       - "scripts/build_longmemeval_retrieval_eval.py"
       - "tests/test_longmemeval_retrieval_eval.py"
 
