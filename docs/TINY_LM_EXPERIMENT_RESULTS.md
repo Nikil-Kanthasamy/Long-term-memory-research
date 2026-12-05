@@ -42,6 +42,19 @@ uses relevant facts.
 - On a 20-example LongMemEval oracle-evidence extractive subset, the three-seed
   mean exact-span accuracy was 3.3% (range 0%–10%).
 
+### Full LongMemEval session retrieval and oracle-evidence check
+
+The corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) also built a separate full-session retrieval baseline over 500 LongMemEval S questions:
+
+| Retriever | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 0.862 | 0.944 | 0.968 | 0.982 | 0.906 |
+| Lexical Jaccard | 0.090 | 0.232 | 0.346 | 0.608 | 0.230 |
+
+This is session retrieval against the benchmark's evidence-session labels, not answer accuracy or evidence-span localization. BM25 clearly outperformed this simple Jaccard baseline; the result supports retaining BM25 for this protocol, not claiming a semantic retriever.
+
+The same run attempted extractive span localization only where an answer was explicitly marked present and the exact reference answer remained in the truncated evidence turn. Just 20/500 questions met this strict eligibility rule; 480 were excluded (342 answer not literal in retained evidence, 76 question exceeded context, 32 invalid question/answer, 30 abstentions). On those 20 eligible examples, the three seed exact-span scores were 0%, 0%, and 10% (mean 3.3%). This small, heavily filtered subset is a diagnostic, not a representative LongMemEval answer-quality estimate.
+
 The synthetic in-distribution span result does not transfer to independent
 paraphrase facts or real LongMemEval evidence. The contextual-versus-token-
 embedding key ablation favored contextual keys in all three paired seeds, with
@@ -66,8 +79,7 @@ run published no checkpoint or report artifact. The sanitizer now replaces
 top-level record arrays with count-only redaction records and removes per-case
 payloads. Corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623)
 passed all steps and uploaded the aggregate-only artifact. The uploaded 43-file
-archive was inspected: no question, answer, context, dialogue, per-case, or
-per-question fields remained; no checkpoint or generated chat was included.
+archive was inspected: no question or answer text, context, dialogue, or per-case/per-question rows remained; aggregate metric names such as gold-answer NLL were retained. No checkpoint or generated chat was included.
 
 ## Observed training environment
 
