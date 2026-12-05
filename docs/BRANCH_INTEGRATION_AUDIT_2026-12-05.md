@@ -107,3 +107,16 @@ This addendum supersedes the earlier "Latest branch snapshot verification" count
 - The initial documentation-only completion-readiness PR #2 was corrected after the repository-wide branch discovery; it now explicitly distinguishes the minimal `main` branch from the complete integration snapshot.
 
 The recommended next step is human review of PR #3, including its 165-file diff and release gates. Do not merge solely because standard CI is green.
+
+
+## Status refresh — repeat TinyLM validation and current PR head (5 Dec 2026)
+
+This note supersedes older branch-count and PR-head figures above for the current review state.
+
+- The integration branch now includes the repeated TinyLM validation record and its aggregate-artifact audit. The source and integration trees are being kept in sync; no changes are being made to `main`.
+- Immediately before this status refresh, the integration branch compared with `main` at 13 commits ahead, 0 behind, with 165 changed files.
+- PR #3 remains open as a draft, targeting `main`; GitHub reports it mergeable, but it is not approved or merged.
+- The latest integration matrix on the then-current PR head passed all Python 3.11, 3.12, and 3.13 jobs: [run 47554322914](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554322914). A second overlapping matrix also passed: [run 47554327919](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554327919). Each job built and installed the wheel and passed 329 tests, with 56 optional PyTorch tests skipped.
+- Research-branch documentation commits recording the repeat TinyLM result passed standard CI: [run 47554288712](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554288712).
+- PR #1 remains open and dirty/not mergeable because it targets `main` from the long-diverged research history. PR #3 is the curated integration candidate; keep it draft until external review and owner approval.
+- The MemoryAgentBench full-scope no-call workflow [run 47552802998](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552802998) was still in progress at the last check, specifically during its no-call token/request preflight step. It has a 30-minute job timeout; no paid provider calls are authorized or performed.
