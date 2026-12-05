@@ -28,6 +28,26 @@ directly comparable.
 
 [GitHub Actions run 47463286648](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286648)
 
+## Additional full-session LongMemEval diagnostic
+
+The TinyLM workflow also constructed a separate session-ranking diagnostic over
+all 500 LongMemEval S questions using benchmark evidence-session labels. This
+uses a different eligibility/protocol path from the 470 answerable-question
+session and turn results above, so it is reported separately rather than
+replacing them.
+
+| Retriever | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 0.862 | 0.944 | 0.968 | 0.982 | 0.906 |
+| Lexical Jaccard | 0.090 | 0.232 | 0.346 | 0.608 | 0.230 |
+
+BM25 outperformed the simple Jaccard baseline on this protocol. The workflow
+records 500 eligible questions and no build-time exclusions. This remains
+session retrieval against evidence labels, not generated-answer accuracy or
+semantic evidence quality.
+
+[GitHub Actions run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623)
+
 ## LoCoMo
 
 - 1,531 eligible questions across 10 conversation clusters; 455 excluded for abstention/adversarial or invalid/missing evidence.
