@@ -1,0 +1,73 @@
+# MemoryAgentBench reproducibility and environment
+
+## Runtime boundaries
+
+The core memory application, Gemini REST transport, JSONL scoring, and ordinary
+unit-test suite use the Python standard library. CI currently exercises Python
+3.11. The benchmark data pipeline adds optional dependencies declared in
+`requirements-memoryagentbench.txt`:
+
+- `datasets`: fetch the pinned Hugging Face dataset revision.
+- `nltk`: sentence-boundary splitting using Punkt and `punkt_tab`.
+- `tiktoken`: count tokens using the `gpt-4o-mini` encoding as a proxy.
+
+The reader calls Gemini through Python's `urllib`; no Gemini SDK is required.
+Actual generation requires `GEMINI_API_KEY` and the configured model. The
+preflight-only path estimates work without making provider calls.
+
+## Reproduction sequence
+
+1. Create a Python 3.11 environment and install
+   `requirements-memoryagentbench.txt`.
+2. Export only the required split(s) using
+   `scripts/export_memoryagentbench.py`. The exporter pins dataset ID and
+   revision and writes a text-free sidecar manifest containing row count,
+   exporter fingerprint, and JSONL SHA-256.
+3. Prepare each split using `scripts/prepare_memoryagentbench.py`. Preparation
+   verifies the source export sidecar and writes a prepared sidecar containing
+   the source fingerprints, preparation script fingerprint, chunk size, and
+   chunking provenance.
+4. Preserve both sidecars and their corresponding private JSONL artifacts.
+   The reader fails closed if the prepared sidecar is missing or does not match
+   the prepared input.
+5. Run `--preflight-only`, inspect the scope and request/token estimates, then
+   obtain explicit budget approval before generation.
+6. Run the frozen experiment and preserve its reader manifest, predictions,
+   and extraction checkpoint directory. The scorer verifies prepared-input,
+   reader-manifest, and prediction hashes before scoring.
+7. Compare score reports only when the protocol signatures match. Runtime,
+   tokenizer, chunking, reader, and scorer differences are incompatibilities.
+
+## What the manifests capture
+
+- Pinned dataset ID/revision, split, export/prepared JSONL hashes, and script
+  SHA-256 fingerprints.
+- Python version string and implementation, tiktoken package version, model
+  alias, and resolved encoding name.
+- NLTK version, the Punkt pickle SHA-256, the English punkt_tab resource
+  SHA-256, chunking algorithm ID, token cap, sentence join behavior, and
+  oversize-sentence policy.
+- Gemini model ID, API path, request timeout, temperature, and output-token
+  limit.
+- Reader prompt hashes, retrieval settings, code revision, and exact reader
+  script hash.
+
+The tokenizer estimator is intentionally a GPT-4o-mini/tiktoken proxy; it is
+not Gemini's exact tokenizer and does not represent provider-billed tokens.
+Preflight token estimates for extracted-memory replay use an empty active
+memory list and are lower bounds as memory accumulates.
+
+## Limits
+
+SHA-256 fingerprints detect accidental or deliberate content changes when the
+sidecar itself is trusted. They are not digital signatures and do not prove
+that the upstream dataset publisher authored a file. Punkt resources are
+downloaded by NLTK during preparation; the manifest records their hashes but
+does not vendor or automatically restore them. Reproduction therefore requires
+retaining the exact resource files or obtaining files with matching hashes.
+Dependency ranges are compatibility declarations, not a resolved lockfile;
+the actual package versions are captured in the manifests.
+
+Benchmark inputs, prepared contexts, predictions, and extraction stores contain
+benchmark text and must remain local. Do not commit them, upload them as public
+CI artifacts, or include them in public reports.
