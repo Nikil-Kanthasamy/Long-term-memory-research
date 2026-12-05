@@ -120,3 +120,16 @@ This note supersedes older branch-count and PR-head figures above for the curren
 - Research-branch documentation commits recording the repeat TinyLM result passed standard CI: [run 47554288712](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554288712).
 - PR #1 remains open and dirty/not mergeable because it targets `main` from the long-diverged research history. PR #3 is the curated integration candidate; keep it draft until external review and owner approval.
 - The MemoryAgentBench full-scope no-call workflow [run 47552802998](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552802998) was still in progress at the last check, specifically during its no-call token/request preflight step. It has a 30-minute job timeout; no paid provider calls are authorized or performed.
+
+
+## Status refresh — current curated PR head (5 December 2026)
+
+- Integration head before this note: `a17bc0e9d2e40bc79a37961995773f709c155315`; compare with `main`: 29 commits ahead, 0 behind, 165 changed files.
+- The research and integration branch trees match at this checkpoint; branch histories remain separate.
+- PR #3 remains open as a draft and is mergeable according to GitHub, but is not approved or merged.
+- Exact-head standard CI passed twice: [run 47555140712](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47555140712) and [run 47555145002](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47555145002), each with 330 tests passing on Python 3.11–3.13 and 56 optional PyTorch skips.
+- MemoryAgentBench no-call full-scope preflight [run 47552802998](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552802998) passed and repeated the earlier request/token estimate without making provider calls. Optional environment smoke [run 47554708319](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554708319) also passed.
+- Retrieval reruns passed for LongMemEval [47554701116](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701116), LoCoMo [47554701104](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701104), and PRAGMA [47554701121](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701121). The fusion results are dataset-specific: RRF improves PRAGMA but harms LoCoMo and LongMemEval.
+- Corrected full CPU TinyLM workflow [run 47554701086](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701086) was still running at this refresh. Do not report it as passed until its final status and sanitized artifact are inspected.
+- Human evaluation, license/rights decisions, external deployment review, and owner approval remain release blockers. `main` is unchanged.
+
