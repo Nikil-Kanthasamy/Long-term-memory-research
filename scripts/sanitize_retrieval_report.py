@@ -9,9 +9,12 @@ import json
 from pathlib import Path
 
 PRIVATE_KEYS = {
-    "question", "questions", "question_id", "question_ids",
+    "question", "questions", "question_id", "question_ids", "case_id", "case_ids",
+    "example_id", "example_ids", "fact_cluster_id", "fact_cluster_ids",
+    "sample_id", "record_id",
     "text", "content", "turn_id", "turn_ids", "session_id", "session_ids",
-    "answer_session_ids", "per_question", "results", "hypotheses",
+    "answer_session_ids", "per_question", "per_case", "per_example", "per_record", "per_item", "per_sample",
+    "results", "hypotheses",
     "worst_examples", "bm25_failure_analysis", "top_ranked_turns",
     "gold_turns", "cases", "predictions", "snippet", "prompt", "draft",
     "context", "contexts", "conversation", "conversations", "memory_text",
