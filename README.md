@@ -58,7 +58,8 @@ budget and a frozen experiment protocol. Score only completed predictions:
 
 See [Project Completion Plan](docs/PROJECT_COMPLETION_PLAN.md) for research
 release gates, [Retrieval Evaluation Results](docs/RETRIEVAL_EVALUATION_RESULTS.md)
-for aggregate benchmark findings, and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md)
+for aggregate benchmark findings, [TinyLM Experiment Results](docs/TINY_LM_EXPERIMENT_RESULTS.md)
+for the from-scratch model's limits, and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md)
 for provenance details.
 
 ## Privacy and data lifecycle
