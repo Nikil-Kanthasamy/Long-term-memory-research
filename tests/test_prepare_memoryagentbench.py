@@ -52,7 +52,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             Path(str(source) + ".manifest.json").write_text(
                 json.dumps(source_manifest), encoding="utf-8"
             )
-            with patch("prepare_memoryagentbench.prepare_rows", return_value=[{
+            with patch("prepare_memoryagentbench.chunking_provenance", return_value={"algorithm": "memoryagentbench-sentence-boundary-v1"}), patch("prepare_memoryagentbench.prepare_rows", return_value=[{
                 "source": "eventqa_demo", "chunks": ["A. B."], "qa_pairs": [{"question": "Q1"}],
             }]), patch("sys.argv", [
                 "prepare_memoryagentbench.py", str(source),
@@ -61,6 +61,8 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 main()
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+            manifest = json.loads(Path(str(destination) + ".manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["chunking"]["algorithm"], "memoryagentbench-sentence-boundary-v1")
 
     def test_export_manifest_rejects_changed_source_file(self):
         import json
