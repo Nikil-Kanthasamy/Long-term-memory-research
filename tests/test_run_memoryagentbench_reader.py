@@ -868,7 +868,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "condition": "oracle", "prediction": "Answer: Paris",
             }
             output_path.write_text(json.dumps(existing) + "\n", encoding="utf-8")
-            fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+            fake_encoding = SimpleNamespace(encode=lambda text: text.split(), name="o200k_base")
             args = [
                 "reader", "--prepared", str(prepared_path),
                 "--output", str(output_path), "--resume",
