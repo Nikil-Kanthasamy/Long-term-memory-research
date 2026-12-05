@@ -1,7 +1,7 @@
 # TinyLM experiment results and limits
 
 **Reviewed:** 5 December 2026  
-**Workflow:** [TinyLM full training/evaluation run 47461096990](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47461096990)
+**Workflow:** [Corrected TinyLM full training/evaluation run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) (successful; aggregate-only artifact uploaded)
 
 This is a small from-scratch byte/BPE Transformer research track. It is separate
 from the persistent SQLite memory application and is not a replacement for the
