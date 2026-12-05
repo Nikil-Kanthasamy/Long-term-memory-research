@@ -11,6 +11,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_json, write_private_text
+
 
 def terms(text):
     return [t for t in re.findall(r"[a-z0-9]+", str(text).lower()) if len(t) > 1]
@@ -135,10 +137,10 @@ def main():
     results = evaluate(cases)
     Path(args.output_cases).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output_summary).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output_cases).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in cases), encoding="utf-8")
+    write_private_text(args.output_cases, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in cases))
     summary = {"build": build_summary, "retrieval_jaccard": results, "retrieval_bm25": evaluate(cases, ranker=rank_sessions_bm25),
                "warning": "Jaccard and BM25 are lexical baselines, not semantic retrievers. Ties are deterministically ordered by session ID; BM25 IDF is computed per question haystack."}
-    Path(args.output_summary).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output_summary, summary)
     print(json.dumps(summary, sort_keys=True))
 
 
