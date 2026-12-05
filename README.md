@@ -57,7 +57,8 @@ budget and a frozen experiment protocol. Score only completed predictions:
     python scripts/score_memoryagentbench.py --help
 
 See [Project Completion Plan](docs/PROJECT_COMPLETION_PLAN.md) for research
-release gates and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md)
+release gates, [Retrieval Evaluation Results](docs/RETRIEVAL_EVALUATION_RESULTS.md)
+for aggregate benchmark findings, and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md)
 for provenance details.
 
 ## Privacy and data lifecycle
