@@ -18,6 +18,12 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
             "per_question": [{"question_id": "q2", "hit": 1}],
             "per_case": [{"case_id": "case-1", "expected_answer": "private answer"}],
             "protocol": {"retrieval_unit": "turn"},
+            "bm25_parameter_sweep": {
+                "default": {
+                    "first_relevant_rank_by_question": {"hashed-q1": 1, "hashed-q2": 7},
+                    "metrics": {"recall_at_5": 0.75},
+                }
+            },
         }
         safe = aggregate_only(report)
         self.assertEqual(safe["metrics"]["recall_at_5"], 0.75)
@@ -26,6 +32,13 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertNotIn("per_question", safe)
         self.assertNotIn("per_case", safe)
         self.assertNotIn("bm25_failure_analysis", safe)
+        self.assertNotIn(
+            "first_relevant_rank_by_question",
+            safe["bm25_parameter_sweep"]["default"],
+        )
+        self.assertEqual(
+            safe["bm25_parameter_sweep"]["default"]["metrics"]["recall_at_5"], 0.75
+        )
 
     def test_preserves_relevant_memory_metrics_but_removes_raw_memory_fields(self):
         report = {
