@@ -6,3 +6,13 @@ data/
 .pytest_cache/
 .coverage
 results/
+build/
+dist/
+*.egg-info/
+models/
+content/
+*.sqlite3
+*.db
+*.pt
+*.pth
+*.ckpt
