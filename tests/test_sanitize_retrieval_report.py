@@ -48,7 +48,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         safe = aggregate_only(report)
         self.assertEqual(
             safe["summary"]["relevant_memory"],
-            {"correct": 0, "total": 16, "mean_token_f1": 0.125},
+            {"correct": 0, "total": 16, "exact_contains_accuracy": 0.0, "mean_token_f1": 0.125},
         )
         self.assertNotIn("memory", safe["summary"])
         self.assertNotIn("retrieved_memory", safe)
