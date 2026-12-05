@@ -18,9 +18,10 @@ class GeminiGenerationTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             with patch("src.ltm.llm.setting", return_value="gemini-test"):
                 with patch("src.ltm.llm._post", return_value=response) as post:
-                    self.assertEqual(generate("Write a draft", max_output_tokens=3000), "A complete draft")
+                    self.assertEqual(generate("Write a draft", max_output_tokens=3000, temperature=0.7), "A complete draft")
         payload = post.call_args.args[1]
         self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 3000)
+        self.assertEqual(payload["generationConfig"]["temperature"], 0.7)
 
     def test_http_error_body_is_not_exposed_in_exception(self):
         secret_key = "test-secret-key"
