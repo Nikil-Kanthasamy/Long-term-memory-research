@@ -56,6 +56,22 @@ jobs:
           python scripts/audit_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output results/memoryagentbench-accurate-retrieval-audit.json
           python scripts/audit_memoryagentbench.py data/memoryagentbench-local/Conflict_Resolution.jsonl --split Conflict_Resolution --output results/memoryagentbench-conflict-resolution-audit.json
 
+      - name: Run no-call full-scope request and token preflight
+        run: |
+          mkdir -p results
+          python scripts/run_memoryagentbench_reader.py \
+            --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+            --output data/memoryagentbench-preflight/accurate-retrieval.predictions.jsonl \
+            --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory \
+            --max-contexts 15 --limit-per-context 100 --max-total-requests 100000 \
+            --preflight-only > results/memoryagentbench-accurate-retrieval-preflight.json
+          python scripts/run_memoryagentbench_reader.py \
+            --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl \
+            --output data/memoryagentbench-preflight/conflict-resolution.predictions.jsonl \
+            --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory \
+            --max-contexts 8 --limit-per-context 100 --max-total-requests 100000 \
+            --preflight-only > results/memoryagentbench-conflict-resolution-preflight.json
+
       - name: Publish aggregate-only summary
         run: |
           python - <<'PY'
@@ -97,6 +113,29 @@ jobs:
                       f"| {source} | {rows} | {questions} | {sessions} | {turns} | {marked} |"
                   )
               lines.append("")
+          preflight_paths = [
+              Path("results/memoryagentbench-accurate-retrieval-preflight.json"),
+              Path("results/memoryagentbench-conflict-resolution-preflight.json"),
+          ]
+          lines.extend([
+              "",
+              "### Full-scope no-call generation preflight",
+              "",
+              "| Split | Contexts | QA requests | Extraction requests | Total requests | Estimated input tokens (GPT-4o proxy) |",
+              "|---|---:|---:|---:|---:|---:|",
+          ])
+          for path in preflight_paths:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              split = path.name.replace("memoryagentbench-", "").replace("-preflight.json", "")
+              lines.append(
+                  f"| {split} | {report['contexts_in_scope']} | {report['remaining_qa_requests']} "
+                  f"| {report['extraction']['requests']} | {report['remaining_requests']} "
+                  f"| {report['estimated_input_tokens_gpt4o']} |"
+              )
+          lines.extend([
+              "",
+              "Preflight makes no Gemini requests and provides no provider price estimate. Token counts use the recorded GPT-4o-mini tiktoken proxy; extracted-memory prompt estimates assume an empty active-memory list and are lower bounds.",
+          ])
           coverage_paths = [
               Path("results/memoryagentbench-accurate-retrieval-lexical-coverage.json"),
               Path("results/memoryagentbench-conflict-resolution-lexical-coverage.json"),
