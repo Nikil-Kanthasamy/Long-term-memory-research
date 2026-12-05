@@ -110,3 +110,16 @@ The negative RRF result is important: the PRAGMA fusion improvement below does n
 
 The 100-user bootstrap unit is retained; question rows are not treated as independent. These remain retrieval-only results, not answer accuracy.
 
+
+
+### LongMemEval S repeat
+
+[Run 47554701116](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701116) completed successfully on 500 questions (470 answerable, 30 abstentions) and 231,595 candidate turns.
+
+- BM25 repeated hit@10 0.8489, recall@10 0.7623, and MRR 0.6630.
+- Broad stopword removal produced hit@10 0.8723, recall@10 0.7890, and MRR 0.6617. These are descriptive ablation results; this artifact does not report paired uncertainty for the change.
+- Selective stopword removal produced hit@10 0.8553, recall@10 0.7682, and MRR 0.6644.
+- BM25+Jaccard RRF was worse than BM25 on this turn-level protocol: hit@10 0.8277, recall@10 0.7286, and MRR 0.5820.
+
+The relevance definition remains the official turn-level `has_answer=true` label. The result is retrieval-only, not answer generation or semantic judging. It reinforces that the positive PRAGMA RRF result must not be generalized to other datasets or retrieval units.
+
