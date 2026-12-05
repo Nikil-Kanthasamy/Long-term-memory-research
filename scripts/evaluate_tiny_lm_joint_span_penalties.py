@@ -4,7 +4,6 @@ import json
 import math
 from pathlib import Path
 
-from src.ltm.secure_io import write_private_json
 import sys
 
 import torch
@@ -12,6 +11,8 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json
 
 from scripts.train_tiny_lm_joint_span import JointSpanHead, evaluate
 from scripts.train_tiny_lm_span_copy import load_jsonl
