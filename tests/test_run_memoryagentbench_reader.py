@@ -290,6 +290,28 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertEqual(reader.resolve_code_revision(), "c" * 40)
             run.assert_called_once()
 
+    def test_prepared_manifest_rejects_changed_prepared_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prepared = Path(tmp) / "prepared.jsonl"
+            prepared.write_text('{"source":"eventqa_demo"}\\n', encoding="utf-8")
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned",
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "prepared_jsonl_sha256": reader.sha256_file(prepared),
+            }
+            Path(str(prepared) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            prepared.write_text('{"source":"tampered"}\\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "hash does not match"):
+                reader.load_prepared_manifest(prepared)
+
     def test_code_revision_resolution_marks_unavailable_git_metadata(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(
             reader.subprocess, "run", side_effect=reader.subprocess.CalledProcessError(1, "git")
@@ -315,6 +337,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "condition": "bm25", "prediction": "PRIVATE MODEL ANSWER",
                 "estimated_input_tokens_gpt4o": 12,
             }) + "\n", encoding="utf-8")
+            prepared_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "prepared_jsonl_sha256": reader.sha256_file(prepared),
+            }
+            Path(str(prepared) + ".manifest.json").write_text(
+                json.dumps(prepared_manifest), encoding="utf-8"
+            )
             args = SimpleNamespace(
                 conditions=["bm25"], top_k=5, max_contexts=1,
                 limit_per_context=1, max_input_tokens=1000, max_total_requests=10,
@@ -327,6 +363,14 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             saved = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["schema_version"], 1)
             self.assertEqual(saved["configuration"]["model"], "test-model")
+            self.assertEqual(
+                saved["configuration"]["dataset_revision"],
+                "00d1946269e29b41eed74511997afa8171b91e08",
+            )
+            self.assertEqual(
+                saved["configuration"]["prepared_manifest_sha256"],
+                reader.sha256_file(Path(str(prepared) + ".manifest.json")),
+            )
             self.assertEqual(saved["configuration"]["generation"], {
                 "temperature": reader.READER_TEMPERATURE,
                 "max_output_tokens": reader.READER_MAX_OUTPUT_TOKENS,
