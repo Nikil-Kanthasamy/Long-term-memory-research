@@ -73,3 +73,16 @@ reviewed before using it to make deletion decisions.
 - Provider-side retention and deletion are outside this repository's control.
 - Follow the benchmark dataset license, applicable research ethics approvals,
   institutional policy and applicable law when defining retention periods.
+
+
+## CI artifact publication boundary
+
+Retrieval and benchmark workflows may process raw datasets and per-example
+cases in ephemeral runners. Public workflow artifacts are intended to contain
+aggregate JSON metrics only. The workflows create sanitized copies with
+`scripts/sanitize_retrieval_report.py`; raw dataset downloads, per-question
+records, text-bearing cases, predictions, checkpoints, and generated chat are
+not artifact upload inputs. GitHub Actions logs and artifact retention remain
+separate copies governed by repository/organization retention settings. Review
+actual artifact contents and workflow path globs after changing any evaluation
+report schema.
