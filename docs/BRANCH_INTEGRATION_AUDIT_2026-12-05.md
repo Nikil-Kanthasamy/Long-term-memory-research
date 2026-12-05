@@ -2,7 +2,7 @@
 
 ## Decision
 
-**Do not merge or rebase the research branch into `main) blindly.** Preserve the research branch as the source of truth for the current work until a reviewed integration plan is approved. No branch ref was moved, no history was rewritten, and no merge was attempted during this audit.
+**Do not merge or rebase the research branch into `main` blindly.** Preserve the research branch as the source of truth for the current work until a reviewed integration plan is approved. No branch ref was moved, no history was rewritten, and no merge was attempted during this audit.
 
 ## Repository snapshot
 
