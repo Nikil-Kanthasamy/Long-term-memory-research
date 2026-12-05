@@ -1,70 +1,67 @@
-# Completion-readiness audit
+# Completion-readiness and branch-integration audit
 
 **Repository:** `Nikil-Kanthasamy/Long-term-memory-research`  
-**Default branch inspected:** `main`  
 **Audit date:** 2026-12-05
 
-## Executive assessment
+## Correction to the initial assessment
 
-The inspected default-branch tree contains eight tracked files: a minimal README, one eight-row JSONL fixture, two scripts, and one test module. It does not contain the model/store implementation imported by the evaluator. No dependency manifest, CI workflow, checkpoint, training entry point, or experiment protocol was found in the inspected tree.
+The first pass inspected only the default `main` branch. Its conclusion that `src/ltm/store.py`, `src/ltm/tiny_lm.py`, dependencies, and CI were absent was accurate for that branch, but incomplete for the repository as a whole.
 
-**Conclusion: not release-ready and not independently runnable from this checkout.** Restore the core implementation and establish its provenance before expanding research claims.
+A follow-up branch inventory found the full implementation on `research/long-term-memory-starter` and its curated snapshot `integration/research-audit-2026-12-05`. Those branches contain the core source, dependencies, tests, CI, experiment tooling, and project documentation. The missing-source issue is therefore a **branch integration problem**, not a source-recovery problem.
 
-## Verified inventory
+## Current branch map
 
-| Component | Present | Notes |
-|---|---:|---|
-| Example memory-QA cases | Yes | 8 JSONL rows |
-| Memory-QA evaluator | Yes | Imports PyTorch and `src.ltm` |
-| Joint-span error analyzer | Yes | Reads per-seed JSON output |
-| Analyzer unit tests | Yes | 7 test methods |
-| `src/ltm/store.py` | No | Required by evaluator |
-| `src/ltm/tiny_lm.py` | No | Required by evaluator |
-| Dependency manifest | No | No pyproject or requirements file |
-| CI workflow | No | No workflow files in inspected tree |
-| Training/checkpoint procedure | No | No reproducible artifact or instructions |
-| Research protocol/results | No | No protocol or checked-in results |
+| Branch / PR | Role | Status |
+|---|---|---|
+| `main` | Default branch; minimal TinyLM evaluation snapshot | Behind integration work |
+| `research/long-term-memory-starter` | Full research development history | PR #1 open; 1,100+ commits divergent and not mergeable |
+| `integration/research-audit-2026-12-05` | Curated snapshot based on `main` | PR #3 open as draft |
+| `assessment/completion-readiness-2026-12-05` | This audit and README correction | PR #2 open as draft |
 
-## Code-level observations
+The integration snapshot avoids importing the research branch's large divergent history directly. At PR #3 creation, GitHub reported the integration branch as 9 commits ahead and 0 behind `main`, with 165 changed files. The branch audit documents the path-by-path reconciliation of the four overlapping files.
 
-### Memory-QA evaluator
+## Verified implementation inventory on integration branch
 
-- Loads a checkpoint and constructs a `TinyLanguageModel` and `ByteTokenizer`.
-- Uses greedy decoding (`top_k=1`) for paired memory/no-memory comparisons.
-- Reports retrieval hit rate and lexical token F1. The script correctly notes that lexical overlap does not establish semantic correctness.
-- Clears active memories for a fixed evaluation user before loading fixture memories. This is safe only when the database is dedicated to this evaluation namespace; do not point it at a real user database.
-- Does not currently emit paired confidence intervals or human/semantic judgements.
-- Does not validate positive `max_new_tokens` or checkpoint compatibility before evaluation.
+- Core package: `src/ltm/store.py`, `tiny_lm.py`, `memory.py`, `llm.py`, `cli.py`, `content.py`, `content_eval.py`, and supporting modules.
+- Packaging: `pyproject.toml`, requirements files, installable wheel, and `ltm` CLI.
+- Tests: broad store, memory lifecycle, content, evaluation, TinyLM, retrieval, benchmark pipeline, secure I/O, and artifact-permission tests.
+- CI: standard Python 3.11/3.12/3.13 test matrix plus dedicated TinyLM, retrieval, and MemoryAgentBench workflows.
+- Research assets: datasets/fixtures, training and evaluation scripts, benchmark reports, and research protocols.
+- Governance: project completion plan, privacy/security threat model, data-retention inventory, third-party dataset notices, and branch integration audit.
 
-### Joint-span analyzer
+## CI verification
 
-- Uses UTF-8 byte offsets and answer-independent memory truncation.
-- Rejects duplicate case IDs, unknown predictions, duplicate predictions, non-integer offsets, out-of-range spans, and missing eligible predictions.
-- Pools results across seeds and warns that pooled rows are not independent samples.
-- Hardening opportunities: validate positive `block_size`; validate required case/result fields and JSON types with contextual errors; reject duplicate seed-result basenames (which currently overwrite a summary key); define behavior for an empty result list; test multibyte answers, exact boundaries, empty memories, and malformed JSON.
-- Test fixture offsets should be checked against computed gold offsets to prove the intended exact/non-exact cases.
+Latest standard integration-branch run inspected: [47553371087](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47553371087), completed successfully.
 
-## Blocking work before reproducible release
+All three matrix jobs (Python 3.11, 3.12, and 3.13) completed the following steps successfully:
+1. Checkout and Python setup.
+2. Build and install the distributable wheel.
+3. Invoke the installed CLI from `/tmp`, outside the repository checkout.
+4. Run `python -m unittest discover -s tests -v`.
 
-1. **Restore core source:** add or recover `src/ltm/store.py`, `src/ltm/tiny_lm.py`, package initializers, and supporting modules. Confirm the source matches checkpoint architecture and historical experiments.
-2. **Declare environment:** specify supported Python/PyTorch versions, dependencies, and installation steps.
-3. **Add tests:** cover memory-store isolation/search/delete, tokenizer round trips, checkpoint loading, deterministic generation, and end-to-end evaluation.
-4. **Add CI:** run lint/format checks and unit tests on pull requests; add a small CPU smoke test that needs no private checkpoint.
-5. **Document experiments:** record data provenance/splits, training configuration, seeds, context length, retrieval settings, checkpoint provenance, commands, and limitations.
-6. **Strengthen evaluation:** validate schemas and CLI arguments; report paired per-example outputs and uncertainty across seeds; add human or independently validated semantic assessment.
-7. **Release hygiene:** add a license and contribution guidance; tag a release only after tests pass.
+An earlier run documented 327 passing tests per Python version and 56 optional PyTorch tests skipped. The latest run's job summaries confirm success, but this audit does not independently infer a new test count from the run summary.
 
-## Acceptance criteria
+This is strong baseline validation, not proof of benchmark answer quality, security certification, or production readiness. The dedicated TinyLM workflow is separate from the standard matrix.
 
-- A clean clone installs declared dependencies without undocumented steps.
-- Every imported project module is present.
-- Unit and integration tests pass in CI on a clean environment.
-- A documented CPU smoke run completes from a supplied or reproducibly generated checkpoint.
-- Evaluation data and split rules are documented and leakage risks addressed.
-- Results can be regenerated from recorded commands, configurations, seeds, and checkpoint identifiers.
-- Metrics are described accurately; lexical overlap is not presented as semantic correctness.
-- Reviewers can distinguish measured results, smoke-test fixtures, and future work.
+## Remaining project gates
 
-## Validation status
+The authoritative detailed plan is `docs/PROJECT_COMPLETION_PLAN.md` on the integration branch. Its open work includes:
 
-This is a static inspection of the GitHub default-branch tree and checked-in source. No test execution is claimed: the required core modules are absent from that tree, and no runnable environment or checkpoint is supplied in the repository. Repeat full validation after restoring the implementation.
+1. Human content-quality ratings; the current pilot has no completed human ratings.
+2. Independent evidence annotations and adjudication for benchmark evidence claims.
+3. Full MemoryAgentBench answer-generation evaluation, only after frozen protocol and explicit budget approval. Existing preflight is a no-call estimate, not a completed benchmark run.
+4. Final software license selection and third-party dataset rights review.
+5. External installation walkthrough, deployment secrets/configuration review, privacy/security sign-off, and release notes.
+6. Continued TinyLM research. Generated-answer exact match has remained 0 in the documented synthetic memory-QA runs; the span-prediction results are task-specific and should not be presented as reliable general memory-grounded QA.
+
+## Recommended integration path
+
+- Use PR #3 as the review surface for the curated integration snapshot.
+- Keep PR #1 open only as the historical full research branch proposal; do not merge its divergent history blindly.
+- Re-run required CI on PR #3's latest head and review the full changed-file list, licenses, data artifacts, and workflow permissions.
+- Obtain human review and owner approval before merging to `main`.
+- Do not claim full project completion until the research and release gates above are met.
+
+## Scope and limitations
+
+This audit inspects GitHub branch contents, pull-request metadata, and recorded Actions runs. It does not independently execute the repository locally, run paid provider calls, annotate benchmark evidence, conduct human ratings, or make licensing decisions. No branch was merged, rebased, force-pushed, or deleted as part of this audit.
