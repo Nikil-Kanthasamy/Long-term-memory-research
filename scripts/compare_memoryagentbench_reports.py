@@ -98,7 +98,7 @@ def compatibility_signature(report, compare_bootstrap=True):
         "model", "code_revision", "reader_script_sha256", "top_k",
         "prepared_manifest_sha256", "prepared_split",
         "reader_system_prompt_sha256", "extraction_system_prompt_sha256",
-        "retrieval", "generation", "token_estimator",
+        "retrieval", "generation", "token_estimator", "runtime_versions", "prepared_chunking",
     )
     for field in reader_fields:
         _required(reader_configuration, field, "reader configuration provenance")
@@ -146,7 +146,7 @@ def compatibility_signature(report, compare_bootstrap=True):
             key: reader_configuration[key] for key in (
                 "model", "code_revision", "reader_script_sha256", "top_k",
                 "reader_system_prompt_sha256", "extraction_system_prompt_sha256",
-                "retrieval", "generation", "token_estimator",
+                "retrieval", "generation", "token_estimator", "runtime_versions", "prepared_chunking",
             )
         },
         "scorer": {
