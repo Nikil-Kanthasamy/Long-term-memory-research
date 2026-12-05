@@ -41,6 +41,8 @@ def make_report():
                 "model": "gemini-2.5-flash",
                 "code_revision": "a" * 40,
                 "reader_script_sha256": "b" * 64,
+                "prepared_manifest_sha256": "9" * 64,
+                "prepared_split": "Accurate_Retrieval",
                 "top_k": 5,
                 "reader_system_prompt_sha256": "d" * 64,
                 "extraction_system_prompt_sha256": "e" * 64,
