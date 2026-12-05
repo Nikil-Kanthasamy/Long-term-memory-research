@@ -303,6 +303,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "source_export_manifest_sha256": "a" * 64,
                 "source_export_jsonl_sha256": "b" * 64,
                 "preparation_script_sha256": "c" * 64,
+                "chunk_size": 4096,
                 "chunking": {
                     "algorithm": "memoryagentbench-sentence-boundary-v1",
                     "chunk_size_tokens": 4096,
@@ -362,6 +363,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "source_export_manifest_sha256": "a" * 64,
                 "source_export_jsonl_sha256": "b" * 64,
                 "preparation_script_sha256": "c" * 64,
+                "chunk_size": 4096,
                 "chunking": {
                     "algorithm": "memoryagentbench-sentence-boundary-v1",
                     "chunk_size_tokens": 4096,
@@ -838,6 +840,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "source_export_manifest_sha256": "a" * 64,
                 "source_export_jsonl_sha256": "b" * 64,
                 "preparation_script_sha256": "c" * 64,
+                "chunk_size": 4096,
                 "chunking": {
                     "algorithm": "memoryagentbench-sentence-boundary-v1",
                     "chunk_size_tokens": 4096,
