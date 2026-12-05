@@ -15,6 +15,8 @@ PRIVATE_KEYS = {
     "worst_examples", "bm25_failure_analysis", "top_ranked_turns",
     "gold_turns", "cases", "predictions", "snippet", "prompt", "draft",
     "context", "contexts", "conversation", "conversations", "memory_text",
+    "memory", "memories", "answer", "expected_answer", "prediction",
+    "hypothesis", "generated_text", "input_text", "raw_text",
 }
 
 
