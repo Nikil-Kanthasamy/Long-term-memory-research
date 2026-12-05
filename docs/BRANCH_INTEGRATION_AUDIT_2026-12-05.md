@@ -158,3 +158,10 @@ A second inspection of the post-hardening LongMemEval retrieval artifact [run 47
 The clean LongMemEval rerun [run 47557251780](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251780), artifact 15948651354, was downloaded and inspected: the per-question map and question IDs are absent; aggregate metric values match the earlier run. Artifact SHA-256: `0641a4e12b69391decec7394e9bfc7f1272d1ce4fd9e31b876ba4ddf57b878a0`. Post-hardening LoCoMo [47557251712](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251712) and PRAGMA [47557251717](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251717) reruns also passed; their downloaded artifacts contain aggregate summaries only.
 
 The earlier artifact 15947609644 remains in GitHub Actions artifact storage until its retention expiry (4 January 2027) unless the repository owner deletes it manually. It contains pseudonymous IDs and ranks, not raw question text, but should not be described as aggregate-only. The sanitizer fix passed standard CI on both branches.
+
+
+## Full TinyLM workflow and aggregate artifact verified — 5 December 2026
+
+The sanitizer-hardened full CPU/PyTorch workflow [run 47557251696](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251696) passed all 40 steps. Artifact 15948956160 was downloaded and inspected: 43 JSON files; no checkpoints/weights, logs, raw QA/dialogue/memory text, or per-question rank maps. The aggregate numeric relevant-memory metrics remain available. SHA-256: `c356d0307a98b75a9ad4d4f080233277b2c7b0534451f097c3efd5804806b026`.
+
+The run confirms TinyLM remains below the answer-generation gate: exact free-generation accuracy is zero in the tested synthetic and unseen-fact QA conditions, even where retrieval found gold evidence. LongMemEval full-session BM25 retrieval (500 questions) is strong (MRR 0.90635; recall@10 0.982), but this is retrieval-only. Oracle-evidence span selection averaged 0.0333 exact-span accuracy over three seeds. Keep TinyLM experimental; do not promote it to the production/default generator.
