@@ -29,7 +29,7 @@ class MemoryAgentBenchPipelineTests(unittest.TestCase):
         fake_tiktoken = SimpleNamespace(
             encoding_for_model=lambda _model: FakeEncoding()
         )
-        def fake_generate(prompt, system, max_output_tokens):
+        def fake_generate(prompt, system, max_output_tokens, temperature):
             self.assertIn("precise benchmark qa reader", system.lower())
             if "QUESTION:\nWhat is the capital of France?" in prompt:
                 return "Answer: Paris"
