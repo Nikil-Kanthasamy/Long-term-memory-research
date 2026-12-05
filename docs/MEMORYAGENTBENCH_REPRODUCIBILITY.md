@@ -2,9 +2,10 @@
 
 ## Runtime boundaries
 
-The core memory application, Gemini REST transport, JSONL scoring, and ordinary
-unit-test suite use the Python standard library. CI currently exercises Python
-3.11. The benchmark data pipeline adds optional dependencies declared in
+The installable `long-term-memory-research` wheel and core memory application,
+Gemini REST transport, JSONL scoring, and ordinary unit-test suite use only the
+Python standard library at runtime. CI currently exercises Python 3.11 and
+builds/installs the wheel before running tests. The benchmark data pipeline adds optional dependencies declared in
 `requirements-memoryagentbench.txt`:
 
 - `datasets`: fetch the pinned Hugging Face dataset revision.
@@ -17,8 +18,10 @@ preflight-only path estimates work without making provider calls.
 
 ## Reproduction sequence
 
-1. Create a Python 3.11 environment and install
-   `requirements-memoryagentbench.txt`.
+1. Create a Python 3.11 environment, install the project with
+   `python -m pip install -e .`, then install the optional benchmark extra with
+   `python -m pip install -e '.[memoryagentbench]'` (or use the standalone
+   `requirements-memoryagentbench.txt` file).
 2. Export only the required split(s) using
    `scripts/export_memoryagentbench.py`. The exporter pins dataset ID and
    revision and writes a text-free sidecar manifest containing row count,
