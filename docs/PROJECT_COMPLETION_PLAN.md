@@ -236,3 +236,26 @@ The project is complete only when all of the following are true:
 - **Implemented (5 Dec 2026):** created the isolated `integration/research-audit-2026-12-05` branch from the current `main` commit and synced the hardened research tree into it as a snapshot, preserving both existing branches. The integration snapshot's standard wheel-build and unit-test matrix passed on Python 3.11, 3.12, and 3.13 in [run 47552960110](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552960110). The research branch's corresponding matrix passed in [run 47552946076](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552946076). This is isolated validation only: `main` is unchanged, PR #1 remains open, and no merge/rebase/force-push has been performed.
 
 - **Status refresh (5 Dec 2026):** the research and isolated integration branches now point to the same source tree, and the latest standard CI matrices pass on Python 3.11–3.13. Current compare counts are 1,125 commits ahead / 6 behind for the research branch and 7 ahead / 0 behind for the isolated integration branch. The integration snapshot remains unmerged; PR #1 is still dirty because it targets `main` from the divergent research history. Do not infer that green unit CI closes the human-evaluation, provider-budget, dataset-rights, license, or final security-review gates.
+
+
+## Integration status refresh — 5 December 2026
+
+This section supersedes earlier branch-count and standard-test-count notes above where they differ.
+
+- Curated integration branch: `integration/research-audit-2026-12-05`.
+- Review PR: [PR #3](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/pull/3), open as a draft and currently reported mergeable by GitHub. It is 10 commits ahead of `main`, 0 behind, with 165 changed files at this status refresh.
+- The original research PR #1 remains open but is historically divergent and not the intended direct merge path. PR #2, a redundant documentation-only audit PR, was closed after its findings were incorporated into the branch-specific audit and PR #3 review.
+- Latest standard CI on the PR head at this refresh: [run 47553956493](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47553956493). All Python 3.11, 3.12, and 3.13 jobs passed. Each built/installed the wheel, ran the installed CLI outside the checkout, and completed **329 tests with 0 failures; 56 optional PyTorch-dependent tests were skipped**.
+- The skipped optional tests are not a TinyLM model pass. Dedicated TinyLM/PyTorch validation remains separate.
+- No branch has been merged. Human review and owner approval remain required.
+
+### Remaining hard release gates
+
+1. Collect the planned independent human content ratings, or explicitly label the content feature as unevaluated experimental functionality.
+2. Complete independent human evidence annotations and adjudication before publishing evidence-quality claims.
+3. Review the MemoryAgentBench no-call preflight (10,309 planned requests; approximately 995.8M GPT-4o-mini proxy input tokens; no provider calls made). A full provider-backed answer run requires a frozen protocol and explicit budget approval.
+4. Select the repository software license with owner approval and complete the unresolved third-party source-passage rights review, especially MemoryAgentBench embedded content. Do not assume dataset licenses cover all embedded material.
+5. Complete an external install walkthrough, deployment-specific secret/configuration review, and final privacy/security sign-off.
+6. Keep TinyLM separate from the default application generator: documented free-generation exact-match results remain 0 across the tested synthetic conditions, and independent paraphrase/LongMemEval span results are weak.
+
+Passing standard CI confirms packaging and the standard unit-test suite. It does not close these human, provider-budget, licensing, or research-quality gates.
