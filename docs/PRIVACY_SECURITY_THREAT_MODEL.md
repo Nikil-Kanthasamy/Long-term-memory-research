@@ -125,3 +125,8 @@ The shared `write_private_json` helper now serializes JSON and delegates to the 
 ## SQLite connection lifecycle verification — 5 Dec 2026
 
 A Python 3.13 test run surfaced unclosed SQLite connection warnings because sqlite3's connection context manager does not close connections on exit. The store now wraps connections so context exit commits/rolls back and then closes, including backup/restore connections. Tests verify closure on normal and exceptional exits. This reduces descriptor/resource leakage; it does not change the threat model's limits around file permissions, backups, provider retention, or secure erasure.
+
+
+## Aggregate artifact field-pattern regression — 5 Dec 2026
+
+Artifact review found a per-question rank dictionary under `first_relevant_rank_by_question`: hashed question IDs mapped to individual ranks. It contained no raw question text, but still violated the aggregate-only artifact contract. The sanitizer now drops keys ending in `_by_question`, with a regression test that preserves grouped metrics such as `metrics_by_question_type`. A clean LongMemEval rerun was downloaded and verified to omit the per-question map; LoCoMo and PRAGMA rerun artifacts were also inspected. The earlier artifact remains in GitHub Actions storage until retention expiry unless manually deleted by the repository owner.
