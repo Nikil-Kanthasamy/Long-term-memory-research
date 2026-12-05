@@ -58,3 +58,23 @@ The corresponding versions on `main` and the research branch have different Git 
 ## Next integration gate
 
 The next engineering task is a reviewed, path-by-path reconciliation of the four overlapping files on a disposable integration branch. The research branch remains the working source until that branch passes all relevant tests and the project owner approves the integration.
+
+## Isolated integration snapshot and validation
+
+A non-destructive integration branch was created from the inspected `main` head:
+
+- Integration branch: `integration/research-audit-2026-12-05`
+- Base commit: `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`
+- Initial snapshot commit: `6cfca3463c6aaa5ca22099a7d53c9e9c64acc06f`
+- Latest synced integration commit: `5b5b4359c37c46fef0ac37c1badba180a551ed9c`
+- Research tree synced into that snapshot: `d4ec2d092f52b9546f615b6f6cd9644a6545c7e9`
+- Latest standard integration CI: [run 47552960110](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552960110) — passed on Python 3.11, 3.12, and 3.13.
+- Latest standard research-branch CI: [run 47552946076](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552946076) — passed on Python 3.11, 3.12, and 3.13.
+
+The integration snapshot uses the research-branch versions of the four overlapping paths, based on the inspected compatibility differences:
+
+- The research QA fixture uses identified cases, a list of memory records, canonical expected answers, and optional irrelevant-memory controls. This matches the expanded research evaluator's input contract; the older main fixture uses a different compact schema.
+- The research evaluator compares no-memory, relevant-memory, and (where provided) irrelevant-memory conditions, reports generated-answer metrics separately from retrieval-only evidence, and includes fact-cluster bootstrap and teacher-forced likelihood diagnostics. The older main evaluator is a smaller byte-tokenizer paired-F1 diagnostic. The research evaluator is the intended protocol for the current TinyLM experiment; the main version remains recoverable from the parent history.
+- The research span-error analyzer retains the joint-boundary summary metrics and adds explicit rejection of empty expected answers; its test suite covers that edge case.
+
+This is a deliberate tree-snapshot integration, not a merge of the 1,110-commit research history. The research branch remains intact. The integration branch is still isolated and is not merged into `main`; the project release gates and explicit owner approval remain outstanding.
