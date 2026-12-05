@@ -7,6 +7,7 @@ No benchmark rows are written to this repository. Keep exported files local and
 treat the conversation/question/answer text as benchmark data.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -17,13 +18,32 @@ DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
 DEFAULT_SPLITS = ("Accurate_Retrieval", "Conflict_Resolution")
 
 
-def export_split(dataset, split, destination):
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def export_split(dataset, split, destination, dataset_id=DATASET_ID,
+                 dataset_revision=DATASET_REVISION):
     rows = dataset[split]
     path = Path(destination)
     rendered = "".join(
         json.dumps(row, ensure_ascii=False) + "\n" for row in rows
     )
     write_private_text(path, rendered)
+    manifest = {
+        "schema_version": 1,
+        "artifact_type": "memoryagentbench-export",
+        "dataset_id": dataset_id,
+        "dataset_revision": dataset_revision,
+        "split": split,
+        "exported_rows": len(rows),
+        "export_jsonl_sha256": sha256_file(path),
+        "exporter_script_sha256": sha256_file(__file__),
+    }
+    write_private_text(
+        Path(str(path) + ".manifest.json"),
+        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+    )
     return len(rows)
 
 
