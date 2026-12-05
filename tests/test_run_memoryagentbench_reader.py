@@ -303,6 +303,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "source_export_manifest_sha256": "a" * 64,
                 "source_export_jsonl_sha256": "b" * 64,
                 "preparation_script_sha256": "c" * 64,
+                "chunking": {
+                    "algorithm": "memoryagentbench-sentence-boundary-v1",
+                    "chunk_size_tokens": 4096,
+                    "sentence_splitter": "nltk.sent_tokenize",
+                    "nltk_version": "3.9.1",
+                    "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+                    "token_counter": "tiktoken.encoding_for_model",
+                    "tokenizer_model_alias": "gpt-4o-mini",
+                    "tokenizer_encoding_name": "o200k_base",
+                    "tiktoken_version": "0.9.0",
+                    "joiner": "single ASCII space",
+                    "inter_sentence_spaces_counted": False,
+                    "oversize_sentence_policy": "keep sentence intact",
+                },
                 "prepared_jsonl_sha256": reader.sha256_file(prepared),
             }
             Path(str(prepared) + ".manifest.json").write_text(
@@ -346,6 +360,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "source_export_manifest_sha256": "a" * 64,
                 "source_export_jsonl_sha256": "b" * 64,
                 "preparation_script_sha256": "c" * 64,
+                "chunking": {
+                    "algorithm": "memoryagentbench-sentence-boundary-v1",
+                    "chunk_size_tokens": 4096,
+                    "sentence_splitter": "nltk.sent_tokenize",
+                    "nltk_version": "3.9.1",
+                    "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+                    "token_counter": "tiktoken.encoding_for_model",
+                    "tokenizer_model_alias": "gpt-4o-mini",
+                    "tokenizer_encoding_name": "o200k_base",
+                    "tiktoken_version": "0.9.0",
+                    "joiner": "single ASCII space",
+                    "inter_sentence_spaces_counted": False,
+                    "oversize_sentence_policy": "keep sentence intact",
+                },
                 "prepared_jsonl_sha256": reader.sha256_file(prepared),
             }
             Path(str(prepared) + ".manifest.json").write_text(
@@ -375,6 +403,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "temperature": reader.READER_TEMPERATURE,
                 "max_output_tokens": reader.READER_MAX_OUTPUT_TOKENS,
                 "provider": "Gemini generateContent REST API",
+                "model": "test-model",
+                "endpoint": "v1beta/models/{model}:generateContent",
+                "request_timeout_seconds": reader.GEMINI_REQUEST_TIMEOUT_SECONDS,
             })
             self.assertEqual(saved["configuration"]["reader_script_sha256"], reader.sha256_file(Path(reader.__file__)))
             self.assertEqual(len(saved["configuration"]["code_revision"]), 40)
@@ -783,6 +814,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "source_export_manifest_sha256": "a" * 64,
                 "source_export_jsonl_sha256": "b" * 64,
                 "preparation_script_sha256": "c" * 64,
+                "chunking": {
+                    "algorithm": "memoryagentbench-sentence-boundary-v1",
+                    "chunk_size_tokens": 4096,
+                    "sentence_splitter": "nltk.sent_tokenize",
+                    "nltk_version": "3.9.1",
+                    "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+                    "token_counter": "tiktoken.encoding_for_model",
+                    "tokenizer_model_alias": "gpt-4o-mini",
+                    "tokenizer_encoding_name": "o200k_base",
+                    "tiktoken_version": "0.9.0",
+                    "joiner": "single ASCII space",
+                    "inter_sentence_spaces_counted": False,
+                    "oversize_sentence_policy": "keep sentence intact",
+                },
                 "prepared_jsonl_sha256": reader.sha256_file(prepared_path),
             }
             Path(str(prepared_path) + ".manifest.json").write_text(
