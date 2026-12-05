@@ -380,7 +380,7 @@ def _token_counts(encoding, texts):
     batch_encoder = getattr(encoding, "encode_batch", None)
     if callable(batch_encoder):
         return [len(tokens) for tokens in batch_encoder(texts)]
-    return [len(encoding.encode(text)) for text in texts)
+    return [len(encoding.encode(text)) for text in texts]
 
 
 def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
