@@ -6,6 +6,7 @@ the git-ignored data/ directory; never upload or commit it.
 """
 import argparse
 import hashlib
+import importlib.metadata
 import json
 from pathlib import Path
 
@@ -72,6 +73,32 @@ def _official_tokenizer():
     return nltk.sent_tokenize, lambda sentence: len(
         encoding.encode(sentence, allowed_special={"<|endoftext|>"})
     )
+
+
+def chunking_provenance(chunk_size):
+    """Describe the exact chunking algorithm and optional tokenizer package versions."""
+    try:
+        import nltk
+        import tiktoken
+    except ImportError as exc:
+        raise SystemExit(
+            "Install optional chunking dependencies: pip install nltk tiktoken"
+        ) from exc
+    encoding = tiktoken.encoding_for_model("gpt-4o-mini")
+    return {
+        "algorithm": "memoryagentbench-sentence-boundary-v1",
+        "chunk_size_tokens": chunk_size,
+        "sentence_splitter": "nltk.sent_tokenize",
+        "nltk_version": importlib.metadata.version("nltk"),
+        "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+        "token_counter": "tiktoken.encoding_for_model",
+        "tokenizer_model_alias": "gpt-4o-mini",
+        "tokenizer_encoding_name": encoding.name,
+        "tiktoken_version": importlib.metadata.version("tiktoken"),
+        "joiner": "single ASCII space",
+        "inter_sentence_spaces_counted": False,
+        "oversize_sentence_policy": "keep sentence intact",
+    }
 
 
 def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
@@ -232,6 +259,7 @@ def main():
         "preparation_script_sha256": sha256_file(__file__),
         "prepared_jsonl_sha256": sha256_file(destination),
         "chunk_size": args.chunk_size,
+        "chunking": chunking_provenance(args.chunk_size),
         "exported_rows": len(source_rows),
         "prepared_contexts": len(records),
         "prepared_questions": sum(len(record["qa_pairs"]) for record in records),
