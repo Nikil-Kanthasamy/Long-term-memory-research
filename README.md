@@ -7,7 +7,7 @@ multi-tenant service.
 
 ## Setup and development
 
-Use Python 3.11 (the version exercised by the standard GitHub Actions workflow).
+Use Python 3.11–3.13 (all three versions are exercised by the standard GitHub Actions workflow).
 The core memory store, CLI, scorer, and standard unit tests use the Python
 standard library:
 
