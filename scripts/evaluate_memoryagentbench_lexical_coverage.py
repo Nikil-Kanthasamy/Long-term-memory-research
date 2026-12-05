@@ -1,0 +1,186 @@
+"""Aggregate-only lexical evidence coverage diagnostic for MemoryAgentBench.
+
+For each QA pair, check whether a normalized answer alias occurs literally in
+any BM25-ranked chunk at K=1/5/10, and in the full context (oracle ceiling).
+This is a lexical proxy, not semantic evidence recall or answer accuracy.
+Input/output files contain benchmark text locally; the report contains counts only.
+"""
+import argparse
+import json
+import re
+import string
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
+
+
+def normalize_answer(text):
+    text = str(text).lower()
+    text = "".join(char for char in text if char not in string.punctuation)
+    text = ARTICLE_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def flatten_aliases(values):
+    result = []
+    for value in values:
+        if isinstance(value, list):
+            result.extend(flatten_aliases(value))
+        elif isinstance(value, str):
+            normalized = normalize_answer(value)
+            if normalized:
+                result.append(normalized)
+    return result
+
+
+def prepare_bm25_documents(documents):
+    """Tokenize each chunk once per context and cache corpus statistics."""
+    tokenize = lambda value: re.findall(r"[a-z0-9_]+", str(value).lower())
+    tokens = [tokenize(document) for document in documents]
+    lengths = [len(doc) for doc in tokens]
+    frequencies = [Counter(doc) for doc in tokens]
+    document_terms = [set(freq) for freq in frequencies]
+    dfs = defaultdict(int)
+    for terms in document_terms:
+        for term in terms:
+            dfs[term] += 1
+    normalized_chunks = [normalize_answer(document) for document in documents]
+    return frequencies, lengths, document_terms, dict(dfs), (sum(lengths) / len(lengths) if lengths else 0.0), normalized_chunks
+
+
+def bm25_ranked_indices(query, prepared):
+    """Return BM25-ranked chunk indices using cached document statistics."""
+    import math
+    frequencies, lengths, document_terms, dfs, avg_len, _ = prepared
+    terms = set(re.findall(r"[a-z0-9_]+", str(query).lower()))
+    count = len(frequencies)
+    if not count or not terms:
+        return list(range(count))
+    scores = []
+    for index, (length, present) in enumerate(zip(lengths, document_terms)):
+        freqs = frequencies[index]
+        score = 0.0
+        for term in terms:
+            freq = freqs.get(term, 0)
+            if not freq:
+                continue
+            idf = math.log(1 + (count - dfs.get(term, 0) + 0.5) / (dfs.get(term, 0) + 0.5))
+            score += idf * freq * 2.5 / (freq + 1.5 * (0.25 + 0.75 * length / (avg_len or 1.0)))
+        scores.append((score, index))
+    scores.sort(key=lambda pair: (-pair[0], pair[1]))
+    return [index for _, index in scores]
+
+
+def retrieval_query(pair, source):
+    """Use a candidate-blind query for EventQA; retain the ordinary question elsewhere."""
+    if source.startswith("eventqa_"):
+        previous_event = pair.get("previous_event")
+        if isinstance(previous_event, str):
+            query = previous_event.strip()
+        elif isinstance(previous_event, list):
+            query = " ".join(
+                value.strip() for value in previous_event if isinstance(value, str) and value.strip()
+            )
+        else:
+            query = ""
+        if not query:
+            raise ValueError("EventQA question is missing previous_event retrieval context")
+        return query, "previous_event_only_candidate_blind"
+    question = pair.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("question must be non-empty text")
+    return question, "full_question"
+
+
+def alias_covered(normalized_chunks, aliases):
+    if not aliases:
+        return False
+    return any(alias in chunk for alias in aliases for chunk in normalized_chunks)
+
+
+def evaluate(prepared_rows, ks=(1, 5, 10)):
+    aggregates = defaultdict(lambda: defaultdict(lambda: {"covered": 0, "questions": 0}))
+    for context in prepared_rows:
+        chunks = context["chunks"]
+        if not chunks:
+            raise ValueError("prepared context has no chunks")
+        prepared_documents = prepare_bm25_documents(chunks)
+        normalized_chunks = prepared_documents[5]
+        source = context["source"]
+        for pair in context["qa_pairs"]:
+            aliases = flatten_aliases(pair.get("answers", []))
+            if not aliases:
+                raise ValueError("question has no non-empty normalized answer aliases")
+            query, _ = retrieval_query(pair, source)
+            ranked_indices = bm25_ranked_indices(query, prepared_documents)
+            for k in ks:
+                key = f"bm25_top_{k}"
+                bucket = aggregates[source][key]
+                bucket["questions"] += 1
+                bucket["covered"] += int(alias_covered(
+                    [normalized_chunks[i] for i in ranked_indices[:k]], aliases
+                ))
+            bucket = aggregates[source]["full_context"]
+            bucket["questions"] += 1
+            bucket["covered"] += int(alias_covered(normalized_chunks, aliases))
+
+    source_reports = {}
+    query_protocols = {}
+    total = defaultdict(lambda: {"covered": 0, "questions": 0})
+    for source, measures in sorted(aggregates.items()):
+        source_reports[source] = {}
+        query_protocols[source] = (
+            "previous_event_only_candidate_blind" if source.startswith("eventqa_") else "full_question"
+        )
+        for metric, counts in sorted(measures.items()):
+            source_reports[source][metric] = {
+                **counts,
+                "coverage": counts["covered"] / counts["questions"] if counts["questions"] else 0.0,
+            }
+            total[metric]["covered"] += counts["covered"]
+            total[metric]["questions"] += counts["questions"]
+    overall = {
+        metric: {
+            **counts,
+            "coverage": counts["covered"] / counts["questions"] if counts["questions"] else 0.0,
+        }
+        for metric, counts in sorted(total.items())
+    }
+    return {
+        "benchmark": "MemoryAgentBench",
+        "diagnostic": "literal normalized answer-alias occurrence in retrieved chunks",
+        "interpretation": (
+            "lexical answer-alias containment only; not semantic recall or answer accuracy. "
+            "Pooled overall values mix heterogeneous tasks and query protocols and must not "
+            "be interpreted as a cross-task retrieval score."
+        ),
+        "query_protocols": query_protocols,
+        "sources": source_reports,
+        "overall": overall,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared", required=True)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    rows = []
+    with Path(args.prepared).open(encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{args.prepared}:{line_no}: invalid JSON") from exc
+    report = evaluate(rows)
+    destination = Path(args.output)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report["overall"], indent=2))
+
+
+if __name__ == "__main__":
+    main()

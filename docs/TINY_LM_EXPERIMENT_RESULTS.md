@@ -1,0 +1,88 @@
+# TinyLM experiment results and limits
+
+**Reviewed:** 5 December 2026  
+**Workflow:** [Corrected TinyLM full training/evaluation run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) (successful; aggregate-only artifact uploaded)
+
+This is a small from-scratch byte/BPE Transformer research track. It is separate
+from the persistent SQLite memory application and is not a replacement for the
+hosted Gemini generator.
+
+## Generated-answer evaluation
+
+The run evaluated byte, BPE, and causal-copy variants on manually authored
+synthetic memory QA cases:
+
+| Variant | Familiar cases | Unseen-fact cases | Paraphrase-alias cases |
+|---|---:|---:|---:|
+| Byte | 0/16 exact | 0/64 exact | 0/16 exact |
+| BPE | 0/16 exact | 0/64 exact | 0/16 exact |
+| Byte + causal copy | 0/16 exact | 0/64 exact | 0/16 exact |
+
+Retrieval did expose the literal gold answer in 16/16 familiar cases, 59/64
+unseen cases (92.2%), and 16/16 paraphrase-alias cases for all three variants. Despite this evidence exposure, generated-answer exact-match accuracy
+remained zero. Token F1 was also low. This isolates the primary failure:
+retrieval often finds the evidence, but the tiny generator does not reliably
+turn it into the required answer.
+
+Teacher-forced gold-answer NLL often decreased with relevant memory, including
+cluster-bootstrap intervals below zero on the byte/BPE familiar and unseen
+sets. That is a likelihood diagnostic, not free-generation accuracy. Irrelevant
+memory sometimes also reduced NLL, so it does not prove the model selectively
+uses relevant facts.
+
+## Extractive span experiments
+
+- Joint span selection on 57 synthetic evaluation examples improved from 0%
+  before supervision to 49.1% after one training run. Across three seeds the
+  mean was 48.0% (range 42.1%–52.6%).
+- A paraphrased-question set of 14 examples reached a three-seed mean of 69.0%
+  (range 64.3%–71.4%).
+- An independent paraphrase-fact set of 40 examples reached only 28.3%
+  (range 25%–35%).
+- On a 20-example LongMemEval oracle-evidence extractive subset, the three-seed
+  mean exact-span accuracy was 3.3% (range 0%–10%).
+
+### Full LongMemEval session retrieval and oracle-evidence check
+
+The uploaded 43-file ZIP artifact (32,812 bytes compressed; 75,843 bytes uncompressed) was downloaded and checked: no per-case/question/prompt/answer fields, raw example records, checkpoints, or generated chats were present. The two example JSON files in the archive were count-only redaction placeholders. Artifact SHA-256: `f7ac5e344ab88255dfa721e4dc59a7612d2343baa31abef7171c9656ed940194`.
+
+The corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) also built a separate full-session retrieval baseline over 500 LongMemEval S questions:
+
+| Retriever | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 0.862 | 0.944 | 0.968 | 0.982 | 0.906 |
+| Lexical Jaccard | 0.090 | 0.232 | 0.346 | 0.608 | 0.230 |
+
+This is session retrieval against the benchmark's evidence-session labels, not answer accuracy or evidence-span localization. BM25 clearly outperformed this simple Jaccard baseline; the result supports retaining BM25 for this protocol, not claiming a semantic retriever.
+
+The same run attempted extractive span localization only where an answer was explicitly marked present and the exact reference answer remained in the truncated evidence turn. Just 20/500 questions met this strict eligibility rule; 480 were excluded (342 answer not literal in retained evidence, 76 question exceeded context, 32 invalid question/answer, 30 abstentions). On those 20 eligible examples, the three seed exact-span scores were 0%, 0%, and 10% (mean 3.3%). This small, heavily filtered subset is a diagnostic, not a representative LongMemEval answer-quality estimate.
+
+The synthetic in-distribution span result does not transfer to independent
+paraphrase facts or real LongMemEval evidence. The contextual-versus-token-
+embedding key ablation favored contextual keys in all three paired seeds, with
+a mean exact-span difference of +17.0 percentage points; three seeds are too
+few to establish a robust architectural conclusion.
+
+## Conclusion
+
+The from-scratch TinyLM does **not** pass the memory-grounded answer-quality
+gate. Keep it experimental and do not make it the default content generator.
+The SQLite memory application and retrieval evaluation should be assessed
+separately from this small generator. Larger held-out real-user-safe datasets,
+more independent clusters, and stronger free-generation evaluation are needed
+before revisiting integration.
+
+## CI artifact note
+
+All model training and evaluation steps in run 47461096990 completed, but the
+final artifact-sanitization step failed because one generated JSON file was a
+top-level array rather than an object. The artifact upload was skipped, so this
+run published no checkpoint or report artifact. The sanitizer now replaces
+top-level record arrays with count-only redaction records and removes per-case
+payloads. Corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623)
+passed all steps and uploaded the aggregate-only artifact. The uploaded 43-file
+archive was inspected: no question or answer text, context, dialogue, or per-case/per-question rows remained; aggregate metric names such as gold-answer NLL were retained. No checkpoint or generated chat was included.
+
+## Observed training environment
+
+The first full run used Python 3.11 and CPU PyTorch 2.15.0+cpu; the installed Hugging Face `datasets` package was 4.8.5 and NumPy was 2.4.6. These are observed CI versions from the run log, not a fully pinned TinyLM environment lock. The training workflow's CPU PyTorch dependency is currently range-based, so exact environment recreation still requires retaining the workflow log or introducing a resolved lock in a future reproducibility pass.

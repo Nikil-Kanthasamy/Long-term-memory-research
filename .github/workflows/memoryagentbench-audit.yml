@@ -1,0 +1,233 @@
+name: MemoryAgentBench pinned export and audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/long-term-memory-starter
+    paths:
+      - .github/workflows/memoryagentbench-audit.yml
+      - scripts/audit_memoryagentbench.py
+      - scripts/prepare_memoryagentbench.py
+      - scripts/export_memoryagentbench.py
+      - requirements-memoryagentbench.txt
+      - scripts/evaluate_memoryagentbench_lexical_coverage.py
+      - scripts/run_memoryagentbench_reader.py
+      - src/ltm/config.py
+      - src/ltm/llm.py
+      - src/ltm/memory.py
+      - src/ltm/longmemeval.py
+      - src/ltm/store.py
+      - src/ltm/secure_io.py
+      - tests/test_memoryagentbench_lexical_coverage.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memoryagentbench-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export-and-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out research branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install optional dataset and preparation dependencies
+        run: python -m pip install -r requirements-memoryagentbench.txt
+
+      - name: Export pinned benchmark splits
+        run: |
+          python scripts/export_memoryagentbench.py --output-dir data/memoryagentbench-local
+
+      - name: Prepare primary-source chunks and QA pairs
+        run: |
+          python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-prepared/accurate-retrieval.jsonl
+          python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Conflict_Resolution.jsonl --split Conflict_Resolution --output data/memoryagentbench-prepared/conflict-resolution.jsonl
+
+      - name: Evaluate lexical evidence coverage
+        run: |
+          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-lexical-coverage.json
+          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl --output results/memoryagentbench-conflict-resolution-lexical-coverage.json
+
+      - name: Audit both splits
+        run: |
+          python scripts/audit_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output results/memoryagentbench-accurate-retrieval-audit.json
+          python scripts/audit_memoryagentbench.py data/memoryagentbench-local/Conflict_Resolution.jsonl --split Conflict_Resolution --output results/memoryagentbench-conflict-resolution-audit.json
+
+      - name: Run no-call full-scope request and token preflight
+        run: |
+          mkdir -p results
+          python scripts/run_memoryagentbench_reader.py \
+            --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
+            --output data/memoryagentbench-preflight/accurate-retrieval.predictions.jsonl \
+            --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory \
+            --max-contexts 15 --limit-per-context 100 \
+            --preflight-sample-questions-per-context 10 --max-total-requests 1 \
+            --preflight-only > results/memoryagentbench-accurate-retrieval-preflight.json
+          python scripts/run_memoryagentbench_reader.py \
+            --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl \
+            --output data/memoryagentbench-preflight/conflict-resolution.predictions.jsonl \
+            --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory \
+            --max-contexts 8 --limit-per-context 100 \
+            --preflight-sample-questions-per-context 10 --max-total-requests 1 \
+            --preflight-only > results/memoryagentbench-conflict-resolution-preflight.json
+
+      - name: Validate no-call full-scope preflight reports
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          expected = {
+              "accurate-retrieval": 15,
+              "conflict-resolution": 8,
+          }
+          conditions = [
+              "oracle",
+              "bm25",
+              "ltm_lexical_store",
+              "ltm_extracted_memory",
+          ]
+          for split, context_count in expected.items():
+              path = Path(f"results/memoryagentbench-{split}-preflight.json")
+              report = json.loads(path.read_text(encoding="utf-8"))
+              assert report.get("preflight_only") is True, (split, "not preflight-only")
+              assert report.get("max_total_requests") == 1, (split, "request cap changed")
+              assert report.get("within_request_budget") is False, (split, "full run unexpectedly fits one-request cap")
+              assert report.get("contexts_in_scope") == context_count, (split, "scope mismatch")
+              assert report.get("conditions") == conditions, (split, "condition mismatch")
+              sampling = report.get("preflight_sampling")
+              assert sampling is not None, (split, "sampled token estimate missing")
+              assert sampling.get("sample_questions_per_context") == 10, (split, "sample size mismatch")
+              assert sampling.get("full_scope_qa_requests") == report.get("remaining_qa_requests"), (split, "sampled request count is not full-scope")
+              assert sampling.get("sampled_qa_requests") == context_count * 10 * len(conditions), (split, "sampled request count mismatch")
+              assert sampling.get("sampled_qa_requests") < sampling.get("full_scope_qa_requests"), (split, "token estimate did not reduce sampled prompts")
+              assert report.get("remaining_requests", 0) > 1, (split, "unexpectedly small full-scope request count")
+              assert report["remaining_requests"] == (
+                  report["remaining_qa_requests"] + report["extraction"]["requests"]
+              ), (split, "request accounting mismatch")
+              assert report.get("price_estimate") is None, (split, "unsubstantiated price estimate")
+              assert report.get("estimated_input_tokens_gpt4o", -1) >= 0, (split, "invalid token estimate")
+              print(
+                  f"{split}: contexts={context_count}, "
+                  f"QA requests={report['remaining_qa_requests']}, "
+                  f"extraction requests={report['extraction']['requests']}, "
+                  f"total={report['remaining_requests']}, "
+                  f"proxy input tokens={report['estimated_input_tokens_gpt4o']}"
+              )
+          PY
+
+      - name: Publish aggregate-only summary
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          paths = [
+              Path("results/memoryagentbench-accurate-retrieval-audit.json"),
+              Path("results/memoryagentbench-conflict-resolution-audit.json"),
+          ]
+          lines = [
+              "## MemoryAgentBench pinned export audit",
+              "",
+              "Dataset revision: `00d1946269e29b41eed74511997afa8171b91e08`",
+              "",
+              "| Split | Context rows | Questions | Primary-source rows | Primary-source questions |",
+              "|---|---:|---:|---:|---:|",
+          ]
+          for path in paths:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              lines.append(
+                  f"| {report['split']} | {report['rows']} | {report['questions']} "
+                  f"| {report['primary_source_rows']} | {report['primary_source_questions']} |"
+              )
+              lines.extend([
+                  "",
+                  f"### Sources: {report['split']}",
+                  "",
+                  "| Source | Rows | Questions | Sessions | Turns | Answer-marked turns |",
+                  "|---|---:|---:|---:|---:|---:|---:|",
+              ])
+              for source, rows in report["sources"].items():
+                  questions = report["source_questions"].get(source, 0)
+                  sessions = report["source_chunk_sessions"].get(source, 0)
+                  turns = report["source_turns"].get(source, 0)
+                  marked = report["source_answer_marked_turns"].get(source, 0)
+                  lines.append(
+                      f"| {source} | {rows} | {questions} | {sessions} | {turns} | {marked} |"
+                  )
+              lines.append("")
+          preflight_paths = [
+              Path("results/memoryagentbench-accurate-retrieval-preflight.json"),
+              Path("results/memoryagentbench-conflict-resolution-preflight.json"),
+          ]
+          lines.extend([
+              "",
+              "### Full-scope no-call generation preflight",
+              "",
+              "| Split | Contexts | QA requests | Extraction requests | Total requests | Input-token estimate (proxy) | Output-token cap |",
+              "|---|---:|---:|---:|---:|---:|---:|",
+          ])
+          for path in preflight_paths:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              split = path.name.replace("memoryagentbench-", "").replace("-preflight.json", "")
+              lines.append(
+                  f"| {split} | {report['contexts_in_scope']} | {report['remaining_qa_requests']} "
+                  f"| {report['extraction']['requests']} | {report['remaining_requests']} "
+                  f"| {report['estimated_input_tokens_gpt4o']} | {report['max_output_tokens_total_cap']} |"
+              )
+          lines.extend([
+              "",
+              "Preflight makes no Gemini requests and provides no provider price estimate. The request cap is intentionally set to 1 so the full-scope plan is not authorized for generation. Input counts use the recorded GPT-4o-mini tiktoken proxy; the output cap assumes 128 tokens per request. Extracted-memory QA prompts use a full-context fallback because extraction is not run during preflight; actual prompt sizes may differ. Extraction-input estimates assume an empty active-memory list and are lower bounds.",
+          ])
+          coverage_paths = [
+              Path("results/memoryagentbench-accurate-retrieval-lexical-coverage.json"),
+              Path("results/memoryagentbench-conflict-resolution-lexical-coverage.json"),
+          ]
+          lines.extend([
+              "",
+              "### Literal answer-alias coverage (lexical diagnostic only)",
+              "",
+              "This measures literal normalized answer-alias containment only. EventQA uses previous_event without candidate choices; other sources use the full question. Pooled values mix different tasks and are not cross-task retrieval scores.",
+              "",
+              "| Split | Source | Query protocol | Questions | BM25@1 | BM25@5 | BM25@10 | Full context |",
+              "|---|---|---|---:|---:|---:|---:|---:|",
+          ])
+          for path in coverage_paths:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              split = path.name.replace("memoryagentbench-", "").replace("-lexical-coverage.json", "")
+              for source, measures in report["sources"].items():
+                  lines.append(
+                      f"| {split} | {source} | {report['query_protocols'][source]} | {measures['full_context']['questions']} "
+                      f"| {measures['bm25_top_1']['coverage']:.3f} "
+                      f"| {measures['bm25_top_5']['coverage']:.3f} "
+                      f"| {measures['bm25_top_10']['coverage']:.3f} "
+                      f"| {measures['full_context']['coverage']:.3f} |"
+                  )
+          lines.extend([
+              "",
+              "Raw JSONL benchmark exports are intentionally not uploaded or committed.",
+              "Only aggregate counts and structural audit reports are retained.",
+          ])
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(
+              "\\n".join(lines) + "\\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Upload aggregate audit reports only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memoryagentbench-aggregate-audits
+          path: results/memoryagentbench-*.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,232 @@
+# Project completion plan
+
+**Project:** Long-Term Memory Model with content-creation integration  
+**Working branch:** `research/long-term-memory-starter`  
+**Status reviewed:** 5 December 2026  
+**Purpose:** define the remaining work and the evidence required before calling this project complete.
+
+This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
+
+## 1. Current baseline
+
+| Area | Current state | What remains before completion |
+|---|---|---|
+| Persistent store | SQLite conversation and memory records, migrations, user-scoped search | Full lifecycle/security review, migration tests, backup/restore and deletion verification |
+| Memory extraction | Gemini-based durable-fact extraction and consolidation | Error visibility, extraction quality evaluation, adversarial and correction tests |
+| Temporal memory | Versioning, supersession, validity windows, history/timeline | Strong chronological conflict-resolution tests and benchmark evidence |
+| Retrieval | BM25 default; semantic embeddings optional; LongMemEval-S, LoCoMo, PRAGMA research | Keep defaults evidence-led; evaluate answer quality separately from retrieval |
+| Content creation | Eight formats, optional memory context, revision, advisory review | Human quality ratings, factuality/privacy red-team tests, end-to-end release validation |
+| From-scratch LM | Small byte/BPE decoder-only Transformer, local training and memory prompting | Improve instruction following and unseen-fact generalization; do not integrate as default until it passes gates |
+| MemoryAgentBench | Pinned export, source audit, chunk preparation, lexical and extraction-based reader conditions, request/token preflight, scorer | Complete frozen EventQA and FactConsolidation answer evaluation; human evidence annotations still outstanding |
+| Packaging and release | CLI, docs, unit-test workflow, research branch and open PR | Reproducible install, full CI, privacy review, release notes, reviewed merge to `main` |
+
+### Important existing evidence
+
+- Cross-benchmark retrieval experiments show that retrieval changes are task-dependent. BM25 remains the default; neither broad nor selective stopword variants nor BM25+Jaccard RRF should be promoted globally on current evidence.
+- The from-scratch model is a research prototype, not a production content model. Earlier unseen-fact tests did not demonstrate exact-answer generalization. Retrieval finding the answer in memory is not proof the generator understood or used it.
+- The content-quality pilot has eight synthetic briefs. It defines a blind human-rating workflow but has no completed human ratings and therefore no evidence that memory improves content quality.
+- MemoryAgentBench's primary subset contains 15 EventQA context groups / 1,500 questions and 8 FactConsolidation context groups / 800 questions. Context groups—not individual questions—are the independent grouping unit. The existing tiny reader pilot is a pipeline smoke test, not benchmark performance.
+
+## 2. Workstreams and acceptance gates
+
+### A. Stabilize and protect the baseline
+
+**Acceptance criteria**
+- All standard-library unit tests pass on the active branch.
+- Optional PyTorch tests run in their dedicated workflow and are reported separately when dependencies are unavailable.
+- Every bug fix adds or restores a regression test.
+- No benchmark data, personal memory data, API keys, model checkpoints, or corpora are committed.
+- CI artifacts contain aggregate metrics only unless the artifact has been explicitly reviewed as safe.
+
+**Current action completed (3 Dec 2026):** repaired a malformed MemoryAgentBench evidence evaluator, restored the removed dataset-revision regression tests, fixed nested subgroup aggregation, and observed the branch unit-test workflow pass: [run 46957192073](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/46957192073).
+
+### B. Complete memory lifecycle correctness
+
+**Required test matrix**
+- Same-user retrieval and strict cross-user isolation.
+- Add, retrieve, deduplicate, supersede, inspect history, forget/delete, and restart persistence.
+- Old facts remain auditable but do not override current facts in present-state answers.
+- Historical questions can still retrieve superseded values with temporal context.
+- Invalid, stale, cross-user, and repeated supersession IDs are rejected safely.
+- Database migrations work from every supported prior schema.
+- Extraction/API failures are visible to callers and logs; a stored conversation turn must not silently look like successful memory extraction.
+- Hostile text in conversation/memory is treated as data, not executable instructions.
+
+**Release gate:** all behaviors covered by deterministic tests, with no external model calls required for the core storage/retrieval test suite.
+
+**Current action completed (3 Dec 2026):** hardened memory provenance and deletion semantics. `add_memory` now rejects missing or cross-user source-turn references. Memory-only deletion re-parents direct supersession descendants to the deleted record's predecessor so the remaining history chain stays connected. Added regression coverage for both cases; full source erasure remains the distinct `forget-turn` operation. This does not yet satisfy encryption, backup/restore, or complete operational privacy gates.
+
+**Current action completed (3 Dec 2026):** added consistent SQLite backup and guarded restore primitives using SQLite's online backup API. Restore validates database integrity and required tables before atomically replacing the configured database; overwrite requires explicit `--force`. Added CLI commands and offline tests for round-trip consistency, overwrite protection, invalid snapshots, and same-path rejection. Operational restore still requires other writers to be stopped, and backup encryption/retention remain deployment responsibilities.
+
+**Current action completed (3 Dec 2026):** tightened local SQLite handling: POSIX database files are owner-only (`0600`), connections enable `secure_delete` and a bounded busy timeout, and tests verify these settings. These measures reduce accidental local exposure but are not encryption or guaranteed physical erasure; backup protection and host-level controls remain open.
+
+### C. Complete MemoryAgentBench
+
+**Frozen primary scope**
+- EventQA: 15 context groups / 1,500 questions.
+- FactConsolidation: 8 context groups / 800 questions.
+- Dataset revision: `00d1946269e29b41eed74511997afa8171b91e08`.
+- Keep all questions from a context group together. Preserve upstream chunk order and do not expose future chunks during incremental replay.
+
+**Required evaluation**
+1. Freeze code revision, prompts, model ID, decoding settings, retriever settings, chunking, and dataset revision.
+2. Implement a resumable reader, no-call budget preflight, and application retrieval arms. **Implemented:** `--resume` loads completed prediction identities and appends/flushed each new prediction; `--preflight-only` estimates remaining answer requests and input tokens without calling Gemini; `ltm_lexical_store` inserts prepared chunks verbatim and in order into SQLite; `ltm_extracted_memory` replays each chunk through the real `remember` extraction/versioning pipeline, then retrieves active extracted facts for current-state questions and can retrieve superseded versions when a question explicitly asks about prior state. The raw and extracted arms use isolated user-scoped stores. The extracted condition disables optional embedding requests, so preflight separately counts one extraction-generation request per replayed chunk plus the missing QA-generation requests. Extraction token estimates assume an empty active-memory list and may undercount later extraction prompts; the live replay path re-estimates each accumulated extraction prompt and enforces the same token ceiling before making its request. Resume skips extraction replay for contexts whose extracted-condition predictions are already complete. Deterministic tests cover correction lineage, current-versus-historical retrieval, multi-step history, user isolation, stale-fact exclusion from current-state prompts, request accounting, and completed-checkpoint behavior.
+3. Record per-condition prediction coverage and estimated token/request budget before a full run.
+4. Run the official SubEM metric and strict normalized exact match for each condition, separately by task/source and context-size group.
+5. Report stale-answer, unsupported-answer, abstention, and update-correctness diagnostics for FactConsolidation.
+6. Keep oracle/full-context and retrieved-context results separate; do not describe answer score as retrieval recall.
+7. Complete blinded human evidence annotations before publishing evidence-retrieval metrics. Use at least two independent annotators on the pilot and adjudicate disagreements. Annotation files and benchmark text remain local.
+8. Report uncertainty at context-group level and state the small number of independent groups.
+
+**Cost boundary:** each QA condition requires one answer-generation request per QA pair. The `ltm_extracted_memory` condition additionally requires one extraction-generation request per chunk for each context that still has missing predictions. The preflight counts these calls separately and estimates input tokens, but extraction estimates are lower bounds because active memories accumulate across chunks. Do not start the full run without reviewing the actual preflight, model configuration, and budget. Begin with a small smoke run, verify coverage/scoring, then execute the frozen full run.
+
+**Release gate:** complete paired predictions for every included QA key under every condition, valid official scoring, transparent exclusions, and no benchmark text in public artifacts.
+
+- **Implemented (5 Dec 2026):** strengthened MemoryAgentBench reader provenance for local runs. The run manifest now resolves the source revision in priority order from an explicit `--code-revision`, GitHub Actions `GITHUB_SHA`, or local Git `HEAD`, and records a SHA-256 fingerprint of the exact reader script. If Git metadata is unavailable, it explicitly retains `not-recorded` rather than inventing a revision. Added deterministic tests for resolution precedence, missing Git metadata, and script fingerprinting. This is provenance-only; it does not invoke the benchmark model or alter predictions.
+
+- **Implemented (5 Dec 2026):** made reader decoding settings explicit constants and included the actual temperature, output-token cap, and provider API path in the experiment manifest. The request now consumes the same constants that the manifest records, preventing documentation/config drift. Added a manifest regression assertion. No API calls were made.
+
+- **Implemented (5 Dec 2026):** hardened MemoryAgentBench prediction checkpoint integrity. Resume validation now requires checkpoint rows to be an exact prefix of the deterministic prepared request order, in addition to rejecting duplicate, foreign, and malformed rows. The reader refuses to publish a completed manifest unless every expected QA-condition prediction is present, and records expected totals, per-condition expected counts, and an explicit complete flag. The scorer independently recomputes expected coverage from the prepared input and manifest scope, then rejects incomplete or inconsistent manifests before scoring. Added regression tests for reordered/holed checkpoints and complete-manifest coverage. This is deterministic integrity validation only; no benchmark or provider calls were made.
+
+- **Implemented (5 Dec 2026):** linked MemoryAgentBench source exports to prepared inputs with text-free provenance manifests. Each export records the pinned dataset ID/revision, split, row count, exporter fingerprint, and JSONL SHA-256. Preparation now requires and verifies that export manifest, checks row count and split, and writes a prepared manifest binding the exact prepared JSONL to its source export manifest/data, dataset revision, split, chunk size, and preparation-script fingerprint. Reader execution fails closed when the prepared manifest is missing or its content hash differs; reader and scoring provenance carry and verify the manifest hash and dataset identity. Cross-run comparison also includes prepared-manifest fingerprint and split in its compatibility signature. Tests cover export metadata, source tampering, prepared-input tampering, and scoring/reader linkage. CI regression coverage is included in the current green Python matrix; benchmark and provider calls were not made.
+
+- **Implemented (5 Dec 2026):** closed a cross-run comparability gap in MemoryAgentBench provenance. Score reports now retain the complete reader configuration, and comparison compatibility requires matching model ID, reader code revision and script SHA-256, reader/extraction prompt fingerprints, top-k, retrieval configuration, generation settings, and token-estimator declaration in addition to the existing dataset, prepared-input, scope, condition, and scorer checks. Added regression tests for reader implementation, model, and retrieval-setting mismatches. This prevents reports produced under materially different reader protocols from being presented as directly comparable. CI regression coverage is included in the current green Python matrix; no benchmark or provider calls were made.
+
+- **Implemented (5 Dec 2026):** strengthened paired-score sidecar verification during cross-run inference. After validating the sidecar hash, schema, per-condition alignment, question IDs, and context clusters, the comparison now independently recomputes each condition/metric mean from the binary per-question sidecar and requires it to match the aggregate score report. This prevents a separately altered aggregate report from being silently combined with a valid sidecar. Added a regression test that mutates an aggregate mean and confirms comparison fails closed. No benchmark generation or provider calls were made. A further compatibility gate now requires the same SHA-256 fingerprint of the scorer implementation across compared reports, preventing comparisons across different scorer code revisions that happen to advertise identical metric labels. Added a mismatch regression test.
+
+### D. Evaluate memory-aware content creation
+
+**Existing capability:** blog, article, social, email, newsletter, report, script, and product-description formats; memory retrieval can be disabled; drafts can be revised and editorially reviewed.
+
+**Required evaluation**
+- Run the existing synthetic pilot with a fresh test database and record model/version, prompt/config, date, request count, token use, latency, and estimated cost.
+- Obtain independent blind ratings for relevance, personalization, factual consistency, style consistency, completeness, readability, and unsupported-claim count.
+- Keep the provenance manifest hidden from reviewers and publish only aggregate results.
+- **Implemented:** the `memory_plus_review` condition now applies the advisory review to produce a revised draft and preserves the pre-review draft for local audit. Still obtain human ratings and validate that the review improves quality rather than merely changing text.
+- **Implemented (4 Dec 2026):** `run_content_evaluation` now writes a separate `reviewer_packet/` containing only opaque-ID drafts, a ratings template, and neutral reviewer instructions. The condition/provenance manifest, condition-bearing summary, memory IDs, and intermediate drafts remain outside that packet. Added deterministic tests for packet contents and documentation in `docs/BLINDED_CONTENT_REVIEW.md`. This is operational blinding, not a guarantee against inference from draft wording; inspect content before external sharing. No human ratings have been collected.
+- **Implemented (4 Dec 2026):** added `validate_content_ratings` and `ltm content rate` to validate opaque IDs against the operator manifest, require reviewer IDs, reject duplicate reviewer/draft pairs and non-integer/out-of-range scores, and preserve blank scores as missing. The redacted per-condition report contains descriptive means/counts only and excludes reviewer IDs and notes. Added regression tests and `docs/CONTENT_QUALITY_EVALUATION.md`. No ratings have been collected; no statistical-significance claims are supported by this descriptive report.
+- **Implemented (4 Dec 2026):** extended rating analysis to average multiple reviewer scores within each draft, then compare conditions on complete matched cases using right-minus-left effects and deterministic 95% percentile bootstrap intervals resampled at the case level. Reports disclose matched-case and incomplete-pair counts and omit reviewer IDs, draft IDs, case IDs, and notes. Added CLI controls `--bootstrap-resamples` (default 10,000) and `--bootstrap-seed` (default 2026), regression tests for reviewer weighting, missing pairs, output redaction, and deterministic intervals. These are descriptive estimates, not significance tests; human ratings remain uncollected. The updated code and regression suite passed GitHub Actions run [47395324815](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47395324815): **302 tests passed, 0 failures, 56 optional PyTorch skips**.
+- **Implemented (4 Dec 2026):** froze a condition-neutral seven-dimension reviewer rubric with explicit 1/3/5 anchors and intermediate 2/4 scores. Six positive dimensions use higher-is-better scoring; `unsupported_claims` is adverse (1 = none identifiable, 5 = pervasive). The rubric is included as `reviewer_packet/RUBRIC.md`, with regression coverage that verifies its presence and adverse-metric direction. This makes the rating scale explicit but does not replace reviewer calibration or adjudication. The implementation and tests passed GitHub Actions run [47397837348](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47397837348): **302 tests passed, 0 failures, 56 optional PyTorch skips**.
+  GitHub Actions run [47394084069](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47394084069) passed **300 tests, 0 failures, 56 optional PyTorch skips**.
+  GitHub Actions run [47393358443](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47393358443) passed 298 tests with 0 failures and 56 optional PyTorch skips.
+- **Implemented (4 Dec 2026):** documented a two-reviewer independent calibration pilot, immutable original scores, separate adjudication records, rubric version freeze, and formal-rating freeze checklist in `docs/CONTENT_REVIEW_CALIBRATION.md`. This is a protocol only; calibration and adjudication have not been performed. Implemented per-dimension exact agreement plus unweighted and quadratic-weighted Cohen's kappa over overlapping reviewer pairs; undefined kappa is represented as null. Regression tests cover agreement, missing/undefined cases, and reviewer-ID redaction. Added optional `--adjudications` CSV validation with strict opaque-ID, dimension, score, date, and duplicate checks; aggregate output contains counts only and never changes original ratings. The runner also writes a blank operator-only adjudication template outside the reviewer packet. GitHub Actions run [47399971162](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47399971162) passed **306 tests, 0 failures, 56 optional PyTorch skips**. GitHub Actions run [47399797727](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47399797727) passed **306 tests, 0 failures, 56 optional PyTorch skips**. GitHub Actions run [47399560521](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47399560521) passed **304 tests, 0 failures, 56 optional PyTorch skips**. Corrected the generated report note so `unsupported_claims` is explicitly interpreted as adverse (higher = worse), consistent with the frozen rubric; added a regression assertion. The complete branch passed GitHub Actions run [47398389831](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47398389831): **302 tests passed, 0 failures, 56 optional PyTorch skips**.
+- Expand the brief set before making broad claims. Eight synthetic briefs are only a workflow pilot.
+- Add tests for private-memory leakage, irrelevant-memory interference, prompt injection, unsupported factual claims, and `--no-memory` behavior.
+
+**Release gate:** no quality-improvement claim until ratings are complete, paired analysis is reviewed, and limitations/sample size are reported.
+
+### E. Decide and validate the trained-model integration
+
+The current content creator uses the configured Gemini API. The separate local Transformer is not yet a suitable replacement. Do not wire an unreliable prototype into the default user-facing path simply to claim integration.
+
+**Required path**
+1. Define target use: memory extraction, memory-grounded QA, content drafting, or a narrower component. These are different tasks and need separate metrics.
+2. Establish a frozen hosted-model baseline on held-out tasks.
+3. Improve the local model with an appropriate licensed corpus, tokenizer, instruction data, and memory-grounding training.
+4. Evaluate exact match / token F1 / factual consistency on both familiar and unseen fact values, with no-memory, relevant-memory, and irrelevant-memory controls.
+5. Demonstrate that relevant memory improves held-out performance without increasing unsupported answers or privacy leakage.
+6. Add a model-provider interface so local and hosted models can be compared without changing memory-store semantics.
+7. Keep Gemini as the safe fallback until the local model passes the agreed acceptance threshold.
+
+**Release gate:** a reproducible held-out improvement and safety check, not merely a successful training run or retrieval hit.
+
+### F. Security, privacy, and operational readiness
+
+- Document exactly what is sent to hosted embedding and generation APIs for add, ask, content create, revise, and review.
+- Verify API-key handling, log redaction, local database permissions, and user-scoped access.
+- Test forget/delete semantics against both active records and raw conversation history; document what deletion does and does not erase.
+- Add backup/restore guidance and database migration/rollback notes.
+- State clearly that `--no-memory` prevents memory retrieval but does not make hosted generation local.
+- Add a synthetic end-to-end demo with no real personal data.
+- Record supported Python versions, optional dependencies, model IDs, and reproducible commands.
+
+**Release gate:** a documented privacy/data-flow review and successful clean-environment installation/demo.
+
+**Current action completed (4 Dec 2026):** audited benchmark artifact writers and
+closed a permissions gap in the resumable reader's control files, prediction
+checkpoints, and manifests, plus score reports, paired score sidecars, and
+cross-run comparison reports. These writers now apply owner-only POSIX mode
+`0600` to the temporary file before atomic publication. Added regression tests
+for the reader, scorer, and comparison writers. Added
+`docs/DATA_RETENTION_INVENTORY.md` to distinguish live SQLite rows, backups,
+prepared benchmark data, predictions, manifests, extraction checkpoints,
+sidecars, content drafts, logs, and hosted-provider copies. Audited the existing
+read-only `scripts/inventory_local_artifacts.py` scanner, documented its
+explicit-root usage and limitations, and expanded tests for artifact categories
+and symlink-directory boundaries. The scanner reports local metadata only; it
+does not inspect contents, delete artifacts, or discover provider/cloud copies.
+GitHub Actions run [47251900032](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47251900032)
+passed 298 tests with 0 failures and 56 optional PyTorch skips.
+
+### G. Integrate and release
+
+- Keep development on `research/long-term-memory-starter` until the gates above are met.
+- Keep the open PR to `main` updated, but do not merge while CI is red or major evaluation is incomplete.
+- Reconcile README claims with actual test/evaluation evidence.
+- Publish a final report with architecture, reproducibility, benchmark results, negative results, limitations, privacy/data flow, setup, and future work.
+- Tag a release only after a reviewed merge and a clean CI run on the release commit.
+
+## 3. Execution order
+
+The work should proceed as parallel workstreams where possible, but release gates remain ordered:
+
+1. **Baseline repair and regression protection** — currently repaired; verify the green run remains the latest branch status.
+2. **Memory lifecycle hardening** — close correctness and privacy gaps while benchmark preparation proceeds.
+3. **MemoryAgentBench execution readiness** — resumable reader, cost/coverage preflight, frozen protocol, and human annotation workflow.
+4. **Content evaluation** — run the synthetic workflow, collect ratings, and improve the experiment design.
+5. **Trained-model decision and integration** — improve and evaluate the local model; keep it experimental until it passes.
+6. **Security, packaging, documentation, and release** — final end-to-end verification and reviewed merge.
+
+## 4. Definition of project completion
+
+The project is complete only when all of the following are true:
+
+- Core memory lifecycle and privacy guarantees have deterministic regression coverage.
+- Standard and optional-model CI workflows are green and their skips are disclosed.
+- MemoryAgentBench has a complete, reproducible, correctly scored frozen evaluation; human evidence metrics are only published after annotation/adjudication.
+- Content creation has a completed human evaluation or is explicitly released as an unevaluated experimental feature.
+- The local trained model is either validated against held-out memory-grounding tasks and integrated behind a provider interface, or clearly retained as a separate research prototype with no unsupported performance claim.
+- A clean install, synthetic end-to-end demo, data-flow/privacy documentation, and final technical report are available.
+- The research branch is merged to `main` only after review and green CI.
+
+**No single benchmark score is the definition of success.** The final system must show reliable memory updates, retrieval, grounded generation, privacy boundaries, and reproducibility—and must clearly label any experimental component that has not met those standards.
+
+
+- **Implemented (5 Dec 2026):** completed a MemoryAgentBench experiment-environment audit. Reader manifests now capture the full Python runtime string, implementation, exact tiktoken package version and resolved gpt-4o-mini encoding name; reader generation provenance includes the resolved Gemini model, API path, request timeout, temperature, and output-token limit. The reader passes the same temperature constant to the Gemini client that is written to the manifest. Preparation manifests now identify the sentence-boundary chunking algorithm, chunk size, NLTK/tiktoken versions, tokenizer alias/encoding, join behavior, oversize-sentence policy, and SHA-256 fingerprints of the actual Punkt and English punkt_tab resources. The reader requires this chunking provenance, the scorer verifies it against the prepared sidecar, and cross-run comparison treats runtime/tokenizer/chunking differences as protocol incompatibilities. Tests cover the explicit generation setting, prepared provenance, and compatibility checks. **Limitations:** NLTK may download tokenizer resources during preparation, so reproducibility depends on retaining the prepared manifest and using the recorded resource hashes; this does not vendor or automatically restore those resources. The recorded tiktoken estimate remains a GPT-4o-mini proxy, not Gemini's exact tokenizer or billed-token count. No benchmark, Gemini, or embedding calls were made.
+
+
+- **Implemented (5 Dec 2026):** the pinned dataset export, preparation, structural audit, and aggregate-only artifact workflow completed successfully for Accurate_Retrieval (22 context rows / 2,000 questions; 15 primary EventQA context groups / 1,500 questions) and Conflict_Resolution (8 context rows / 800 FactConsolidation questions). Structural audits emitted no warnings. The initial lexical diagnostic exposed an invalid EventQA query protocol: full multiple-choice question text contains all candidate events. The evaluator now uses the aligned `previous_event` field as a candidate-blind query for EventQA and records the protocol per source; other source families use the full question. Literal answer-alias containment remains an exploratory lexical measure, not semantic evidence recall or answer accuracy, and pooled cross-task values are not interpretable. The workflow publishes six aggregate JSON reports (two structural audits, two lexical coverage summaries, and two no-call preflight reports; no raw dataset rows). The successful audit is [run 47460370073](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47460370073). **Remaining:** the updated candidate-blind diagnostic rerun passed in [run 47461436216](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47461436216). Complete the frozen answer-generation evaluation only after reviewing the full-scope preflight and receiving explicit provider budget approval; evidence-level metrics still require blinded annotations.
+
+- **Implemented (5 Dec 2026):** added an aggregate-only CI artifact sanitizer and applied it to LongMemEval, LoCoMo, PRAGMA, and TinyLM evaluation workflows. Public artifacts no longer include per-question/per-case result arrays, question/dialogue text, failure examples, generated answers, or raw case JSONL; TinyLM model checkpoints and generated chat output are also excluded. Regression tests cover nested example/text removal while retaining aggregate metrics. The privacy threat model and retention inventory now describe this publication boundary. The sanitizer is defense in depth; future report schemas and artifact globs still require review.
+
+
+### Independent retrieval benchmark evidence (5 Dec 2026)
+
+- **LoCoMo:** retrieval-only evaluation covered 1,531 eligible questions across 10 conversation clusters; 455 questions were excluded for abstention/adversarial, missing, or invalid evidence. Baseline BM25 hit@10 was 0.5363. The broad stopword ablation reached 0.5781, with a paired mean change of +0.0418 and conversation-cluster bootstrap 95% CI [0.0268, 0.0556]. The selective stopword ablation changed hit@10 by +0.0026 (95% CI [-0.0050, 0.0091]), consistent with no clear effect. These results are task-specific, based on 10 independent conversation clusters, and do not establish answer accuracy. [Run 47463286833](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286833).
+- **PRAGMA:** retrieval-only evaluation covered 400 questions across 100 users under the dataset's temporal visibility rule. BM25 achieved hit@1 0.735, hit@5 0.9625, hit@10 0.995, and MRR 0.8416. BM25+Jaccard RRF achieved hit@1 0.8075, hit@5 1.000, hit@10 1.000, and MRR 0.8882; paired user-cluster bootstrap showed recall@10 change +0.0905 (95% CI [0.0785, 0.1023]) and MRR change +0.0466 (95% CI [0.0244, 0.0692]). The broad stopword ablation reduced MRR and recall, while selective stopword changes were negligible. This supports a PRAGMA-specific RRF result, not a global retriever-default change. PRAGMA's dataset license restricts use to non-commercial research/evaluation. [Run 47463286686](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286686).
+- Both workflows uploaded aggregate-only sanitized reports; no dialogue text, question-level arrays, or raw datasets were included. Neither workflow called a generation provider. LongMemEval's separate retrieval workflow is still being evaluated; it must be reviewed before adding any result to this table.
+
+- **LongMemEval S retrieval (5 Dec 2026):** retrieval-only run covered 500 questions, of which 470 had gold evidence and 30 were abstention/no-evidence cases. Session-level BM25 achieved hit@1 0.8702, recall@5 0.9144, and MRR 0.9075; lexical Jaccard reached hit@1 0.1170, recall@5 0.3209, and MRR 0.2098. Separately, turn-level BM25 over 231,595 turns and 470 answerable questions achieved hit@10 0.8489, recall@10 0.7623, and MRR 0.6630. A broad stopword ablation reached hit@10 0.8723 and recall@10 0.7890, but this run does not provide paired uncertainty for that change; it remains exploratory and does not change the default. The turn-level labels are official `has_answer` evidence labels, not answer generation or semantic correctness. [Run 47463286648](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286648). The uploaded artifact was inspected and contains aggregate-only metrics, not questions, dialogue text, or per-question arrays.
+
+- **Implemented (5 Dec 2026):** added a distributable, dependency-light wheel and the `ltm` console entry point. The package uses Python 3.11+ and no mandatory third-party runtime dependencies; MemoryAgentBench dependencies are available through the `memoryagentbench` extra. Standard CI now builds the wheel, installs it without optional dependencies, invokes the installed CLI from outside the repository, and then runs the unit suite. The optional-environment smoke workflow now installs the packaged extra. This closes the basic packaging/installability gap; a clean external-user install walkthrough and deployment-specific secret/configuration review remain release checks.
+
+- **Implemented (5 Dec 2026):** extended the pinned dataset audit to run a no-call, full-scope preflight for all four MemoryAgentBench reader conditions across the 15 EventQA and 8 FactConsolidation context groups. It reports QA/extraction request counts and GPT-4o-mini proxy input-token estimates. The preflight is explicitly capped at one request so it cannot be mistaken for generation approval; no Gemini API key or provider call is involved. Extraction estimates remain lower bounds and no Gemini price estimate is provided. The full-scope no-call preflight passed in [run 47467013049](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47467013049), and uploaded six aggregate-only reports. Across the four QA conditions and extraction replay it estimates 10,309 requests, 995,809,655 GPT-4o-mini proxy input tokens, and a 1,319,552 output-token cap. The run is explicitly capped at one request, `within_request_budget=false`, and makes no Gemini calls. The extracted-memory QA token estimate uses a full-context fallback; extraction-input estimates assume empty active memory and are lower bounds. No Gemini price estimate is available. Full details: [MemoryAgentBench Preflight Results](MEMORYAGENTBENCH_PREFLIGHT_RESULTS.md).
+
+- **Implemented (5 Dec 2026):** standard packaging and unit CI now runs on Python 3.11, 3.12, and 3.13. All three matrix jobs built/installed the wheel and passed 327 tests each (56 optional PyTorch skips). GitHub Actions used by workflows are pinned to verified Node 24 release commit SHAs; heavy TinyLM workflows remain manually dispatchable or code-path triggered to avoid rerunning CPU training merely because their workflow YAML changes. Dependabot weekly GitHub Actions and Python dependency updates are enabled.
+
+- **TinyLM training-pilot smoke (5 Dec 2026):** a 100-step CPU byte-tokenized Transformer training pilot completed, held-out validation loss moved from 5.2491 at step 1 to 2.8449 at step 100, and the trained checkpoint passed the memory-backed inference smoke command. This is only a pipeline check, not evidence of reliable memory-grounded QA. The uploaded artifact was inspected and contains training metrics/provenance only; the checkpoint and generated chat text were not uploaded. [Run 47461007270](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47461007270).
+
+- **TinyLM full offline experiment (5 Dec 2026):** byte, BPE, and causal-copy generators completed the familiar (16), unseen-fact (64), and paraphrase-alias (16) synthetic QA sets with **0 exact generated answers in every condition**, despite retrieval evidence hits of 16/16, 59/64, and 16/16. Teacher-forced gold-answer NLL often improved with memory, but that is not free-generation accuracy and irrelevant-memory NLL sometimes improved too. Extractive joint-span selection reached a three-seed mean 48.0% on 57 synthetic cases, 69.0% on 14 paraphrased-question cases, but only 28.3% on 40 independent paraphrase-fact cases and 3.3% on 20 LongMemEval oracle-evidence cases. This does not pass the memory-grounded QA gate; keep TinyLM experimental. All training/evaluation steps completed in [run 47461096990](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47461096990), but artifact sanitization failed on a top-level JSON array and upload was skipped. The sanitizer now redacts top-level arrays and per-case records; corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) passed and uploaded an inspected aggregate-only artifact with no per-case or generated-text fields. Details: [TinyLM Experiment Results](docs/TINY_LM_EXPERIMENT_RESULTS.md).
+
+- **TinyLM reproducibility caveat:** the first full run log records Python 3.11, CPU PyTorch 2.15.0+cpu, datasets 4.8.5, and NumPy 2.4.6, but the TinyLM workflow does not yet use a fully resolved lockfile. The observed environment is documented in [TinyLM Experiment Results](docs/TINY_LM_EXPERIMENT_RESULTS.md); pinning a reproducible CPU training environment remains a follow-up before publishing weights.
+
+- **Implemented (5 Dec 2026):** the dedicated offline joint-span error-analysis workflow has now passed its first run, including signed-error analyzer tests, CLI checks, decoder tests, and fact-cluster-held-out development fixture validation. [Run 47463971458](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463971458). This verifies the analysis utilities only; it does not retrain the model or establish model quality.
+
+- **Release governance:** no repository `LICENSE` file is currently provided. Select and add an appropriate project license only after owner approval; separately review each benchmark dataset's terms before redistribution or public artifacts. The PR remains open and unmerged; explicit approval is required before merging to `main`.
+
+- **Full TinyLM run and artifact gate passed (5 Dec 2026):** corrected [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) completed all training, held-out QA, independent paraphrase, full-session LongMemEval retrieval, oracle-span evaluation, sanitization, and aggregate-only upload steps. The uploaded 43-file archive (32,812 bytes) was inspected locally: it contains aggregate metrics and protocol metadata, not raw question/answer text, per-case rows, checkpoints, or generated chats. New full-session BM25 diagnostic: 500 questions, recall@1 0.862, recall@5 0.968, recall@10 0.982, MRR 0.906; the strict oracle-span subset retained only 20/500 examples and reached 3.3% mean exact span across three seeds. These findings do not change the TinyLM no-go decision.
+- **Latest standard CI matrix (5 Dec 2026):** [run 47469468845](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47469468845) passed 327 tests on each of Python 3.11, 3.12, and 3.13 (56 optional PyTorch skips per version).
+
+- **Preliminary dataset licence review (5 Dec 2026):** added [Third-party Dataset Notices](THIRD_PARTY_DATASET_NOTICES.md). Official dataset cards/repos declare MemoryAgentBench MIT (but embedded source-passage rights remain unresolved), LongMemEval MIT, LoCoMo CC BY-NC 4.0, and PRAGMA NVIDIA License/non-commercial research and evaluation. No raw datasets or per-case text are included in the repository or aggregate CI artifacts. The project still has no software `LICENSE`; owner selection is required before public release.
+
+- **Latest optional dependency smoke (5 Dec 2026):** [run 47469356731](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47469356731) installed the MemoryAgentBench extra, passed `pip check` with “No broken requirements found,” verified NLTK Punkt/tiktoken resource provenance, and passed 327 tests (56 optional PyTorch skips). The optional smoke and dataset-audit workflows now also trigger when any imported LTM module changes, closing a prior CI path-filter gap.

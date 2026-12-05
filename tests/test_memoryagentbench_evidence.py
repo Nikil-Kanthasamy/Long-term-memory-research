@@ -1,0 +1,98 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from evaluate_memoryagentbench_evidence import (
+    PINNED_DATASET_REVISION, validate_annotations, score_evidence,
+)
+
+
+def fixture():
+    prepared = [{
+        "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+        "chunks": ["alpha support.", "middle.", "beta support."],
+        "qa_pairs": [{"qa_pair_ids": "q-1", "question": "why?", "answers": ["x"]}],
+    }]
+    annotation = {
+        "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+        "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+        "annotation_status": "answerable",
+        "evidence_sets": [{"set_id": "both", "spans": [
+            {"chunk_index": 0, "start_char": 0, "end_char": 5, "role": "supporting"},
+            {"chunk_index": 2, "start_char": 0, "end_char": 4, "role": "supporting"},
+        ]}],
+    }
+    return prepared, annotation
+
+
+class EvidenceAnnotationTests(unittest.TestCase):
+    def test_validates_offsets_and_identity(self):
+        prepared, annotation = fixture()
+        result = validate_annotations(prepared, [annotation])
+        self.assertEqual(result["annotations"], 1)
+        self.assertEqual(result["unannotated_questions"], 0)
+
+    def test_rejects_out_of_bounds_span(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["spans"][0]["end_char"] = 500
+        with self.assertRaisesRegex(ValueError, "offsets"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_duplicate_annotation_identity(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "duplicate annotation"):
+            validate_annotations(prepared, [annotation, annotation])
+
+    def test_rejects_cross_context_identity(self):
+        prepared, annotation = fixture()
+        annotation["context_index"] = 9
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        annotation["dataset_revision"] = "wrong-revision"
+        with self.assertRaisesRegex(ValueError, "dataset_revision mismatch"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_ranking_with_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": "wrong-revision", "condition": "bm25",
+            "ranked_chunk_indices": [2, 1, 0],
+        }
+        with self.assertRaisesRegex(ValueError, "ranking dataset_revision mismatch"):
+            score_evidence(prepared, [annotation], [ranking])
+
+    def test_scores_complete_multihop_evidence_set(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+            "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "bm25", "ranked_chunk_indices": [2, 1, 0],
+        }
+        report = score_evidence(prepared, [annotation], [ranking], ks=(1, 2, 3))
+        top = report["conditions"]["bm25"]
+        self.assertEqual(top["top_1"]["evidence_set_hit_rate"], 0.0)
+        self.assertEqual(top["top_2"]["evidence_set_hit_rate"], 0.0)
+        self.assertEqual(top["top_3"]["evidence_set_hit_rate"], 1.0)
+        self.assertAlmostEqual(top["top_3"]["gold_chunk_recall"], 1.0)
+        self.assertAlmostEqual(top["top_3"]["evidence_set_mrr"], 1 / 3)
+
+    def test_nonanswerable_question_is_not_scored_as_retrieval_failure(self):
+        prepared, annotation = fixture()
+        annotation["annotation_status"] = "insufficient_context"
+        annotation["evidence_sets"] = []
+        annotation["reason_code"] = "missing_fact"
+        result = validate_annotations(prepared, [annotation])
+        self.assertEqual(result["annotations"], 1)
+        report = score_evidence(prepared, [annotation], [])
+        self.assertEqual(report["answerable_questions"], 0)
+        self.assertEqual(report["non_answerable_status_counts"]["insufficient_context"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

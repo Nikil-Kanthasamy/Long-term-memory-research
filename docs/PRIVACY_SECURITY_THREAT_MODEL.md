@@ -1,0 +1,118 @@
+# Privacy and Security Threat Model
+
+Status: research-project defense-in-depth review, not a security certification or
+production-readiness claim. This document describes the current local SQLite
+baseline and benchmark tooling; it is not a substitute for deployment-specific
+review.
+
+## Scope and protected assets
+
+See [Data Retention Inventory](DATA_RETENTION_INVENTORY.md) for artifact classes,
+typical locations, sensitivity, and operator deletion boundaries.
+
+- User conversation turns and extracted memories, including superseded versions.
+- Embeddings and temporal/supersession metadata linked to those memories.
+- SQLite databases, backup snapshots, restore destinations, and extraction checkpoints.
+- Benchmark inputs, generated predictions, score sidecars, reports, and manifests.
+- API credentials and provider responses handled by the host application.
+
+## Trust boundaries
+
+1. **User identity to storage:** every read and mutation must carry the caller's
+   user ID. The SQLite file itself is shared by the local application.
+2. **Retrieved content to model instructions:** memories and raw turns are
+   user-controlled data. They may contain prompt-injection text and must not be
+   treated as system or developer instructions.
+3. **Local filesystem to backup/restore:** database files and checkpoint files
+   are sensitive artifacts. A valid SQLite file is not necessarily a trusted
+   or authorized backup.
+4. **Benchmark artifacts to public reports:** prepared data and predictions can
+   contain private or licensed text; public-facing summaries should contain
+   aggregate metrics and provenance, not raw benchmark text.
+5. **Application to model provider:** prompts and retrieved content sent to an
+   external model provider cross an external data-processing boundary.
+
+## Threats, controls, and regression coverage
+
+| Threat | Current controls | Regression coverage / residual risk |
+|---|---|---|
+| Cross-user memory disclosure | Retrieval SQL scopes candidate rows by user ID before lexical, semantic, or hybrid scoring; raw-turn search is also user-scoped. | Store tests cover lexical, semantic, hybrid, raw-turn, history, and deletion isolation. Application callers must still authenticate and supply the correct user ID. |
+| Cross-user lineage mutation or source attachment | Source turns and superseded memories are checked against the same user ID; deletion and lineage traversal are user-scoped. | Tests cover foreign source turns, foreign supersession, history isolation, and deletion isolation. SQLite schema does not provide a full relational authorization boundary by itself. |
+| Prompt injection inside retrieved memory, raw turns, extracted content, or drafts | Extraction, answering, content creation, revision, and editorial review mark retrieved/draft text as untrusted JSON data; angle-bracket delimiters are escaped and task-specific system instructions reject embedded commands and role claims. | Deterministic tests cover these prompt boundaries and delimiter-spoofing cases. This is defense-in-depth only: model behavior is probabilistic and no prompt can guarantee resistance to injection. |
+| Whole-user deletion is incomplete or targets another user's rows | `delete_user_data` deletes all turns and memories for one supplied user ID in a single SQLite transaction; `forget-user` requires `--confirm-user` to exactly match `--user`. | Tests cover counts, idempotent empty-user deletion, cross-user preservation, and CLI refusal when confirmation differs. This only purges the live database, not backups, exports, snapshots, logs, or provider-side copies. |
+| Source-turn erasure leaves derived facts behind | `delete_turn` removes the source turn and the connected supersession lineage in one transaction. `delete_memory` is intentionally memory-only and retains the source turn. | Tests cover derived-memory lineage removal, raw-turn removal, unrelated-turn retention, and user scope. Copies in backups, exports, logs, or provider systems are outside this transaction. |
+| Backup corruption or accidental overwrite | SQLite online backup API, integrity/schema validation, temporary snapshot, atomic publication, and explicit overwrite opt-in. | Round-trip, overwrite, same-path, and invalid-snapshot tests. Backups are not encrypted; anyone who can read the file can read its contents. |
+| Malformed backup replaces live data | Restore validates the source and a temporary copy before atomic publication; overwrite requires explicit opt-in. | Test verifies invalid restore preserves an existing destination. A malicious but structurally valid database remains untrusted input and may exploit SQLite or application bugs. |
+| Raw benchmark content leaks through manifests/checkpoints | Manifests and extraction summaries record hashes, counts, configuration, and opaque identifiers rather than raw context/question/answer text. | Tests assert representative private strings are absent. Hashes and metadata can still leak equality, membership, or allow guessing of low-entropy identifiers. |
+| Private per-question scores leak through paired artifacts | Paired sidecars contain hashed question/context identifiers and binary metric values, not source text, answers, or generated predictions. | Sidecar tests verify privacy and integrity binding. Hashes are not anonymization; protect sidecars as research artifacts. |
+| Generated artifacts are readable by other local users or partially written after interruption | Generated drafts, pre-review drafts, content-evaluation manifests and rating files, CLI evaluation reports, LongMemEval hypotheses, benchmark exports/prepared inputs, reader predictions, request journals, extraction progress, reader manifests, score reports, paired score sidecars, and cross-run comparison reports use owner-only POSIX file mode 0600; their writers publish atomically. | Tests verify permissions, replacement of symlink destinations without following the link, UTF-8 output, and absence of temporary files after success. Directory permissions, copies made outside these writers, and non-POSIX ACLs remain host responsibilities. |
+| Sensitive content leaks through logs or provider errors | Extraction failure logging records the turn ID and exception, not the raw turn body. Gemini HTTP errors expose status only; malformed provider responses are not dumped into exception text. | Regression tests inject private prompts, keys, and provider response text into failures and assert they are absent from surfaced messages. Third-party libraries, debug logging, crash dumps, and host telemetry require separate review. |
+| API credential exposure through source control | `.env` is ignored by Git; the provider client reads `GEMINI_API_KEY` from the process environment and sends it in the request header rather than the URL. | Keep real credentials out of source files and CI logs. Environment/process inspection and host compromise remain outside repository controls. |
+
+## Operational safeguards
+
+- Keep the SQLite database, backups, extraction state, prepared benchmark data,
+  predictions, and paired score sidecars outside public repositories.
+- Keep the local `.env` file out of source control (it is Git-ignored) and
+  restrict its filesystem permissions; this repository does not set `.env`
+  permissions automatically. Prefer managed secret injection in deployment.
+- Restrict filesystem and process access. The live POSIX SQLite database and
+  generated content/evaluation artifacts are written with owner-only permissions;
+  backups and private output files use temporary files in the destination directory
+  and atomic publication. Verify permissions and ownership after copying files
+  across systems or filesystems.
+- Use encrypted storage and encrypted, access-controlled off-host backups when
+  required by the sensitivity of the data. This repository does not implement
+  encryption at rest or key management.
+- Do not expose the CLI or database to untrusted callers without an authenticated
+  application layer, authorization checks, rate limits, and operational logging.
+- Treat provider prompts, provider retention policies, and external integrations
+  as separate data-processing risks. Prompts and retrieved memories are sent to
+  the configured Gemini endpoint; sanitizing local error messages does not prevent
+  the provider from receiving request content. Review provider terms and configure
+  data handling before sending real personal data.
+- Do not publish private manifests, prediction files, extraction checkpoints,
+  raw SQLite databases, or paired sidecars merely because they omit raw text.
+- `ltm forget-user --user USER --confirm-user USER` irreversibly deletes all turns
+  and memories for that user ID from the live database. It does not remove backup
+  files, exports, generated drafts, benchmark artifacts, filesystem snapshots,
+  sync-service copies, or provider-side data. Inventory and handle those copies
+  under their own retention policies; do not assume a database purge reaches them.
+- After any deletion, account separately for backups, filesystem snapshots, sync
+  services, provider-side retention, and other exported copies.
+
+## Known limitations and non-goals
+
+- No encryption at rest, field-level encryption, key rotation, or encrypted
+  backup format is implemented.
+- The read-only local artifact inventory scans only explicitly supplied paths and
+  filesystem metadata. It does not inspect file contents, search cloud storage,
+  identify provider-retained data, or prove that an artifact is safe to delete.
+- POSIX file mode 0600 is not a defense against the owning account, root, malware
+  running as that account, compromised hosts, or insecure copies.
+- SQLite `secure_delete` is a best-effort database behavior, not a guarantee of
+  physical erasure from SSDs, filesystem snapshots, journals, backups, or copies.
+- Prompt-injection resistance cannot be guaranteed by prompt wording or section
+  delimiters. Tool-using agents must independently enforce tool authorization
+  and never derive permissions from retrieved content.
+- Hashes provide integrity/fingerprinting, not confidentiality or anonymization.
+- No formal penetration test, external audit, multi-tenant deployment review,
+  threat-model workshop, or compliance assessment has been performed.
+- The repository's user IDs are application-level scoping values, not proof of
+  identity. Authentication and authorization belong at the integration boundary.
+
+## Review checklist for future changes
+
+- [ ] Every new read, retrieval, history, export, and delete query is scoped by
+      authenticated user identity.
+- [ ] Every memory derived from a turn validates same-user source ownership.
+- [ ] Retrieved text remains data, never executable instructions or tool policy.
+- [ ] Deletion semantics are explicit for raw turns, derived memories, lineage,
+      whole-user live-database purge, backups, and exported artifacts.
+- [ ] New logs, reports, manifests, drafts, and checkpoints are tested for raw-text
+      leaks and restrictive filesystem permissions.
+- [ ] Backup and restore paths validate, preserve existing data on failure, and
+      document overwrite behavior.
+- [ ] External model/provider data flows and retention are reviewed before use.
+
+- CI benchmark workflows must upload aggregate-only JSON reports. Before artifact publication, `scripts/sanitize_retrieval_report.py` removes per-question/per-case records, IDs, prompts, contexts, dialogue text, generated answers, and example-level failure payloads. Raw datasets, prepared cases, checkpoints, and chat outputs remain outside public workflow artifacts. Review new report fields and artifact path globs whenever a workflow changes; the sanitizer is defense in depth, not a substitute for source-level review.

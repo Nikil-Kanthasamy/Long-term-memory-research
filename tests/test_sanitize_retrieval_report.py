@@ -1,0 +1,54 @@
+import unittest
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sanitize_retrieval_report import aggregate_only, sanitize_document
+
+
+class RetrievalReportSanitizerTests(unittest.TestCase):
+    def test_removes_nested_example_text_and_identity_fields(self):
+        report = {
+            "benchmark": "Example",
+            "metrics": {"recall_at_5": 0.75},
+            "results": [{"question": "private question", "question_id": "q1"}],
+            "bm25_failure_analysis": {
+                "worst_examples": [{"text": "private dialogue", "turn_id": "t1"}]
+            },
+            "per_question": [{"question_id": "q2", "hit": 1}],
+            "per_case": [{"case_id": "case-1", "expected_answer": "private answer"}],
+            "protocol": {"retrieval_unit": "turn"},
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(safe["metrics"]["recall_at_5"], 0.75)
+        self.assertEqual(safe["protocol"]["retrieval_unit"], "turn")
+        self.assertNotIn("results", safe)
+        self.assertNotIn("per_question", safe)
+        self.assertNotIn("per_case", safe)
+        self.assertNotIn("bm25_failure_analysis", safe)
+
+    def test_top_level_record_array_is_redacted_wholesale(self):
+        safe = sanitize_document([
+            {"case_id": "private-case", "question": "private question"},
+            {"case_id": "private-case-2", "answer": "private answer"},
+        ])
+        self.assertEqual(safe, {
+            "artifact_type": "aggregate-only-redacted",
+            "redacted_top_level_record_count": 2,
+        })
+
+    def test_recursively_removes_free_text_fields_from_retained_structures(self):
+        report = {
+            "metrics_by_type": {
+                "single_hop": {"recall": 0.5, "example_cases": [{"question": "secret"}]},
+                "multi_hop": {"recall": 0.8, "notes": [{"content": "secret"}]},
+            }
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(safe["metrics_by_type"]["single_hop"]["recall"], 0.5)
+        self.assertNotIn("example_cases", safe["metrics_by_type"]["single_hop"])
+        self.assertEqual(safe["metrics_by_type"]["multi_hop"]["notes"], [{}])
+
+
+if __name__ == "__main__":
+    unittest.main()
