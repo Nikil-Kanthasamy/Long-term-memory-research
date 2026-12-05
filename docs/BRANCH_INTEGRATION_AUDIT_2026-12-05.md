@@ -78,3 +78,17 @@ The integration snapshot uses the research-branch versions of the four overlappi
 - The research span-error analyzer retains the joint-boundary summary metrics and adds explicit rejection of empty expected answers; its test suite covers that edge case.
 
 This is a deliberate tree-snapshot integration, not a merge of the 1,110-commit research history. The research branch remains intact. The integration branch is still isolated and is not merged into `main`; the project release gates and explicit owner approval remain outstanding.
+
+## Latest branch snapshot verification
+
+After the private-output hardening and status-document updates:
+
+- Research branch head: `b3888edda72ce7565a597a77929d6558d6407ff8`
+- Integration branch head: `20b6b9ea599b1ae3271da31c0d2207e272014e11`
+- Both commits point to the identical tree: `ae617817e95d49676a94dcdbc6af79e7cc994bf1`.
+- Latest integration matrix: [run 47553143357](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47553143357) — success.
+- Latest research matrix after the status-document update: [run 47553086843](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47553086843) — success.
+- Current compare counts: research branch is 1,125 commits ahead and 6 behind `main`; isolated integration branch is 7 commits ahead and 0 behind `main`.
+- The original PR #1 still targets `main` from the research branch and remains dirty/not mergeable. The integration branch has not been made into a PR and has not been merged.
+
+The snapshot is therefore reproducible and standard-CI green on both branches, while the original history divergence and external research/release gates remain open.
