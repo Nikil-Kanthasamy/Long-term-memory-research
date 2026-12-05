@@ -1,0 +1,5 @@
+# Optional dependencies for the MemoryAgentBench local data pipeline.
+# Runtime versions and tokenizer/resource fingerprints are captured per artifact.
+datasets>=3,<5
+nltk>=3.9,<4
+tiktoken>=0.7,<1
