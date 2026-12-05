@@ -10,6 +10,16 @@ import argparse
 import json
 from pathlib import Path
 
+AGGREGATE_MEMORY_METRIC_KEYS = {
+    "correct",
+    "total",
+    "exact_contains_accuracy",
+    "mean_token_f1",
+    "mean_nll",
+    "mean_perplexity",
+    "total_scored_tokens",
+}
+
 PRIVATE_KEYS = {
     "question", "questions", "question_id", "question_ids", "case_id", "case_ids",
     "example_id", "example_ids", "fact_cluster_id", "fact_cluster_ids",
@@ -35,7 +45,18 @@ def aggregate_only(value):
             # relevant-memory evaluation condition. Preserve only its structured
             # aggregate metric object, under an unambiguous condition label.
             if normalized_key == "memory" and isinstance(item, dict):
-                safe["relevant_memory"] = aggregate_only(item)
+                # Only retain known numeric evaluation fields. Never recurse into
+                # arbitrary dictionaries here: a memory record can contain free
+                # text or identifying data under otherwise innocuous key names.
+                metrics = {
+                    metric_key: metric_value
+                    for metric_key, metric_value in item.items()
+                    if metric_key in AGGREGATE_MEMORY_METRIC_KEYS
+                    and isinstance(metric_value, (int, float))
+                    and not isinstance(metric_value, bool)
+                }
+                if metrics:
+                    safe["relevant_memory"] = metrics
                 continue
             if (
                 normalized_key in PRIVATE_KEYS
