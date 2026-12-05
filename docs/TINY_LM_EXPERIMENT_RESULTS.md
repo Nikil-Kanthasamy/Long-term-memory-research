@@ -45,7 +45,7 @@ uses relevant facts.
 The synthetic in-distribution span result does not transfer to independent
 paraphrase facts or real LongMemEval evidence. The contextual-versus-token-
 embedding key ablation favored contextual keys in all three paired seeds, with
-a mean exact-span difference of +17.5 percentage points; three seeds are too
+a mean exact-span difference of +17.0 percentage points; three seeds are too
 few to establish a robust architectural conclusion.
 
 ## Conclusion
