@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from sanitize_retrieval_report import aggregate_only
+from sanitize_retrieval_report import aggregate_only, sanitize_document
 
 
 class RetrievalReportSanitizerTests(unittest.TestCase):
@@ -26,6 +26,16 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertNotIn("per_question", safe)
         self.assertNotIn("per_case", safe)
         self.assertNotIn("bm25_failure_analysis", safe)
+
+    def test_top_level_record_array_is_redacted_wholesale(self):
+        safe = sanitize_document([
+            {"case_id": "private-case", "question": "private question"},
+            {"case_id": "private-case-2", "answer": "private answer"},
+        ])
+        self.assertEqual(safe, {
+            "artifact_type": "aggregate-only-redacted",
+            "redacted_top_level_record_count": 2,
+        })
 
     def test_recursively_removes_free_text_fields_from_retained_structures(self):
         report = {
