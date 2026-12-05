@@ -41,3 +41,21 @@ Before any public or commercial release:
 - retain required notices and attribution in any allowed redistribution;
 - exclude LoCoMo and PRAGMA from commercial evaluation unless separate permission is obtained;
 - have counsel review any uncertain use of benchmark-derived materials.
+
+
+## Exact upstream license text check — 5 December 2026
+
+The following primary-source license files and dataset cards were rechecked. This is a factual inventory, not legal advice or a determination that every embedded source item is cleared.
+
+- **LoCoMo:** the official `snap-research/locomo/LICENSE.txt` is the Creative Commons Attribution-NonCommercial 4.0 International license. It is not a commercial-use license. CC BY-NC 4.0 also requires attribution, indication of changes when applicable, and no additional restrictions. The license text cautions that licensors should secure necessary rights and that other rights in the material may still restrict use. Source: https://github.com/snap-research/locomo/blob/main/LICENSE.txt
+- **LongMemEval:** the official `xiaowu0162/LongMemEval/LICENSE` is MIT, with copyright notice for Di Wu (2024). Preserve the notice and permission text when redistributing covered material. Source: https://github.com/xiaowu0162/LongMemEval/blob/main/LICENSE
+- **PRAGMA:** the current Hugging Face dataset card identifies the license as `nvidia-license` and says the dataset is constructed from sampled NVIDIA Privasis-Zero records. The linked `LICENSE` file is the NVIDIA License. Section 3.3 limits the Work and derivative works to non-commercial research or evaluation; section 3.1 requires a complete license copy and retention of existing copyright/attribution notices for redistribution. Sources: https://huggingface.co/datasets/stellahj/PRAGMA and https://huggingface.co/datasets/stellahj/PRAGMA/blob/main/LICENSE. Do not substitute terms from a different NVIDIA Evaluation Dataset License; this is the exact license file attached to PRAGMA. The chain of title for sampled source records still warrants review.
+- **MemoryAgentBench:** the pinned dataset card metadata declares `mit`, but the pinned repository listing showed no top-level LICENSE file. The dataset card describes adapted source material; therefore the MIT metadata tag alone does not establish that every embedded source passage is independently cleared for redistribution. Sources: https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/blob/00d1946269e29b41eed74511997afa8171b91e08/README.md and https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/tree/00d1946269e29b41eed74511997afa8171b91e08
+
+### Practical consequences
+
+1. Keep LoCoMo and PRAGMA out of commercial use unless separate rights are obtained.
+2. Do not redistribute PRAGMA data or derivatives unless the NVIDIA License's non-commercial restriction, full-license-copy requirement, and notice-retention conditions are met.
+3. Do not redistribute MemoryAgentBench source passages until the embedded source-rights chain is checked; a dataset-card MIT tag is not sufficient evidence by itself.
+4. Keep LongMemEval attribution and MIT notices with any covered redistribution.
+5. Do not treat any dataset license as the repository's software license. The project owner still needs to select a separate license for the source code.
