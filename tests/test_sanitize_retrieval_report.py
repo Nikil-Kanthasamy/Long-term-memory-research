@@ -16,6 +16,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
                 "worst_examples": [{"text": "private dialogue", "turn_id": "t1"}]
             },
             "per_question": [{"question_id": "q2", "hit": 1}],
+            "per_case": [{"case_id": "case-1", "expected_answer": "private answer"}],
             "protocol": {"retrieval_unit": "turn"},
         }
         safe = aggregate_only(report)
@@ -23,6 +24,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertEqual(safe["protocol"]["retrieval_unit"], "turn")
         self.assertNotIn("results", safe)
         self.assertNotIn("per_question", safe)
+        self.assertNotIn("per_case", safe)
         self.assertNotIn("bm25_failure_analysis", safe)
 
     def test_recursively_removes_free_text_fields_from_retained_structures(self):
