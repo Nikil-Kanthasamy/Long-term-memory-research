@@ -351,10 +351,21 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 "question_index": 0, "condition": "oracle",
                 "prediction": "Answer: Paris",
             }) + chr(10), encoding="utf-8")
+            prepared_manifest_path = Path(str(prepared) + ".manifest.json")
+            prepared_manifest = {
+                "schema_version": 1, "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench", "dataset_revision": "pinned",
+                "split": "A",
+                "prepared_jsonl_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
+            }
+            prepared_manifest_path.write_text(json.dumps(prepared_manifest), encoding="utf-8")
             manifest = {
                 "schema_version": 1,
                 "configuration": {
                     "prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
+                    "prepared_manifest_sha256": hashlib.sha256(prepared_manifest_path.read_bytes()).hexdigest(),
+                    "dataset_id": "ai-hyz/MemoryAgentBench",
+                    "dataset_revision": "pinned", "prepared_split": "A",
                     "conditions": ["oracle"], "max_contexts": 1,
                     "limit_per_context": 1,
                 },
@@ -383,8 +394,19 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 "qa_pairs": [{"question": "Where is Paris?", "answers": ["Paris"]}],
             }) + chr(10), encoding="utf-8")
             predictions.write_text(json.dumps({"condition": "oracle"}) + chr(10), encoding="utf-8")
+            prepared_manifest_path = Path(str(prepared) + ".manifest.json")
+            prepared_manifest = {
+                "schema_version": 1, "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench", "dataset_revision": "pinned",
+                "split": "A",
+                "prepared_jsonl_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
+            }
+            prepared_manifest_path.write_text(json.dumps(prepared_manifest), encoding="utf-8")
             manifest = {"schema_version": 1, "configuration": {
                 "prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
+                "prepared_manifest_sha256": hashlib.sha256(prepared_manifest_path.read_bytes()).hexdigest(),
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned", "prepared_split": "A",
                 "conditions": ["oracle", "bm25"], "max_contexts": 1,
                 "limit_per_context": 1,
             }, "execution": {
