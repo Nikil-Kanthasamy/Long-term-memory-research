@@ -14,18 +14,20 @@ standard library:
     python -m venv .venv
     source .venv/bin/activate
     python -m pip install --upgrade pip
-    python -m pip install -r requirements.txt
+    python -m pip install -e .
     python -m unittest discover -s tests -v
 
-This repository is not currently packaged as an installable wheel; run commands
-from the repository root. The unit-test workflow intentionally does not install
-optional benchmark or PyTorch dependencies. Tests that require unavailable
-optional model libraries are reported as skips.
+The project is installable as a lightweight wheel with the `ltm` CLI entry point.
+The unit-test workflow builds the wheel, installs it without optional research
+dependencies, checks the installed CLI from outside the repository, and then
+runs the full test suite. Tests that require unavailable optional model libraries
+are reported as skips.
 
 ### Optional research dependencies
 
 - MemoryAgentBench export, preparation, and token estimation:
-  `python -m pip install -r requirements-memoryagentbench.txt`
+  `python -m pip install -e '.[memoryagentbench]'`
+  (or install `requirements-memoryagentbench.txt` in a standalone environment)
 - WikiText dataset download:
   `python -m pip install -r requirements-tiny-lm-data.txt`
 - From-scratch TinyLM training:
