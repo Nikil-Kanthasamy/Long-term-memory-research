@@ -120,3 +120,8 @@ typical locations, sensitivity, and operator deletion boundaries.
 ## Private evaluation artifact output verification (5 Dec 2026)
 
 The shared `write_private_json` helper now serializes JSON and delegates to the atomic owner-only text writer. Sensitive content-rating, benchmark-evidence, retrieval-case, and TinyLM evaluation outputs use the private writers rather than direct `Path.write_text()` calls. `tests/test_secure_io.py` checks atomic JSON output and POSIX mode `0600`; `tests/test_private_artifact_outputs.py` adds an AST guard over the sensitive evaluation scripts. This protects local output files against accidental access by other local users and partial writes. It does not encrypt data, protect against the owning account/root, or change provider-side retention.
+
+
+## SQLite connection lifecycle verification — 5 Dec 2026
+
+A Python 3.13 test run surfaced unclosed SQLite connection warnings because sqlite3's connection context manager does not close connections on exit. The store now wraps connections so context exit commits/rolls back and then closes, including backup/restore connections. Tests verify closure on normal and exceptional exits. This reduces descriptor/resource leakage; it does not change the threat model's limits around file permissions, backups, provider retention, or secure erasure.
