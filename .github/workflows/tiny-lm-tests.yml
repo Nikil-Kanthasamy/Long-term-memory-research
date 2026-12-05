@@ -146,6 +146,7 @@ jobs:
           while IFS= read -r -d '' report; do
             relative="${report#./}"
             destination="results/aggregate/${relative}"
+            echo "Sanitizing ${report}"
             python scripts/sanitize_retrieval_report.py --input "$report" --output "$destination"
           done < <(find . -type f -name '*.json' \
             -not -path './results/aggregate/*' \
