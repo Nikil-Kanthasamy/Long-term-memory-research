@@ -356,6 +356,20 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 "schema_version": 1, "artifact_type": "memoryagentbench-prepared",
                 "dataset_id": "ai-hyz/MemoryAgentBench", "dataset_revision": "pinned",
                 "split": "A",
+                "chunking": {
+                    "algorithm": "memoryagentbench-sentence-boundary-v1",
+                    "chunk_size_tokens": 4096,
+                    "sentence_splitter": "nltk.sent_tokenize",
+                    "nltk_version": "3.9.1",
+                    "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+                    "token_counter": "tiktoken.encoding_for_model",
+                    "tokenizer_model_alias": "gpt-4o-mini",
+                    "tokenizer_encoding_name": "o200k_base",
+                    "tiktoken_version": "0.9.0",
+                    "joiner": "single ASCII space",
+                    "inter_sentence_spaces_counted": False,
+                    "oversize_sentence_policy": "keep sentence intact",
+                },
                 "prepared_jsonl_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
             }
             prepared_manifest_path.write_text(json.dumps(prepared_manifest), encoding="utf-8")
@@ -364,6 +378,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 "configuration": {
                     "prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
                     "prepared_manifest_sha256": hashlib.sha256(prepared_manifest_path.read_bytes()).hexdigest(),
+                    "prepared_chunking": prepared_manifest["chunking"],
                     "dataset_id": "ai-hyz/MemoryAgentBench",
                     "dataset_revision": "pinned", "prepared_split": "A",
                     "conditions": ["oracle"], "max_contexts": 1,
@@ -399,12 +414,27 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 "schema_version": 1, "artifact_type": "memoryagentbench-prepared",
                 "dataset_id": "ai-hyz/MemoryAgentBench", "dataset_revision": "pinned",
                 "split": "A",
+                "chunking": {
+                    "algorithm": "memoryagentbench-sentence-boundary-v1",
+                    "chunk_size_tokens": 4096,
+                    "sentence_splitter": "nltk.sent_tokenize",
+                    "nltk_version": "3.9.1",
+                    "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+                    "token_counter": "tiktoken.encoding_for_model",
+                    "tokenizer_model_alias": "gpt-4o-mini",
+                    "tokenizer_encoding_name": "o200k_base",
+                    "tiktoken_version": "0.9.0",
+                    "joiner": "single ASCII space",
+                    "inter_sentence_spaces_counted": False,
+                    "oversize_sentence_policy": "keep sentence intact",
+                },
                 "prepared_jsonl_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
             }
             prepared_manifest_path.write_text(json.dumps(prepared_manifest), encoding="utf-8")
             manifest = {"schema_version": 1, "configuration": {
                 "prepared_input_sha256": hashlib.sha256(prepared.read_bytes()).hexdigest(),
                 "prepared_manifest_sha256": hashlib.sha256(prepared_manifest_path.read_bytes()).hexdigest(),
+                    "prepared_chunking": prepared_manifest["chunking"],
                 "dataset_id": "ai-hyz/MemoryAgentBench",
                 "dataset_revision": "pinned", "prepared_split": "A",
                 "conditions": ["oracle", "bm25"], "max_contexts": 1,
