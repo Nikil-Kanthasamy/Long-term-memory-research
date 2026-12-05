@@ -105,17 +105,17 @@ jobs:
               "",
               "### Literal answer-alias coverage (lexical diagnostic only)",
               "",
-              "This measures whether a normalized gold answer alias appears in a BM25-ranked chunk. It is not semantic evidence recall or answer accuracy.",
+              "This measures literal normalized answer-alias containment only. EventQA uses previous_event without candidate choices; other sources use the full question. Pooled values mix different tasks and are not cross-task retrieval scores.",
               "",
-              "| Split | Source | Questions | BM25@1 | BM25@5 | BM25@10 | Full context |",
-              "|---|---|---:|---:|---:|---:|---:|",
+              "| Split | Source | Query protocol | Questions | BM25@1 | BM25@5 | BM25@10 | Full context |",
+              "|---|---|---|---:|---:|---:|---:|---:|",
           ])
           for path in coverage_paths:
               report = json.loads(path.read_text(encoding="utf-8"))
               split = path.name.replace("memoryagentbench-", "").replace("-lexical-coverage.json", "")
               for source, measures in report["sources"].items():
                   lines.append(
-                      f"| {split} | {source} | {measures['full_context']['questions']} "
+                      f"| {split} | {source} | {report['query_protocols'][source]} | {measures['full_context']['questions']} "
                       f"| {measures['bm25_top_1']['coverage']:.3f} "
                       f"| {measures['bm25_top_5']['coverage']:.3f} "
                       f"| {measures['bm25_top_10']['coverage']:.3f} "
