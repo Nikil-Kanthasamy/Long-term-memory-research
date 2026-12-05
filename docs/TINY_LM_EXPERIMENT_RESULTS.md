@@ -106,3 +106,19 @@ The original artifact remains safe but incomplete. The corrected sanitizer passe
 ## Follow-up sanitizer regression review — 5 December 2026
 
 After verifying the corrected aggregate artifact from [run 47554701086](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554701086), a defense-in-depth review identified that direct input fields named `relevant_memory`, `relevant_memories`, `irrelevant_memory`, or `irrelevant_memories` were not explicitly included in the private-key denylist. The sanitizer now drops these aliases, with regression tests covering text, nested records, and identity-like values. This does not affect the safe `relevant_memory` output label produced internally when the structured `memory` condition is converted after the input-key check. Standard CI passed on both branches after the change. The previously inspected artifact remains the evidence for the corrected numeric aggregate retention; the alias hardening is a subsequent defense-in-depth source change.
+
+
+## Full sanitizer-hardened CPU/PyTorch rerun — 5 December 2026
+
+The full TinyLM workflow [run 47557251696](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251696) completed successfully on the sanitizer-hardened research head. All 40 workflow steps passed, including the LongMemEval full-session retrieval build, oracle-evidence span experiment, report sanitization, and aggregate-only artifact upload.
+
+Artifact 15948956160 (`tiny-memory-lm-aggregate-evaluations-47557251696.zip`) was downloaded and inspected. It contains 43 JSON files, no model checkpoints/weights, no logs, and no raw question, answer, memory, conversation, or per-question rank records. Relevant-memory aggregate metric objects are preserved only through the explicit numeric allowlist. ZIP SHA-256: `c356d0307a98b75a9ad4d4f080233277b2c7b0534451f097c3efd5804806b026`.
+
+Updated results:
+- Synthetic memory QA (16 cases): retrieval/evidence exposure contains the gold answer in 16/16 cases, but free-generation exact match remains 0/16 with and without relevant memory; mean token F1 is also 0. Relevant-memory teacher-forced gold-answer NLL improves by 0.4889 nats on average (95% fact-cluster bootstrap CI [-0.6739, -0.2915]), but teacher-forced likelihood is not generated-answer accuracy.
+- Unseen synthetic memory QA (64 cases): retrieved evidence contains the gold answer in 59/64 cases (0.9219), while free-generation exact match remains 0/64 with or without memory. Relevant-memory token F1 is 0.03125 versus 0.0 without memory; this small exploratory difference does not establish useful answer generation. Teacher-forced NLL improves by 0.3419 nats (95% cluster-bootstrap CI [-0.5293, -0.1700]).
+- Paraphrase-alias QA (16 cases): retrieval contains the gold answer in 16/16, but exact generated-answer match remains 0/16. Token F1 is 0.0324 with relevant memory versus 0.0114 without; the eight independent fact clusters make this only exploratory. The NLL interval includes zero.
+- LongMemEval S full-session retrieval (500 questions): BM25 MRR 0.90635, recall@1 0.862, recall@3 0.944, recall@5 0.968, recall@10 0.982. This is a full-session lexical retrieval result, distinct from earlier turn-level results and not an answer-accuracy score. Transparent Jaccard baseline MRR 0.22992 and recall@10 0.608.
+- LongMemEval oracle-evidence joint-span seed sweep (20 examples, seeds 13/29/47): mean exact-span accuracy 0.0333, range 0.0–0.1; no gold answer length was supplied. This remains a weak span-localization result, not a generator.
+
+**Conclusion:** the small model remains research-only and is not suitable as the default memory-grounded answer generator. Retrieval and teacher-forced likelihood improvements do not compensate for zero exact free-generation accuracy. Do not claim production readiness.
