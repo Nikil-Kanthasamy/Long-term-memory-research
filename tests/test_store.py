@@ -12,6 +12,21 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_sqlite_connection_context_closes_connection(self):
+        db = self.store.connect()
+        with db:
+            self.assertEqual(db.execute("SELECT 1").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
+    def test_sqlite_connection_closes_after_exception(self):
+        db = self.store.connect()
+        with self.assertRaisesRegex(RuntimeError, "expected"):
+            with db:
+                raise RuntimeError("expected")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
     def test_sqlite_connection_enables_secure_delete_and_busy_timeout(self):
         with self.store.connect() as db:
             self.assertEqual(db.execute("PRAGMA secure_delete").fetchone()[0], 1)
