@@ -12,6 +12,8 @@ import string
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_json
+
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
 
@@ -178,7 +180,7 @@ def main():
     report = evaluate(rows)
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(destination, report)
     print(json.dumps(report["overall"], indent=2))
 
 

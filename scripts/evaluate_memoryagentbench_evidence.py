@@ -9,6 +9,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_json
+
 IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
 VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
 PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
@@ -283,7 +285,7 @@ def main():
         }
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(destination, report)
     print(json.dumps(report, indent=2))
 
 

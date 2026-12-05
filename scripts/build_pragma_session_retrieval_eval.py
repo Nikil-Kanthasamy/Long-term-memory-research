@@ -9,6 +9,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_json
+
 try:
     from scripts.build_longmemeval_turn_retrieval_eval import (
         BM25_ABLATION_STOPWORDS,
@@ -304,7 +306,7 @@ def main():
         },
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, summary)
     print(json.dumps({
         "build": build,
         "bm25": baseline["metrics"],

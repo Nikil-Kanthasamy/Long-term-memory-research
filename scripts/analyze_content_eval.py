@@ -7,6 +7,8 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
+from src.ltm.secure_io import write_private_text
+
 SCALES = (
     "relevance", "personalization", "factual_consistency",
     "style_consistency", "completeness", "readability",
@@ -205,7 +207,7 @@ def main():
     if args.output:
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(rendered + "\n", encoding="utf-8")
+        write_private_text(output, rendered + "\n")
     print(rendered)
 
 
