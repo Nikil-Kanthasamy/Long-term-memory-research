@@ -1,4 +1,5 @@
 """Private, atomic filesystem output helpers for user-derived artifacts."""
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -28,3 +29,10 @@ def write_private_text(path, text):
         temporary.unlink(missing_ok=True)
         raise
     return str(destination)
+
+
+def write_private_json(path, value):
+    """Atomically write JSON reports with owner-only permissions on POSIX."""
+    return write_private_text(
+        path, json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+    )
