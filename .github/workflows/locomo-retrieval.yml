@@ -9,6 +9,7 @@ on:
       - scripts/build_locomo_turn_retrieval_eval.py
       - scripts/build_longmemeval_turn_retrieval_eval.py
       - tests/test_locomo_turn_retrieval_eval.py
+      - scripts/sanitize_retrieval_report.py
   workflow_dispatch:
 
 permissions:
@@ -50,10 +51,13 @@ jobs:
             --output results/locomo_turn_retrieval.json \
             --bootstrap-resamples 20000
 
-      - name: Upload metrics only (no dataset or dialogue text)
+      - name: Sanitize retrieval report for artifact publication
+        run: python scripts/sanitize_retrieval_report.py --input results/locomo_turn_retrieval.json --output results/aggregate/locomo_turn_retrieval.json
+
+      - name: Upload aggregate metrics only (no dataset or dialogue text)
         uses: actions/upload-artifact@v4
         with:
           name: locomo-independent-retrieval-${{ github.run_id }}
-          path: results/locomo_turn_retrieval.json
+          path: results/aggregate/locomo_turn_retrieval.json
           if-no-files-found: error
           retention-days: 30
