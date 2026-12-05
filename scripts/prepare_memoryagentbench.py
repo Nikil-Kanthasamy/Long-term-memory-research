@@ -75,6 +75,26 @@ def _official_tokenizer():
     )
 
 
+def _nltk_resource_sha256(nltk, resource):
+    """Fingerprint a Punkt resource file or directory without copying its contents."""
+    pointer = nltk.data.find(resource)
+    resource_path = Path(getattr(pointer, "path", str(pointer)))
+    if resource_path.is_dir():
+        digest = hashlib.sha256()
+        for child in sorted(path for path in resource_path.rglob("*") if path.is_file()):
+            digest.update(child.relative_to(resource_path).as_posix().encode("utf-8"))
+            digest.update(b"\\0")
+            digest.update(child.read_bytes())
+        return digest.hexdigest()
+    if resource_path.is_file():
+        return sha256_file(resource_path)
+    archive = getattr(pointer, "zipfile", None)
+    archive_name = getattr(archive, "filename", None)
+    if archive_name and Path(archive_name).is_file():
+        return sha256_file(archive_name)
+    raise ValueError(f"cannot fingerprint NLTK tokenizer resource: {resource}")
+
+
 def chunking_provenance(chunk_size):
     """Describe the exact chunking algorithm and optional tokenizer package versions."""
     try:
@@ -90,7 +110,9 @@ def chunking_provenance(chunk_size):
         "chunk_size_tokens": chunk_size,
         "sentence_splitter": "nltk.sent_tokenize",
         "nltk_version": importlib.metadata.version("nltk"),
-        "sentence_tokenizer_resource": "punkt (downloaded by NLTK at preparation time)",
+        "sentence_tokenizer_resource": "punkt + punkt_tab/english",
+        "punkt_pickle_sha256": _nltk_resource_sha256(nltk, "tokenizers/punkt/english.pickle"),
+        "punkt_tab_english_sha256": _nltk_resource_sha256(nltk, "tokenizers/punkt_tab/english/"),
         "token_counter": "tiktoken.encoding_for_model",
         "tokenizer_model_alias": "gpt-4o-mini",
         "tokenizer_encoding_name": encoding.name,
