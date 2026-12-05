@@ -96,13 +96,14 @@ def compatibility_signature(report, compare_bootstrap=True):
     )
     reader_fields = (
         "model", "code_revision", "reader_script_sha256", "top_k",
+        "prepared_manifest_sha256", "prepared_split",
         "reader_system_prompt_sha256", "extraction_system_prompt_sha256",
         "retrieval", "generation", "token_estimator",
     )
     for field in reader_fields:
         _required(reader_configuration, field, "reader configuration provenance")
     for field in (
-        "reader_script_sha256", "reader_system_prompt_sha256",
+        "reader_script_sha256", "prepared_manifest_sha256", "reader_system_prompt_sha256",
         "extraction_system_prompt_sha256",
     ):
         value = reader_configuration[field]
