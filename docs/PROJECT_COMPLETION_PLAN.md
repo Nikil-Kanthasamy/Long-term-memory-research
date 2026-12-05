@@ -2,7 +2,7 @@
 
 **Project:** Long-Term Memory Model with content-creation integration  
 **Working branch:** `research/long-term-memory-starter`  
-**Status reviewed:** 4 December 2026  
+**Status reviewed:** 5 December 2026  
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
