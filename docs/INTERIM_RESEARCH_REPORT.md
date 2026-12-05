@@ -77,7 +77,7 @@ See [Retrieval Evaluation Results](RETRIEVAL_EVALUATION_RESULTS.md).
 
 ## 6. MemoryAgentBench status
 
-The pinned dataset export, preparation, structural audit, and candidate-blind EventQA lexical diagnostic have completed. Accurate_Retrieval contains 15 primary EventQA context groups / 1,500 questions; Conflict_Resolution contains 8 FactConsolidation groups / 800 questions. Structural audit warnings: none.
+The pinned dataset export, preparation, structural audit, and candidate-blind EventQA lexical diagnostic have completed. Accurate_Retrieval contains 22 source rows / 2,000 questions in total; 7 non-primary rows (500 LongMemEval/RULER questions) are excluded from this reader scope, leaving 15 primary EventQA context groups / 1,500 questions. Conflict_Resolution contains 8 FactConsolidation groups / 800 questions. Structural audit warnings: none.
 
 The EventQA lexical diagnostic uses the aligned `previous_event` field rather than multiple-choice candidate text. Literal answer-alias containment is still not semantic recall or answer accuracy.
 
