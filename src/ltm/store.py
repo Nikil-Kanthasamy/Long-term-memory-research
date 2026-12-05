@@ -8,6 +8,20 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+
+class _ClosingConnection(sqlite3.Connection):
+    """Commit/roll back on context exit and always release the connection."""
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
+
+
+def _sqlite_connect(path):
+    return sqlite3.connect(path, factory=_ClosingConnection)
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -43,7 +57,7 @@ class MemoryStore:
             os.chmod(self.path, 0o600)
 
     def connect(self):
-        db = sqlite3.connect(self.path)
+        db = _sqlite_connect(self.path)
         db.execute("PRAGMA secure_delete=ON")
         db.execute("PRAGMA busy_timeout=5000")
         db.row_factory = sqlite3.Row
@@ -61,7 +75,7 @@ class MemoryStore:
 
     @staticmethod
     def _validate_database_snapshot(path):
-        with sqlite3.connect(path) as db:
+        with _sqlite_connect(path) as db:
             result = db.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":
                 raise ValueError(f"SQLite integrity check failed: {result}")
@@ -104,7 +118,7 @@ class MemoryStore:
             raise FileExistsError(destination)
         temporary = self._temporary_database_path(destination)
         try:
-            with self.connect() as source_db, sqlite3.connect(temporary) as target_db:
+            with self.connect() as source_db, _sqlite_connect(temporary) as target_db:
                 source_db.backup(target_db)
             self._validate_database_snapshot(temporary)
             self._publish_database_snapshot(temporary, destination, overwrite)
@@ -127,7 +141,7 @@ class MemoryStore:
         cls._validate_database_snapshot(source)
         temporary = cls._temporary_database_path(destination)
         try:
-            with sqlite3.connect(source) as source_db, sqlite3.connect(temporary) as target_db:
+            with _sqlite_connect(source) as source_db, _sqlite_connect(temporary) as target_db:
                 source_db.backup(target_db)
             cls._validate_database_snapshot(temporary)
             cls._publish_database_snapshot(temporary, destination, overwrite)
