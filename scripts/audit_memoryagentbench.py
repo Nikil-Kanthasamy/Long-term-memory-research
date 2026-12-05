@@ -6,8 +6,15 @@ questions, or answers into its report.
 """
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_text
 
 PRIMARY_SOURCE_PREFIXES = ("eventqa_", "factconsolidation_")
 
@@ -180,7 +187,7 @@ def main():
     rendered = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.output).write_text(rendered, encoding="utf-8")
+        write_private_text(args.output, rendered)
     print(rendered, end="")
 
 

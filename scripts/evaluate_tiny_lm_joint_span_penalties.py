@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+
 import sys
 
 import torch
@@ -10,6 +11,8 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json
 
 from scripts.train_tiny_lm_joint_span import JointSpanHead, evaluate
 from scripts.train_tiny_lm_span_copy import load_jsonl
@@ -56,7 +59,7 @@ def main():
         "results": results,
         "selection_rule": "select the penalty with highest development exact-span accuracy; break ties by lower mean joint-span rank, then lower penalty",
     }
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, report)
     print(json.dumps(report, indent=2))
 
 

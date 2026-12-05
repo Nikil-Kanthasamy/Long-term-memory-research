@@ -6,10 +6,17 @@ answer correctness. Abstention questions and coverage failures are reported.
 """
 import argparse
 import json
+import sys
 import math
 import re
 from collections import Counter
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json, write_private_text
 
 
 def terms(text):
@@ -324,10 +331,7 @@ def main():
         }
     Path(args.output_cases).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output_summary).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output_cases).write_text(
-        "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases),
-        encoding="utf-8",
-    )
+    write_private_text(args.output_cases, "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases))
     summary = {
         "build": build_summary,
         "retrieval_jaccard": jaccard,
@@ -345,7 +349,7 @@ def main():
         "bm25_failure_analysis": build_failure_analysis(cases, bm25),
         "warning": "Turn-level evidence retrieval only. Labels are benchmark has_answer flags; this is not answer generation or semantic correctness. Metrics are averaged over eligible answerable questions.",
     }
-    Path(args.output_summary).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output_summary, summary)
     print(json.dumps({"build": build_summary, "retrieval_jaccard": jaccard["metrics"],
                       "retrieval_bm25": bm25["metrics"],
                       "retrieval_rrf_bm25_jaccard": rrf["metrics"],

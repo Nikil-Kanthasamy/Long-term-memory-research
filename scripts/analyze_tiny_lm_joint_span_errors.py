@@ -1,7 +1,14 @@
 """Offline error analysis for answer-length-free joint-span evaluation JSONs."""
 import argparse
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json
 from statistics import mean
 
 
@@ -148,7 +155,7 @@ def main():
     parser.add_argument("--output", default="joint-span-error-analysis.json")
     args = parser.parse_args()
     report = analyze(load_jsonl(args.cases), args.seed_results, args.block_size)
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, report)
     print(json.dumps(report, indent=2))
 
 

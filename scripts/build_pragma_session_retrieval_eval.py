@@ -6,8 +6,15 @@ Only aggregate and per-question retrieval metrics are written to the artifact.
 """
 import argparse
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json
 
 try:
     from scripts.build_longmemeval_turn_retrieval_eval import (
@@ -304,7 +311,7 @@ def main():
         },
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, summary)
     print(json.dumps({
         "build": build,
         "bm25": baseline["metrics"],

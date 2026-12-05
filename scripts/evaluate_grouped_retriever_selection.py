@@ -9,7 +9,14 @@ experiment, not a new benchmark run or proof of deployment generalization.
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json
 
 METRICS = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
 
@@ -103,7 +110,7 @@ def main():
         "pragma": evaluate(args.pragma_artifact, "pragma", args.folds),
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, result)
     print(json.dumps(result, indent=2))
 
 

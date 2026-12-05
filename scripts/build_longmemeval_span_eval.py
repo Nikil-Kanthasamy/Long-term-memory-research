@@ -7,8 +7,15 @@ This isolates span localization given gold evidence; it is not retrieval QA.
 """
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json, write_private_text
 
 
 def _eligible_turn(question, answer, turns, block_size):
@@ -99,11 +106,8 @@ def main():
         raise SystemExit("No extractive LongMemEval cases fit the configured context")
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.summary).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output).write_text(
-        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
-        encoding="utf-8",
-    )
-    Path(args.summary).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_private_text(args.output, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+    write_private_json(args.summary, summary)
     print(json.dumps(summary, sort_keys=True))
 
 
