@@ -71,7 +71,7 @@ LongMemEval S, LoCoMo, and PRAGMA retrieval-only evaluations have completed. The
 - **LoCoMo:** turn BM25 hit@10 0.536 across 1,531 eligible questions and 10 conversation clusters. Broad stopword removal improved hit@10 by 4.18 percentage points, but the evidence is based on only 10 independent clusters.
 - **PRAGMA:** session BM25 hit@10 0.995 across 400 questions/100 users. BM25+Jaccard RRF improved paired recall@10 by 9.05 percentage points and MRR by 4.66 points in user-cluster bootstrap analysis.
 
-These results are task-specific retrieval evidence, not answer accuracy. BM25 remains the default; no global retriever change is justified by the current cross-dataset evidence.
+These results are task-specific retrieval evidence, not answer accuracy. BM25 remains the default; no global retriever change is justified by the current cross-dataset evidence. A separate 500-question full-session LongMemEval diagnostic in [TinyLM run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) measured BM25 recall@1 0.862, recall@5 0.968, recall@10 0.982, and MRR 0.906; lexical Jaccard was substantially lower. This distinct protocol is documented separately and does not supersede the 470-answerable-question result.
 
 See [Retrieval Evaluation Results](RETRIEVAL_EVALUATION_RESULTS.md).
 
