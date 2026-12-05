@@ -73,6 +73,45 @@ jobs:
             --max-contexts 8 --limit-per-context 100 --max-total-requests 1 \
             --preflight-only > results/memoryagentbench-conflict-resolution-preflight.json
 
+      - name: Validate no-call full-scope preflight reports
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          expected = {
+              "accurate-retrieval": 15,
+              "conflict-resolution": 8,
+          }
+          conditions = [
+              "oracle",
+              "bm25",
+              "ltm_lexical_store",
+              "ltm_extracted_memory",
+          ]
+          for split, context_count in expected.items():
+              path = Path(f"results/memoryagentbench-{split}-preflight.json")
+              report = json.loads(path.read_text(encoding="utf-8"))
+              assert report.get("preflight_only") is True, (split, "not preflight-only")
+              assert report.get("max_total_requests") == 1, (split, "request cap changed")
+              assert report.get("within_request_budget") is False, (split, "full run unexpectedly fits one-request cap")
+              assert report.get("contexts_in_scope") == context_count, (split, "scope mismatch")
+              assert report.get("conditions") == conditions, (split, "condition mismatch")
+              assert report.get("remaining_requests", 0) > 1, (split, "unexpectedly small full-scope request count")
+              assert report["remaining_requests"] == (
+                  report["remaining_qa_requests"] + report["extraction"]["requests"]
+              ), (split, "request accounting mismatch")
+              assert report.get("price_estimate") is None, (split, "unsubstantiated price estimate")
+              assert report.get("estimated_input_tokens_gpt4o", -1) >= 0, (split, "invalid token estimate")
+              print(
+                  f"{split}: contexts={context_count}, "
+                  f"QA requests={report['remaining_qa_requests']}, "
+                  f"extraction requests={report['extraction']['requests']}, "
+                  f"total={report['remaining_requests']}, "
+                  f"proxy input tokens={report['estimated_input_tokens_gpt4o']}"
+              )
+          PY
+
       - name: Publish aggregate-only summary
         run: |
           python - <<'PY'
