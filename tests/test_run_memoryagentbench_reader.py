@@ -817,6 +817,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual(plan["by_condition"]["bm25"]["requests"], 1)
         self.assertGreater(plan["estimated_input_tokens_gpt4o"], 0)
         self.assertIsNone(plan["price_estimate"])
+        self.assertEqual(plan["max_output_tokens_per_request"], reader.READER_MAX_OUTPUT_TOKENS)
+        self.assertEqual(plan["max_output_tokens_total_cap"], plan["remaining_requests"] * reader.READER_MAX_OUTPUT_TOKENS)
+        self.assertIn("full-context fallback", plan["qa_estimate_notes"]["ltm_extracted_memory"])
         generate.assert_not_called()
 
     def test_cli_resume_loads_checkpoint_and_appends_only_missing_prediction(self):
