@@ -24,6 +24,7 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
         self.assertEqual(report["overall"]["full_context"]["coverage"], 1.0)
         self.assertIn("lexical answer-alias containment only", report["interpretation"])
         self.assertIn("not be interpreted as a cross-task retrieval score", report["interpretation"])
+        self.assertEqual(report["query_protocols"]["factconsolidation_test"], "full_question")
 
     def test_eventqa_query_excludes_candidate_choices(self):
         query, protocol = retrieval_query({
