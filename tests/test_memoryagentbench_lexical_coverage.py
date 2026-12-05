@@ -12,7 +12,7 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
 
     def test_top_k_and_full_context_coverage_are_separate(self):
         rows = [{
-            "source": "eventqa_test",
+            "source": "factconsolidation_test",
             "chunks": ["A meeting happened in Paris.", "The answer is Eiffel Tower."],
             "qa_pairs": [
                 {"question": "Where did the event happen?", "answers": [["Eiffel Tower"]]},
