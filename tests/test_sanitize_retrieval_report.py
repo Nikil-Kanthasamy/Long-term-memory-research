@@ -27,6 +27,25 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertNotIn("per_case", safe)
         self.assertNotIn("bm25_failure_analysis", safe)
 
+    def test_preserves_relevant_memory_metrics_but_removes_raw_memory_fields(self):
+        report = {
+            "summary": {
+                "no_memory": {"correct": 0, "total": 16, "mean_token_f1": 0.0},
+                "memory": {"correct": 0, "total": 16, "mean_token_f1": 0.125},
+                "irrelevant_memory": {"correct": 0, "total": 16, "mean_token_f1": 0.0},
+            },
+            "retrieved_memory": "private user memory text",
+            "raw": {"memory": ["private memory text"]},
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(
+            safe["summary"]["relevant_memory"],
+            {"correct": 0, "total": 16, "mean_token_f1": 0.125},
+        )
+        self.assertNotIn("memory", safe["summary"])
+        self.assertNotIn("retrieved_memory", safe)
+        self.assertNotIn("memory", safe["raw"])
+
     def test_top_level_record_array_is_redacted_wholesale(self):
         safe = sanitize_document([
             {"case_id": "private-case", "question": "private question"},
