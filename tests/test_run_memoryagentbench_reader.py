@@ -774,6 +774,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             prepared_path.write_text(
                 json.dumps(prepared[0]) + "\n", encoding="utf-8"
             )
+            prepared_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "prepared_jsonl_sha256": reader.sha256_file(prepared_path),
+            }
+            Path(str(prepared_path) + ".manifest.json").write_text(
+                json.dumps(prepared_manifest), encoding="utf-8"
+            )
             existing = {
                 "split": "Accurate_Retrieval", "source": "eventqa_demo",
                 "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
