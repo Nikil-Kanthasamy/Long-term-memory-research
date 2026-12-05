@@ -64,13 +64,15 @@ jobs:
             --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl \
             --output data/memoryagentbench-preflight/accurate-retrieval.predictions.jsonl \
             --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory \
-            --max-contexts 15 --limit-per-context 100 --max-total-requests 1 \
+            --max-contexts 15 --limit-per-context 100 \
+            --preflight-sample-questions-per-context 10 --max-total-requests 1 \
             --preflight-only > results/memoryagentbench-accurate-retrieval-preflight.json
           python scripts/run_memoryagentbench_reader.py \
             --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl \
             --output data/memoryagentbench-preflight/conflict-resolution.predictions.jsonl \
             --conditions oracle bm25 ltm_lexical_store ltm_extracted_memory \
-            --max-contexts 8 --limit-per-context 100 --max-total-requests 1 \
+            --max-contexts 8 --limit-per-context 100 \
+            --preflight-sample-questions-per-context 10 --max-total-requests 1 \
             --preflight-only > results/memoryagentbench-conflict-resolution-preflight.json
 
       - name: Validate no-call full-scope preflight reports
@@ -97,6 +99,12 @@ jobs:
               assert report.get("within_request_budget") is False, (split, "full run unexpectedly fits one-request cap")
               assert report.get("contexts_in_scope") == context_count, (split, "scope mismatch")
               assert report.get("conditions") == conditions, (split, "condition mismatch")
+              sampling = report.get("preflight_sampling")
+              assert sampling is not None, (split, "sampled token estimate missing")
+              assert sampling.get("sample_questions_per_context") == 10, (split, "sample size mismatch")
+              assert sampling.get("full_scope_qa_requests") == report.get("remaining_qa_requests"), (split, "sampled request count is not full-scope")
+              assert sampling.get("sampled_qa_requests") == context_count * 10 * len(conditions), (split, "sampled request count mismatch")
+              assert sampling.get("sampled_qa_requests") < sampling.get("full_scope_qa_requests"), (split, "token estimate did not reduce sampled prompts")
               assert report.get("remaining_requests", 0) > 1, (split, "unexpectedly small full-scope request count")
               assert report["remaining_requests"] == (
                   report["remaining_qa_requests"] + report["extraction"]["requests"]
