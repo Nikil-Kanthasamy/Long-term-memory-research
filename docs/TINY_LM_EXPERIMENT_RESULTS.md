@@ -63,8 +63,11 @@ All model training and evaluation steps in run 47461096990 completed, but the
 final artifact-sanitization step failed because one generated JSON file was a
 top-level array rather than an object. The artifact upload was skipped, so this
 run published no checkpoint or report artifact. The sanitizer now replaces
-top-level record arrays with count-only redaction records and has regression
-coverage; a corrected full workflow rerun is being used to verify publication.
+top-level record arrays with count-only redaction records and removes per-case
+payloads. Corrected full workflow [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623)
+passed all steps and uploaded the aggregate-only artifact. The uploaded 43-file
+archive was inspected: no question, answer, context, dialogue, per-case, or
+per-question fields remained; no checkpoint or generated chat was included.
 
 ## Observed training environment
 
