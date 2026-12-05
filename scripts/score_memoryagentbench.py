@@ -427,6 +427,8 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         or configuration.get("prepared_split") != prepared_manifest.get("split")
     ):
         raise ValueError("reader manifest dataset identity does not match prepared provenance")
+    if configuration.get("prepared_chunking") != prepared_manifest.get("chunking"):
+        raise ValueError("reader manifest chunking configuration does not match prepared provenance")
     if configuration.get("prepared_input_sha256") != prepared_hash:
         raise ValueError("reader manifest prepared-input hash does not match scoring input")
     if execution.get("prediction_output_sha256") != prediction_hash:
