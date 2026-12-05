@@ -55,7 +55,7 @@ See [Privacy and Security Threat Model](PRIVACY_SECURITY_THREAT_MODEL.md) and [D
 ## 4. Reproducibility and test evidence
 
 - The core package builds as a wheel and exposes the `ltm` CLI.
-- Standard CI builds and installs the wheel and runs 324 tests on Python 3.11, 3.12, and 3.13; 56 optional PyTorch tests are skipped in this minimal environment.
+- Standard CI builds and installs the wheel and runs 327 tests on Python 3.11, 3.12, and 3.13; 56 optional PyTorch tests are skipped in this minimal environment.
 - Optional MemoryAgentBench dependencies are isolated in the `memoryagentbench` extra.
 - GitHub Actions are pinned to release commit SHAs, with Dependabot monitoring GitHub Actions and Python dependencies.
 - MemoryAgentBench exports and prepared JSONL are linked through sidecar manifests, dataset revision, file hashes, exporter/preparer fingerprints, tokenizer versions, NLTK resource hashes, and explicit chunking protocol.
