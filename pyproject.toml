@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "Local-first long-term memory research baseline and evaluation tools"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Research prototype; see repository license and dataset-specific terms" }
 dependencies = []
 
 [project.optional-dependencies]
