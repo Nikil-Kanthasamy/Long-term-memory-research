@@ -5,6 +5,8 @@ import urllib.error
 import urllib.request
 from .config import setting
 
+GEMINI_REQUEST_TIMEOUT_SECONDS = 60
+
 
 class GeminiError(RuntimeError):
     pass
@@ -14,7 +16,7 @@ def _post(url, payload, api_key):
     request = urllib.request.Request(url, data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=GEMINI_REQUEST_TIMEOUT_SECONDS) as response:
             return json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
         # Provider error bodies may echo submitted prompts or other private data.
@@ -29,10 +31,12 @@ def _post(url, payload, api_key):
         raise GeminiError("Gemini API returned an invalid JSON response.") from None
 
 
-def generate(prompt, system="You are a careful, concise assistant.", max_output_tokens=1200):
+def generate(prompt, system="You are a careful, concise assistant.", max_output_tokens=1200, temperature=0.3):
     """Generate text; callers may set a task-appropriate output token budget."""
-    if not isinstance(max_output_tokens, int) or max_output_tokens < 1:
+    if not isinstance(max_output_tokens, int) or isinstance(max_output_tokens, bool) or max_output_tokens < 1:
         raise ValueError("max_output_tokens must be a positive integer")
+    if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
+        raise ValueError("temperature must be a number between 0 and 2")
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise GeminiError("GEMINI_API_KEY is not set. Add it to .env or the environment.")
@@ -40,7 +44,7 @@ def generate(prompt, system="You are a careful, concise assistant.", max_output_
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     data = _post(url, {"system_instruction":{"parts":[{"text":system}]},
         "contents":[{"role":"user","parts":[{"text":prompt}]}],
-        "generationConfig":{"temperature":0.3,"maxOutputTokens":max_output_tokens}}, key)
+        "generationConfig":{"temperature":temperature,"maxOutputTokens":max_output_tokens}}, key)
     try:
         candidate = data["candidates"][0]
         if candidate.get("finishReason") == "MAX_TOKENS":
