@@ -31,6 +31,8 @@ PRIVATE_KEYS = {
     "gold_turns", "cases", "predictions", "snippet", "prompt", "draft",
     "context", "contexts", "conversation", "conversations", "memory_text",
     "retrieved_memory", "retrieved_memories",
+    "relevant_memory", "relevant_memories",
+    "irrelevant_memory", "irrelevant_memories",
     "memory", "memories", "answer", "expected_answer", "prediction",
     "hypothesis", "generated_text", "input_text", "raw_text",
 }
