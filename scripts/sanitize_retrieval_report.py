@@ -28,6 +28,7 @@ PRIVATE_KEYS = {
     "answer_session_ids", "per_question", "per_case", "per_example", "per_record", "per_item", "per_sample",
     "results", "hypotheses",
     "worst_examples", "bm25_failure_analysis", "top_ranked_turns",
+    "first_relevant_rank_by_question",
     "gold_turns", "cases", "predictions", "snippet", "prompt", "draft",
     "context", "contexts", "conversation", "conversations", "memory_text",
     "retrieved_memory", "retrieved_memories",
@@ -64,6 +65,7 @@ def aggregate_only(value):
                 normalized_key in PRIVATE_KEYS
                 or normalized_key.endswith("_examples")
                 or normalized_key.endswith("_cases")
+                or normalized_key.endswith("_by_question")
             ):
                 continue
             safe[key] = aggregate_only(item)
