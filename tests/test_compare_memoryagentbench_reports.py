@@ -47,8 +47,10 @@ def make_report():
                 "reader_system_prompt_sha256": "d" * 64,
                 "extraction_system_prompt_sha256": "e" * 64,
                 "retrieval": {"bm25": "bm25-v1", "memory_store": "sqlite-lexical"},
-                "generation": {"temperature": 0.3, "max_output_tokens": 128},
-                "token_estimator": "gpt4o-tiktoken-v1",
+                "generation": {"temperature": 0.3, "max_output_tokens": 128, "provider": "Gemini generateContent REST API", "model": "gemini-2.5-flash", "endpoint": "v1beta/models/{model}:generateContent", "request_timeout_seconds": 60},
+                "token_estimator": {"implementation": "tiktoken.encoding_for_model", "model_alias": "gpt-4o-mini", "encoding_name": "o200k_base", "tiktoken_version": "0.9.0", "note": "GPT-4o-mini proxy; not Gemini billing tokens"},
+                "runtime_versions": {"python": "3.12.0", "python_implementation": "CPython", "tiktoken": "0.9.0"},
+                "prepared_chunking": {"algorithm": "memoryagentbench-sentence-boundary-v1", "chunk_size_tokens": 4096},
             },
             "statistics": {
                 "bootstrap_seed": 7, "bootstrap_resamples": 1000,
