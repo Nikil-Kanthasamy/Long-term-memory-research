@@ -873,6 +873,21 @@ def load_prepared_manifest(prepared_path):
             or any(char not in "0123456789abcdef" for char in value)
         ):
             raise ValueError(f"prepared dataset manifest {field} is invalid")
+    chunking = manifest.get("chunking")
+    required_chunking = (
+        "algorithm", "chunk_size_tokens", "sentence_splitter", "nltk_version",
+        "sentence_tokenizer_resource", "token_counter", "tokenizer_model_alias",
+        "tokenizer_encoding_name", "tiktoken_version", "joiner",
+        "inter_sentence_spaces_counted", "oversize_sentence_policy",
+    )
+    if not isinstance(chunking, dict) or any(
+        field not in chunking for field in required_chunking
+    ):
+        raise ValueError("prepared dataset manifest chunking provenance is incomplete")
+    if chunking.get("algorithm") != "memoryagentbench-sentence-boundary-v1":
+        raise ValueError("prepared dataset manifest chunking algorithm is unsupported")
+    if chunking.get("chunk_size_tokens") != manifest.get("chunk_size"):
+        raise ValueError("prepared dataset manifest chunk size disagrees with chunking provenance")
     return manifest, manifest_path
 
 
@@ -893,6 +908,7 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
         "prepared_input_sha256": sha256_file(prepared_path),
         "prepared_manifest_sha256": sha256_file(prepared_manifest_path),
         "prepared_split": prepared_manifest["split"],
+        "prepared_chunking": prepared_manifest["chunking"],
         "model": model,
         "conditions": list(args.conditions),
         "top_k": args.top_k,
