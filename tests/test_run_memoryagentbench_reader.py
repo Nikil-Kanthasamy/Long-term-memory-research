@@ -384,9 +384,12 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 limit_per_context=1, max_input_tokens=1000, max_total_requests=10,
             )
             plan = {"remaining_requests": 1, "estimated_input_tokens_gpt4o": 12}
-            manifest = build_experiment_manifest(
-                prepared, predictions, manifest_path, args, plan, False, "test-model"
-            )
+            with patch.object(reader, "load_encoding", return_value=SimpleNamespace(name="o200k_base")), patch.object(
+                reader.importlib.metadata, "version", return_value="0.9.0"
+            ):
+                manifest = build_experiment_manifest(
+                    prepared, predictions, manifest_path, args, plan, False, "test-model"
+                )
             write_experiment_manifest(manifest_path, manifest)
             saved = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["schema_version"], 1)
@@ -771,6 +774,23 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual(predictions, [])
         generate.assert_not_called()
 
+    def test_run_passes_recorded_temperature_to_generation_client(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        fake_encoding = SimpleNamespace(encode=lambda text: text.split())
+        with patch.object(reader, "generate", return_value="Answer: Paris") as generate:
+            reader.run(prepared, conditions=("oracle",), encoding=fake_encoding)
+        self.assertEqual(
+            generate.call_args.kwargs["temperature"], reader.READER_TEMPERATURE
+        )
+        self.assertEqual(
+            generate.call_args.kwargs["max_output_tokens"],
+            reader.READER_MAX_OUTPUT_TOKENS,
+        )
+
     def test_preflight_counts_remaining_requests_and_tokens_without_generation(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
@@ -846,7 +866,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             ]
             with patch("sys.argv", args):
                 with patch.object(reader, "load_encoding", return_value=fake_encoding):
-                    with patch.object(reader, "load_env_file"):
+                    with patch.object(reader.importlib.metadata, "version", return_value="0.9.0"):
+                        with patch.object(reader, "load_env_file"):
                         with patch.object(reader, "generate", return_value="Answer: Paris") as generate:
                             with redirect_stdout(StringIO()):
                                 reader.main()
