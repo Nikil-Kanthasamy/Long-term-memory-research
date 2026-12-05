@@ -7,10 +7,15 @@ Input/output files contain benchmark text locally; the report contains counts on
 """
 import argparse
 import json
+import sys
 import re
 import string
 from collections import Counter, defaultdict
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import write_private_json
 

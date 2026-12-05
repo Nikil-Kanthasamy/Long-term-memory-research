@@ -2,10 +2,15 @@
 import argparse
 import csv
 import json
+import sys
 import math
 import statistics
 from collections import defaultdict
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import write_private_text
 
