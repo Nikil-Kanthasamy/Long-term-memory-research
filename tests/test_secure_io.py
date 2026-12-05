@@ -1,10 +1,11 @@
+import json
 import os
 import stat
 import tempfile
 import unittest
 from pathlib import Path
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import write_private_json, write_private_text
 
 
 class PrivateOutputTests(unittest.TestCase):
@@ -13,6 +14,16 @@ class PrivateOutputTests(unittest.TestCase):
             path = Path(directory) / "nested" / "private.txt"
             self.assertEqual(write_private_text(path, "private π data\n"), str(path))
             self.assertEqual(path.read_text(encoding="utf-8"), "private π data\n")
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(list(path.parent.glob(".*.tmp")), [])
+
+    def test_private_json_writer_is_atomic_and_restricts_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nested" / "private-report.json"
+            payload = {"question": "private question", "answer": "private answer"}
+            self.assertEqual(write_private_json(path, payload), str(path))
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), payload)
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(list(path.parent.glob(".*.tmp")), [])
