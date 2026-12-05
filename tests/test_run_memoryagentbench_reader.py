@@ -797,6 +797,41 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             reader.READER_MAX_OUTPUT_TOKENS,
         )
 
+    def test_preflight_batches_tokenization_and_deduplicates_identical_prompts(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+
+        class BatchEncoding:
+            def __init__(self):
+                self.batches = []
+                self.scalar_calls = []
+
+            def encode_batch(self, texts):
+                self.batches.append(list(texts))
+                return [text.split() for text in texts]
+
+            def encode(self, text):
+                self.scalar_calls.append(text)
+                return text.split()
+
+        encoding = BatchEncoding()
+        plan = estimate_run(
+            prepared,
+            conditions=("oracle", "ltm_extracted_memory"),
+            encoding=encoding,
+        )
+        self.assertEqual(plan["remaining_qa_requests"], 2)
+        self.assertEqual(plan["extraction"]["requests"], 1)
+        self.assertEqual(plan["remaining_requests"], 3)
+        self.assertEqual(plan["by_condition"]["oracle"]["requests"], 1)
+        self.assertEqual(plan["by_condition"]["ltm_extracted_memory"]["requests"], 1)
+        self.assertEqual(len(encoding.batches), 2)
+        self.assertEqual([len(batch) for batch in encoding.batches], [1, 1])
+        self.assertEqual(encoding.scalar_calls, [])
+
     def test_preflight_counts_remaining_requests_and_tokens_without_generation(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
