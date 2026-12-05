@@ -71,3 +71,7 @@ the actual package versions are captured in the manifests.
 Benchmark inputs, prepared contexts, predictions, and extraction stores contain
 benchmark text and must remain local. Do not commit them, upload them as public
 CI artifacts, or include them in public reports.
+
+## Retrieval diagnostic caveat
+
+The optional lexical coverage script is a low-cost diagnostic, not a benchmark score. EventQA is a temporal multiple-choice task: the question contains the candidate events, so using the entire question as a BM25 query leaks candidate wording into retrieval. The diagnostic therefore uses the aligned `previous_event` metadata as a candidate-blind retrieval query for EventQA; other source families use the question text. The report records this protocol per source. Its literal answer-alias match still misses paraphrased or inferential evidence, so low EventQA alias containment must not be interpreted as retrieval failure. Pooled values combine heterogeneous tasks and must not be used as a cross-task retrieval score. Actual retrieval quality requires the frozen answer-generation evaluation and, for evidence-level claims, blinded human evidence annotations.
