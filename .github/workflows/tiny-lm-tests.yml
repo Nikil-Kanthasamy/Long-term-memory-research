@@ -35,6 +35,7 @@ on:
       - "scripts/build_longmemeval_span_eval.py"
       - "tests/test_longmemeval_span_eval.py"
       - "scripts/download_longmemeval.py"
+      - "scripts/sanitize_retrieval_report.py"
       - "scripts/build_longmemeval_retrieval_eval.py"
       - "tests/test_longmemeval_retrieval_eval.py"
 
@@ -141,54 +142,23 @@ jobs:
         run: |
           set -o pipefail
           python scripts/run_tiny_lm_joint_span_seeds.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --eval-cases longmemeval-span-eval.jsonl --output-dir longmemeval-oracle-span-seed-sweep --seeds 13 29 47 --steps 600 --batch-size 4 --device cpu | tee longmemeval-oracle-span-seed-sweep.log
-      - name: Upload pilot checkpoint and evaluation
+      - name: Sanitize model and retrieval reports for artifact publication
+        run: |
+          mkdir -p results/aggregate
+          while IFS= read -r -d '' report; do
+            relative="${report#./}"
+            destination="results/aggregate/${relative}"
+            python scripts/sanitize_retrieval_report.py --input "$report" --output "$destination"
+          done < <(find . -type f -name '*.json' \
+            -not -path './results/aggregate/*' \
+            -not -path './data/*' \
+            -not -path './models/*' \
+            -not -path './.git/*' -print0)
+
+      - name: Upload aggregate metrics only
         uses: actions/upload-artifact@v4
         with:
-          name: tiny-memory-lm-wikitext2-pilot-${{ github.run_id }}
-          path: |
-            models/tiny-memory-lm/*.pt
-            training.log
-            instruction-tuning.log
-            test-metrics.json
-            memory-chat-smoke.txt
-            memory-qa-evaluation.json
-            data/wikitext-2/PROVENANCE.txt
-            models/tiny-memory-lm-bpe/*.pt
-            bpe-training.log
-            bpe-test-metrics.json
-            bpe-instruction-tuning.log
-            bpe-memory-qa-evaluation.json
-            unseen-memory-qa-evaluation.json
-            paraphrase-alias-evaluation.json
-            bpe-unseen-memory-qa-evaluation.json
-            bpe-paraphrase-alias-evaluation.json
-            models/tiny-memory-lm-copy/*.pt
-            copy-training.log
-            copy-instruction-tuning.log
-            copy-memory-qa-evaluation.json
-            copy-unseen-memory-qa-evaluation.json
-            copy-paraphrase-alias-evaluation.json
-            models/tiny-memory-lm-copy/span-copy.pt
-            copy-span-training.log
-            copy-span-unseen-evaluation.json
-            models/tiny-memory-lm-copy/boundary-span.pt
-            copy-boundary-span-training.log
-            copy-boundary-span-evaluation.json
-            models/tiny-memory-lm-copy/joint-span.pt
-            copy-joint-span-training.log
-            copy-joint-span-evaluation.json
-            joint-span-seed-sweep/
-            joint-span-seed-sweep.log
-            joint-span-key-ablation/
-            joint-span-key-ablation.log
-            paraphrase-joint-span-seed-sweep/
-            paraphrase-joint-span-seed-sweep.log
-            independent-paraphrase-joint-span-seed-sweep/
-            independent-paraphrase-joint-span-seed-sweep.log
-            longmemeval-span-eval.jsonl
-            longmemeval-span-eval-build-summary.json
-            longmemeval-oracle-span-seed-sweep/
-            longmemeval-oracle-span-seed-sweep.log
-            longmemeval-retrieval-cases.jsonl
-            longmemeval-retrieval-summary.json
+          name: tiny-memory-lm-aggregate-evaluations-${{ github.run_id }}
+          path: results/aggregate/**/*.json
+          if-no-files-found: error
           retention-days: 30
