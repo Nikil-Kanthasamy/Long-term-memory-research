@@ -31,7 +31,15 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         report = {
             "summary": {
                 "no_memory": {"correct": 0, "total": 16, "mean_token_f1": 0.0},
-                "memory": {"correct": 0, "total": 16, "mean_token_f1": 0.125},
+                "memory": {
+                    "correct": 0,
+                    "total": 16,
+                    "exact_contains_accuracy": 0.0,
+                    "mean_token_f1": 0.125,
+                    "user_text": "must not leak",
+                    "age": 42,
+                    "nested": {"body": "private"},
+                },
                 "irrelevant_memory": {"correct": 0, "total": 16, "mean_token_f1": 0.0},
             },
             "retrieved_memory": "private user memory text",
