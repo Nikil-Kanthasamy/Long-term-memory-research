@@ -406,6 +406,27 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         raise ValueError("reader experiment manifest is missing configuration/execution metadata")
     prepared_hash = _sha256_file(prepared_path)
     prediction_hash = _sha256_file(predictions_path)
+    prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
+    try:
+        prepared_manifest = json.loads(prepared_manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("prepared dataset provenance manifest is missing or unreadable") from exc
+    if (
+        not isinstance(prepared_manifest, dict)
+        or prepared_manifest.get("schema_version") != 1
+        or prepared_manifest.get("artifact_type") != "memoryagentbench-prepared"
+    ):
+        raise ValueError("prepared dataset provenance manifest has an unsupported schema")
+    if prepared_manifest.get("prepared_jsonl_sha256") != prepared_hash:
+        raise ValueError("prepared dataset provenance hash does not match scoring input")
+    if configuration.get("prepared_manifest_sha256") != _sha256_file(prepared_manifest_path):
+        raise ValueError("reader manifest prepared-provenance hash does not match")
+    if (
+        configuration.get("dataset_id") != prepared_manifest.get("dataset_id")
+        or configuration.get("dataset_revision") != prepared_manifest.get("dataset_revision")
+        or configuration.get("prepared_split") != prepared_manifest.get("split")
+    ):
+        raise ValueError("reader manifest dataset identity does not match prepared provenance")
     if configuration.get("prepared_input_sha256") != prepared_hash:
         raise ValueError("reader manifest prepared-input hash does not match scoring input")
     if execution.get("prediction_output_sha256") != prediction_hash:
