@@ -3,6 +3,8 @@ import argparse
 import json
 import math
 from pathlib import Path
+
+from src.ltm.secure_io import write_private_json
 import sys
 
 import torch
@@ -56,7 +58,7 @@ def main():
         "results": results,
         "selection_rule": "select the penalty with highest development exact-span accuracy; break ties by lower mean joint-span rank, then lower penalty",
     }
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, report)
     print(json.dumps(report, indent=2))
 
 

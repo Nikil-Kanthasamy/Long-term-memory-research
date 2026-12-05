@@ -2,6 +2,8 @@
 import argparse
 import json
 from pathlib import Path
+
+from src.ltm.secure_io import write_private_json
 from statistics import mean
 
 
@@ -148,7 +150,7 @@ def main():
     parser.add_argument("--output", default="joint-span-error-analysis.json")
     args = parser.parse_args()
     report = analyze(load_jsonl(args.cases), args.seed_results, args.block_size)
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, report)
     print(json.dumps(report, indent=2))
 
 
