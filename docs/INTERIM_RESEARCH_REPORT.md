@@ -81,7 +81,7 @@ The pinned dataset export, preparation, structural audit, and candidate-blind Ev
 
 The EventQA lexical diagnostic uses the aligned `previous_event` field rather than multiple-choice candidate text. Literal answer-alias containment is still not semantic recall or answer accuracy.
 
-A full-scope no-call preflight for all four reader conditions is running in CI. It is capped at one request, makes no Gemini calls, and reports GPT-4o-mini proxy input-token estimates and output-token caps. The extracted-memory prompt estimate uses a full-context fallback because extraction is not performed during preflight; no provider price estimate is available.
+A full-scope no-call preflight for all four reader conditions is running in [CI run 47462688906](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47462688906). It is capped at one request, makes no Gemini calls, and reports GPT-4o-mini proxy input-token estimates and output-token caps. The extracted-memory prompt estimate uses a full-context fallback because extraction is not performed during preflight; no provider price estimate is available.
 
 **No full MemoryAgentBench reader generation or paid provider benchmark has been run.** It requires review of the preflight and explicit budget approval, followed by a frozen experiment protocol.
 
