@@ -98,7 +98,9 @@ Evidence-level retrieval claims also require blinded evidence annotations from a
 3. Collect blinded content ratings and evidence annotations with independent reviewers.
 4. Resolve the TinyLM CPU dependency environment into a lockfile before publishing weights; current TinyLM results do not meet the answer-quality gate.
 5. Complete external install walkthrough, deployment-specific secrets/configuration review, dataset-license review, and final security review.
-6. Obtain explicit approval before merging the research branch into `main`.
+6. Complete the [third-party dataset license review](THIRD_PARTY_DATASET_NOTICES.md), especially the non-commercial LoCoMo/PRAGMA restrictions and MemoryAgentBench source-passage provenance.
+7. Choose and add a repository software license; no project-level `LICENSE` file is currently present.
+8. Obtain explicit approval before merging the research branch into `main`.
 
 ## 9. Setup
 
