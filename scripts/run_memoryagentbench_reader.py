@@ -876,7 +876,8 @@ def load_prepared_manifest(prepared_path):
     chunking = manifest.get("chunking")
     required_chunking = (
         "algorithm", "chunk_size_tokens", "sentence_splitter", "nltk_version",
-        "sentence_tokenizer_resource", "token_counter", "tokenizer_model_alias",
+        "sentence_tokenizer_resource", "punkt_pickle_sha256", "punkt_tab_english_sha256",
+        "token_counter", "tokenizer_model_alias",
         "tokenizer_encoding_name", "tiktoken_version", "joiner",
         "inter_sentence_spaces_counted", "oversize_sentence_policy",
     )
