@@ -42,7 +42,7 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
     }
     write_private_text(
         Path(str(path) + ".manifest.json"),
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
     )
     return len(rows)
 
