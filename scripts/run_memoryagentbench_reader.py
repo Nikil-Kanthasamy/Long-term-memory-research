@@ -1210,6 +1210,8 @@ def main():
                         help="resume from existing JSONL output and append each completed prediction")
     parser.add_argument("--preflight-only", action="store_true",
                         help="estimate remaining requests/tokens without calling Gemini or writing predictions")
+    parser.add_argument("--preflight-sample-questions-per-context", type=int,
+                        help="sample this many evenly spaced QA pairs per context and scale token estimates to full scope; preflight-only")
     parser.add_argument("--conditions", nargs="+", choices=("oracle", "bm25", "ltm_lexical_store", "ltm_extracted_memory"),
                         default=["oracle", "bm25"])
     parser.add_argument("--top-k", type=int, default=5)
@@ -1220,6 +1222,8 @@ def main():
     parser.add_argument("--max-total-requests", type=int, default=10,
                         help="hard cap on remaining QA plus extraction generation requests (default: 10)")
     args = parser.parse_args()
+    if args.preflight_sample_questions_per_context is not None and not args.preflight_only:
+        parser.error("--preflight-sample-questions-per-context requires --preflight-only")
     if min(args.top_k, args.max_contexts, args.limit_per_context, args.max_input_tokens,
            args.max_total_requests) < 1:
         parser.error("top-k, limits, token budget, and request cap must be positive")
@@ -1242,6 +1246,7 @@ def main():
         max_input_tokens=args.max_input_tokens,
         completed_keys=completed_keys,
         extraction_state_dir=extraction_state_dir,
+        sample_questions_per_context=args.preflight_sample_questions_per_context,
     )
     plan["max_total_requests"] = args.max_total_requests
     plan["within_request_budget"] = plan["remaining_requests"] <= args.max_total_requests
