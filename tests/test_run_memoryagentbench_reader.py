@@ -868,9 +868,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 with patch.object(reader, "load_encoding", return_value=fake_encoding):
                     with patch.object(reader.importlib.metadata, "version", return_value="0.9.0"):
                         with patch.object(reader, "load_env_file"):
-                        with patch.object(reader, "generate", return_value="Answer: Paris") as generate:
-                            with redirect_stdout(StringIO()):
-                                reader.main()
+                            with patch.object(reader, "generate", return_value="Answer: Paris") as generate:
+                                with redirect_stdout(StringIO()):
+                                    reader.main()
             rows = reader.load_jsonl(output_path)
             self.assertEqual(len(rows), 2)
             self.assertEqual({row["condition"] for row in rows}, {"oracle", "bm25"})
