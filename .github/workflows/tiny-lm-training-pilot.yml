@@ -28,13 +28,12 @@ jobs:
         run: |
           python -c "from src.ltm.store import MemoryStore; s=MemoryStore('data/pilot-memory.sqlite3'); t=s.add_turn('pilot','The experiment is training a tiny Transformer with persistent memory.'); s.add_memory('pilot','The experiment is training a tiny Transformer with persistent memory.', category='project', source_turn_id=t)"
           python scripts/chat_tiny_lm.py             --checkpoint models/tiny-memory-lm/best.pt             --database data/pilot-memory.sqlite3             --user pilot             --question "What is this experiment about?"             --max-new-tokens 32 --temperature 0.8 | tee memory-chat-smoke.txt
-      - name: Upload checkpoint, training log, and corpus provenance
+      - name: Upload training log and corpus provenance (no checkpoint or generated chat)
         uses: actions/upload-artifact@v4
         with:
-          name: tiny-memory-lm-wikitext2-pilot-${{ github.run_id }}
+          name: tiny-memory-lm-training-provenance-${{ github.run_id }}
           path: |
-            models/tiny-memory-lm/*.pt
             training.log
-            memory-chat-smoke.txt
             data/wikitext-2/PROVENANCE.txt
+          if-no-files-found: error
           retention-days: 30
