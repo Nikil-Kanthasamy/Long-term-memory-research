@@ -86,3 +86,10 @@ archive was inspected: no question or answer text, context, dialogue, or per-cas
 ## Observed training environment
 
 The first full run used Python 3.11 and CPU PyTorch 2.15.0+cpu; the installed Hugging Face `datasets` package was 4.8.5 and NumPy was 2.4.6. These are observed CI versions from the run log, not a fully pinned TinyLM environment lock. The training workflow's CPU PyTorch dependency is currently range-based, so exact environment recreation still requires retaining the workflow log or introducing a resolved lock in a future reproducibility pass.
+
+
+## Repeat execution and artifact verification (5 Dec 2026)
+
+A later execution of the full CPU training/evaluation workflow, [run 47552708754](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552708754), also completed successfully. Its aggregate-only artifact was downloaded and inspected: 43 JSON files, 32,808 bytes compressed, with aggregate metrics/protocol metadata only; no checkpoint files, raw question/answer text, dialogue, generated chats, or per-case records were present. Artifact SHA-256: `5df2fbaa5545fb6991cbef88abbb79491d24d0f9f3ebae443fabb3d8f10a61f0`.
+
+The repeated full-session BM25 result was unchanged across 500 LongMemEval S questions (recall@1 0.862, recall@5 0.968, recall@10 0.982, MRR 0.906). The strict oracle-evidence span subset again contained only 20 eligible questions; three-seed exact-span accuracy was 0%, 0%, and 10% (mean 3.3%). This repeat execution strengthens confidence that the reported pipeline behavior is reproducible, but it does not change the TinyLM no-go decision: retrieval success is not generated-answer quality, and real-benchmark span localization remains poor.
