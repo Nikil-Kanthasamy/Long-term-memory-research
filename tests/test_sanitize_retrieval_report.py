@@ -43,6 +43,10 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
                 "irrelevant_memory": {"correct": 0, "total": 16, "mean_token_f1": 0.0},
             },
             "retrieved_memory": "private user memory text",
+            "relevant_memory": {"user_text": "must not leak", "age": 42},
+            "relevant_memories": [{"text": "private record"}],
+            "irrelevant_memory": {"body": "private distractor"},
+            "irrelevant_memories": [{"content": "private distractor"}],
             "raw": {"memory": ["private memory text"]},
         }
         safe = aggregate_only(report)
@@ -52,6 +56,10 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         )
         self.assertNotIn("memory", safe["summary"])
         self.assertNotIn("retrieved_memory", safe)
+        self.assertNotIn("relevant_memory", safe)
+        self.assertNotIn("relevant_memories", safe)
+        self.assertNotIn("irrelevant_memory", safe)
+        self.assertNotIn("irrelevant_memories", safe)
         self.assertNotIn("memory", safe["raw"])
 
     def test_top_level_record_array_is_redacted_wholesale(self):
