@@ -10,6 +10,12 @@ on:
       - requirements-memoryagentbench.txt
       - scripts/prepare_memoryagentbench.py
       - scripts/run_memoryagentbench_reader.py
+      - src/ltm/config.py
+      - src/ltm/llm.py
+      - src/ltm/memory.py
+      - src/ltm/longmemeval.py
+      - src/ltm/store.py
+      - src/ltm/secure_io.py
       - tests/**
 
 permissions:
