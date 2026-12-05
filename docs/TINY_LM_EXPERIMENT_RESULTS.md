@@ -65,3 +65,7 @@ top-level array rather than an object. The artifact upload was skipped, so this
 run published no checkpoint or report artifact. The sanitizer now replaces
 top-level record arrays with count-only redaction records and has regression
 coverage; a corrected full workflow rerun is being used to verify publication.
+
+## Observed training environment
+
+The first full run used Python 3.11 and CPU PyTorch 2.15.0+cpu; the installed Hugging Face `datasets` package was 4.8.5 and NumPy was 2.4.6. These are observed CI versions from the run log, not a fully pinned TinyLM environment lock. The training workflow's CPU PyTorch dependency is currently range-based, so exact environment recreation still requires retaining the workflow log or introducing a resolved lock in a future reproducibility pass.
