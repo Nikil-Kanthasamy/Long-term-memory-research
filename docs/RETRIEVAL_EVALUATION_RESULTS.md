@@ -26,7 +26,7 @@ directly comparable.
 - Broad stopword turn-level ablation: hit@10 0.8723 and recall@10 0.7890. No paired uncertainty is reported for this ablation in this run; it remains exploratory.
 - Official turn-level `has_answer` labels define evidence relevance. This is not answer generation or semantic correctness.
 
-[GitHub Actions run 47460972057](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47460972057)
+[GitHub Actions run 47463286648](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286648)
 
 ## LoCoMo
 
@@ -36,7 +36,7 @@ directly comparable.
 - Selective stopword ablation hit@10 change: +0.0026, 95% CI [-0.0050, 0.0091], consistent with no clear effect.
 - The ten conversation clusters, not the 1,531 question rows, are the independent resampling unit.
 
-[GitHub Actions run 47460971904](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47460971904)
+[GitHub Actions run 47463286833](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286833)
 
 ## PRAGMA
 
@@ -47,7 +47,7 @@ directly comparable.
 - Broad stopword removal reduced MRR and recall; selective stopword removal was negligible.
 - PRAGMA is licensed for non-commercial research/evaluation use only; follow its license and do not redistribute the dataset.
 
-[GitHub Actions run 47460971922](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47460971922)
+[GitHub Actions run 47463286686](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286686)
 
 ## Interpretation and limits
 
