@@ -103,7 +103,7 @@ jobs:
                   f"### Sources: {report['split']}",
                   "",
                   "| Source | Rows | Questions | Sessions | Turns | Answer-marked turns |",
-                  "|---|---:|---:|---:|---:|---:|",
+                  "|---|---:|---:|---:|---:|---:|---:|",
               ])
               for source, rows in report["sources"].items():
                   questions = report["source_questions"].get(source, 0)
@@ -122,7 +122,7 @@ jobs:
               "",
               "### Full-scope no-call generation preflight",
               "",
-              "| Split | Contexts | QA requests | Extraction requests | Total requests | Estimated input tokens (GPT-4o proxy) |",
+              "| Split | Contexts | QA requests | Extraction requests | Total requests | Input-token estimate (proxy) | Output-token cap |",
               "|---|---:|---:|---:|---:|---:|",
           ])
           for path in preflight_paths:
@@ -135,7 +135,7 @@ jobs:
               )
           lines.extend([
               "",
-              "Preflight makes no Gemini requests and provides no provider price estimate. The request cap is intentionally set to 1 so the full-scope plan is not authorized for generation. Token counts use the recorded GPT-4o-mini tiktoken proxy; extracted-memory prompt estimates assume an empty active-memory list and are lower bounds.",
+              "Preflight makes no Gemini requests and provides no provider price estimate. The request cap is intentionally set to 1 so the full-scope plan is not authorized for generation. Input counts use the recorded GPT-4o-mini tiktoken proxy; the output cap assumes 128 tokens per request. Extracted-memory QA prompts use a full-context fallback because extraction is not run during preflight; actual prompt sizes may differ. Extraction-input estimates assume an empty active-memory list and are lower bounds.",
           ])
           coverage_paths = [
               Path("results/memoryagentbench-accurate-retrieval-lexical-coverage.json"),
