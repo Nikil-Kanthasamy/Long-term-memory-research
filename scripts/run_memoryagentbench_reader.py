@@ -5,6 +5,7 @@ Raw predictions contain benchmark text and must remain local under data/. Run
 """
 import argparse
 import hashlib
+import importlib.metadata
 import json
 import os
 import re
@@ -19,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.config import load_env_file
-from src.ltm.llm import generate
+from src.ltm.llm import generate, GEMINI_REQUEST_TIMEOUT_SECONDS
 from src.ltm.memory import remember, EXTRACTION_SYSTEM
 from src.ltm.longmemeval import _bm25_scores
 from src.ltm.store import MemoryStore
@@ -524,7 +525,7 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
             before_request(identity, metadata)
         prediction = {
             **metadata,
-            "prediction": generate(prompt, system=SYSTEM, max_output_tokens=READER_MAX_OUTPUT_TOKENS),
+            "prediction": generate(prompt, system=SYSTEM, max_output_tokens=READER_MAX_OUTPUT_TOKENS, temperature=READER_TEMPERATURE),
             "estimated_input_tokens_gpt4o": estimated_tokens,
         }
         predictions.append(prediction)
@@ -906,13 +907,27 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
             "memory_store": "SQLite lexical search",
             "extracted_memory": "chronological Gemini extraction with versioned memories",
         },
-        "token_estimator": "gpt-4o-mini tiktoken proxy; not Gemini billing tokens",
+        "token_estimator": {
+            "implementation": "tiktoken.encoding_for_model",
+            "model_alias": "gpt-4o-mini",
+            "encoding_name": load_encoding().name,
+            "tiktoken_version": importlib.metadata.version("tiktoken"),
+            "note": "GPT-4o-mini proxy; not Gemini billing tokens",
+        },
+        "runtime_versions": {
+            "python": sys.version,
+            "python_implementation": sys.implementation.name,
+            "tiktoken": importlib.metadata.version("tiktoken"),
+        },
         "code_revision": resolve_code_revision(getattr(args, "code_revision", None)),
         "reader_script_sha256": sha256_file(__file__),
         "generation": {
             "temperature": READER_TEMPERATURE,
             "max_output_tokens": READER_MAX_OUTPUT_TOKENS,
             "provider": "Gemini generateContent REST API",
+            "model": model,
+            "endpoint": "v1beta/models/{model}:generateContent",
+            "request_timeout_seconds": GEMINI_REQUEST_TIMEOUT_SECONDS,
         },
         "python_version": sys.version.split()[0],
     }
