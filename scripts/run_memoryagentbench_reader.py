@@ -383,100 +383,182 @@ def _token_counts(encoding, texts):
     return [len(encoding.encode(text)) for text in texts]
 
 
-def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
-                 max_contexts=1, limit_per_context=1, max_input_tokens=900000,
-                 completed_keys=None, encoding=None, extraction_state_dir=None):
-    """Estimate remaining answer and extraction requests without model calls.
+def _iter_token_counts(encoding, prompt_rows, batch_size=128):
+    """Yield exact prompt token counts using bounded, deduplicated batches."""
+    pending = []
 
-    Prompts are tokenized in bounded batches and identical prompts are counted
-    once per batch. Request accounting and per-request limits remain unchanged.
-    """
-    if min(top_k, max_contexts, limit_per_context, max_input_tokens) < 1:
-        raise ValueError("top_k, limits, and max_input_tokens must be positive")
-    encoding = encoding or load_encoding()
-    completed_keys = set(completed_keys or ())
-    by_condition = {
-        condition: {"requests": 0, "estimated_input_tokens_gpt4o": 0}
-        for condition in conditions
-    }
-    skipped = 0
-    total_tokens = 0
-    contexts_needing_extraction = set()
-    token_cache = {}
-    pending_prompts = []
-
-    def record_qa(metadata, estimate):
-        nonlocal total_tokens
-        if estimate > max_input_tokens:
-            raise ValueError(
-                f"{metadata['condition']} prompt estimate {estimate} exceeds "
-                f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
-            )
-        bucket = by_condition[metadata["condition"]]
-        bucket["requests"] += 1
-        bucket["estimated_input_tokens_gpt4o"] += estimate
-        total_tokens += estimate
-
-    def flush_qa():
-        if not pending_prompts:
+    def flush():
+        if not pending:
             return
         unique = {}
-        for _metadata, digest, text in pending_prompts:
-            unique.setdefault(digest, text)
-        digests = list(unique)
-        counts = _token_counts(encoding, [unique[digest] for digest in digests])
-        token_cache.update(zip(digests, counts))
-        for metadata, digest, _text in pending_prompts:
-            record_qa(metadata, token_cache[digest])
-        pending_prompts.clear()
-
-    for identity, metadata, prompt in iter_requests(
-        prepared, conditions, top_k, max_contexts, limit_per_context
-    ):
-        if identity in completed_keys:
-            skipped += 1
-            continue
-        text = SYSTEM + "\n" + prompt
-        digest = hashlib.sha256(text.encode("utf-8")).digest()
-        if digest in token_cache:
-            record_qa(metadata, token_cache[digest])
-        else:
-            pending_prompts.append((metadata, digest, text))
-            if len(pending_prompts) >= 128:
-                flush_qa()
-        if metadata["condition"] == "ltm_extracted_memory":
-            contexts_needing_extraction.add((
-                metadata["split"], metadata.get("source"), metadata["context_index"]
-            ))
-    flush_qa()
-
-    extraction = {"requests": 0, "estimated_input_tokens_gpt4o": 0}
-    extraction_contexts = 0
-    pending_extraction = []
-
-    def flush_extraction():
-        if not pending_extraction:
-            return
-        unique = {}
-        for text in pending_extraction:
+        for _metadata, text in pending:
             digest = hashlib.sha256(text.encode("utf-8")).digest()
             unique.setdefault(digest, text)
         digests = list(unique)
         counts = _token_counts(encoding, [unique[digest] for digest in digests])
         count_by_digest = dict(zip(digests, counts))
-        for text in pending_extraction:
-            estimate = count_by_digest[hashlib.sha256(text.encode("utf-8")).digest()]
+        for metadata, text in pending:
+            digest = hashlib.sha256(text.encode("utf-8")).digest()
+            yield metadata, count_by_digest[digest]
+        pending.clear()
+
+    for metadata, text in prompt_rows:
+        pending.append((metadata, text))
+        if len(pending) >= batch_size:
+            yield from flush()
+    yield from flush()
+
+
+def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
+                 max_contexts=1, limit_per_context=1, max_input_tokens=900000,
+                 completed_keys=None, encoding=None, extraction_state_dir=None,
+                 sample_questions_per_context=None):
+    """Estimate remaining requests/tokens without model calls.
+
+    Full-scope and sampled preflights use bounded batches and deterministic
+    prompt de-duplication. Sampling scales token estimates but never changes
+    the exact request count.
+    """
+    if min(top_k, max_contexts, limit_per_context, max_input_tokens) < 1:
+        raise ValueError("top_k, limits, and max_input_tokens must be positive")
+    if sample_questions_per_context is not None and (
+        isinstance(sample_questions_per_context, bool)
+        or not isinstance(sample_questions_per_context, int)
+        or sample_questions_per_context < 1
+    ):
+        raise ValueError("sample_questions_per_context must be a positive integer")
+    encoding = encoding or load_encoding()
+    completed_keys = set(completed_keys or ())
+    if sample_questions_per_context is not None and completed_keys:
+        raise ValueError("sampled preflight cannot be combined with completed checkpoint rows")
+
+    by_condition = {
+        condition: {
+            "requests": 0,
+            "estimated_input_tokens_gpt4o": 0,
+            "sampled_requests": 0,
+            "sampled_input_tokens_gpt4o": 0,
+        }
+        for condition in conditions
+    }
+    skipped_count = [0]
+    scoped_contexts = prepared[:max_contexts]
+    full_counts = {}
+    contexts_needing_extraction = set()
+    for context in scoped_contexts:
+        context_key = (context.get("split"), context.get("source"), context.get("context_index"))
+        full_counts[context_key] = min(len(context.get("qa_pairs", [])), limit_per_context)
+        if "ltm_extracted_memory" in conditions and full_counts[context_key]:
+            contexts_needing_extraction.add(context_key)
+
+    sampling = None
+
+    def full_prompt_rows():
+        for identity, metadata, prompt in iter_requests(
+            prepared, conditions, top_k, max_contexts, limit_per_context
+        ):
+            if identity in completed_keys:
+                skipped_count[0] += 1
+                continue
+            yield metadata, SYSTEM + "\n" + prompt
+
+    if sample_questions_per_context is None:
+        for metadata, estimate in _iter_token_counts(
+            encoding, full_prompt_rows()
+        ):
             if estimate > max_input_tokens:
                 raise ValueError(
-                    f"extraction prompt estimate {estimate} exceeds "
-                    f"--max-input-tokens={max_input_tokens}; reduce chunk size or scope"
+                    f"{metadata['condition']} prompt estimate {estimate} exceeds "
+                    f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
                 )
-            extraction["requests"] += 1
-            extraction["estimated_input_tokens_gpt4o"] += estimate
-        pending_extraction.clear()
+            bucket = by_condition[metadata["condition"]]
+            bucket["requests"] += 1
+            bucket["sampled_requests"] += 1
+            bucket["estimated_input_tokens_gpt4o"] += estimate
+            bucket["sampled_input_tokens_gpt4o"] += estimate
+    else:
+        sample_limit = min(limit_per_context, sample_questions_per_context)
+        sampled_prepared = []
+        for context in scoped_contexts:
+            row = dict(context)
+            qa_pairs = list(context.get("qa_pairs", []))
+            if len(qa_pairs) > sample_limit:
+                if sample_limit == 1:
+                    indices = [0]
+                else:
+                    indices = sorted({
+                        round(index * (len(qa_pairs) - 1) / (sample_limit - 1))
+                        for index in range(sample_limit)
+                    })
+                row["qa_pairs"] = [qa_pairs[index] for index in indices]
+            sampled_prepared.append(row)
 
-    if "ltm_extracted_memory" in conditions:
-        for context in prepared[:max_contexts]:
+        def sampled_prompt_rows():
+            for _identity, metadata, prompt in iter_requests(
+                sampled_prepared, conditions, top_k, max_contexts, sample_limit
+            ):
+                yield metadata, SYSTEM + "\n" + prompt
+
+        sample_tokens_by_condition = {condition: {} for condition in conditions}
+        sample_counts_by_condition = {condition: {} for condition in conditions}
+        for metadata, estimate in _iter_token_counts(
+            encoding, sampled_prompt_rows()
+        ):
+            if estimate > max_input_tokens:
+                raise ValueError(
+                    f"{metadata['condition']} sampled prompt estimate {estimate} exceeds "
+                    f"--max-input-tokens={max_input_tokens}; reduce scope or use bm25 only"
+                )
+            condition = metadata["condition"]
+            context_key = (
+                metadata["split"], metadata.get("source"), metadata["context_index"]
+            )
+            sample_tokens_by_condition[condition][context_key] = (
+                sample_tokens_by_condition[condition].get(context_key, 0) + estimate
+            )
+            sample_counts_by_condition[condition][context_key] = (
+                sample_counts_by_condition[condition].get(context_key, 0) + 1
+            )
+
+        for condition in conditions:
+            bucket = by_condition[condition]
+            for context_key, full_count in full_counts.items():
+                if not full_count:
+                    continue
+                sampled_count = sample_counts_by_condition[condition].get(context_key, 0)
+                if not sampled_count:
+                    raise ValueError(
+                        f"preflight sample omitted context {context_key!r} for {condition}"
+                    )
+                sample_tokens = sample_tokens_by_condition[condition][context_key]
+                bucket["requests"] += full_count
+                bucket["sampled_requests"] += sampled_count
+                bucket["sampled_input_tokens_gpt4o"] += sample_tokens
+                bucket["estimated_input_tokens_gpt4o"] += round(
+                    sample_tokens * full_count / sampled_count
+                )
+        sampling = {
+            "sample_questions_per_context": sample_limit,
+            "sampled_qa_requests": sum(
+                bucket["sampled_requests"] for bucket in by_condition.values()
+            ),
+            "full_scope_qa_requests": sum(
+                bucket["requests"] for bucket in by_condition.values()
+            ),
+            "method": (
+                "deterministic evenly spaced QA pairs per context; sampled prompt "
+                "tokens are scaled by each context's full in-scope question count"
+            ),
+        }
+
+    extraction = {"requests": 0, "estimated_input_tokens_gpt4o": 0}
+    extraction_contexts = 0
+
+    def extraction_prompt_rows():
+        nonlocal extraction_contexts
+        if "ltm_extracted_memory" not in conditions:
+            return
+        for context in scoped_contexts:
             key = (context.get("split"), context.get("source"), context.get("context_index"))
             if key not in contexts_needing_extraction:
                 continue
@@ -518,16 +600,31 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
             for chunk_index, chunk in enumerate(context["chunks"]):
                 if chunk_index in completed_chunks:
                     continue
-                pending_extraction.append(
+                yield None, (
                     EXTRACTION_SYSTEM + "\nEXISTING ACTIVE MEMORIES: []\n\nNEW CONVERSATION:\n" + chunk
                 )
-                if len(pending_extraction) >= 128:
-                    flush_extraction()
-    flush_extraction()
-    total_tokens += extraction["estimated_input_tokens_gpt4o"]
 
+    for _metadata, estimate in _iter_token_counts(
+        encoding, extraction_prompt_rows()
+    ):
+        if estimate > max_input_tokens:
+            raise ValueError(
+                f"extraction prompt estimate {estimate} exceeds "
+                f"--max-input-tokens={max_input_tokens}; reduce chunk size or scope"
+            )
+        extraction["requests"] += 1
+        extraction["estimated_input_tokens_gpt4o"] += estimate
+
+    total_tokens = (
+        sum(bucket["estimated_input_tokens_gpt4o"] for bucket in by_condition.values())
+        + extraction["estimated_input_tokens_gpt4o"]
+    )
     qa_requests = sum(item["requests"] for item in by_condition.values())
     total_requests = qa_requests + extraction["requests"]
+    if sampling is not None:
+        sampling["sampled_qa_requests"] = sum(
+            bucket["sampled_requests"] for bucket in by_condition.values()
+        )
     return {
         "contexts_in_scope": min(len(prepared), max_contexts),
         "conditions": list(conditions),
@@ -536,13 +633,14 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
         "max_input_tokens": max_input_tokens,
         "max_output_tokens_per_request": READER_MAX_OUTPUT_TOKENS,
         "max_output_tokens_total_cap": total_requests * READER_MAX_OUTPUT_TOKENS,
+        "preflight_sampling": sampling,
         "qa_estimate_notes": {
             "ltm_extracted_memory": (
                 "No extraction is run during preflight; its QA prompt estimate uses "
                 "the full-context fallback and may differ from actual extracted-memory prompts."
             ),
         },
-        "completed_requests_skipped": skipped,
+        "completed_requests_skipped": skipped_count[0],
         "remaining_requests": total_requests,
         "remaining_qa_requests": qa_requests,
         "extraction": {
