@@ -13,7 +13,8 @@ PRIVATE_KEYS = {
     "text", "content", "turn_id", "turn_ids", "session_id", "session_ids",
     "answer_session_ids", "per_question", "results", "hypotheses",
     "worst_examples", "bm25_failure_analysis", "top_ranked_turns",
-    "gold_turns", "cases", "predictions",
+    "gold_turns", "cases", "predictions", "snippet", "prompt", "draft",
+    "context", "contexts", "conversation", "conversations", "memory_text",
 }
 
 
