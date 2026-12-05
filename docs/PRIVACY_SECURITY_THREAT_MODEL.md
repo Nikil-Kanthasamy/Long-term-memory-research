@@ -116,3 +116,7 @@ typical locations, sensitivity, and operator deletion boundaries.
 - [ ] External model/provider data flows and retention are reviewed before use.
 
 - CI benchmark workflows must upload aggregate-only JSON reports. Before artifact publication, `scripts/sanitize_retrieval_report.py` removes per-question/per-case records, IDs, prompts, contexts, dialogue text, generated answers, and example-level failure payloads. Raw datasets, prepared cases, checkpoints, and chat outputs remain outside public workflow artifacts. Review new report fields and artifact path globs whenever a workflow changes; the sanitizer is defense in depth, not a substitute for source-level review.
+
+## Private evaluation artifact output verification (5 Dec 2026)
+
+The shared `write_private_json` helper now serializes JSON and delegates to the atomic owner-only text writer. Sensitive content-rating, benchmark-evidence, retrieval-case, and TinyLM evaluation outputs use the private writers rather than direct `Path.write_text()` calls. `tests/test_secure_io.py` checks atomic JSON output and POSIX mode `0600`; `tests/test_private_artifact_outputs.py` adds an AST guard over the sensitive evaluation scripts. This protects local output files against accidental access by other local users and partial writes. It does not encrypt data, protect against the owning account/root, or change provider-side retention.
