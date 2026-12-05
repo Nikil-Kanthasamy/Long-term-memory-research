@@ -80,7 +80,7 @@ reviewed before using it to make deletion decisions.
 Retrieval and benchmark workflows may process raw datasets and per-example
 cases in ephemeral runners. Public workflow artifacts are intended to contain
 aggregate JSON metrics only. The workflows create sanitized copies with
-`scripts/sanitize_retrieval_report.py`; raw dataset downloads, per-question
+`scripts/sanitize_retrieval_report.py`; raw dataset downloads, per-question/per-case
 records, text-bearing cases, predictions, checkpoints, and generated chat are
 not artifact upload inputs. GitHub Actions logs and artifact retention remain
 separate copies governed by repository/organization retention settings. Review
