@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - research/long-term-memory-starter
+      - integration/research-audit-2026-12-05
     paths:
       - .github/workflows/memoryagentbench-audit.yml
       - scripts/audit_memoryagentbench.py
