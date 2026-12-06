@@ -402,3 +402,10 @@ PR #3 is open, draft, and unmerged. Its current head is `df436a0ca4941ed63d4cfbe
 The standard CI triggered by checkout-label correction commit `df436a0ca4941ed63d4cfbeceea0c562c50ffd5c` completed successfully: [run 47598508315](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508315). Wheel build/install and unit tests passed on Python 3.11, 3.12, and 3.13; each version ran 337 tests with 56 optional PyTorch skips and zero failures. The run logs were inspected for all three jobs.
 
 The matching fresh no-call MemoryAgentBench workflow [run 47598508318](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508318) has successfully checked out the triggering integration ref under the corrected label, installed dependencies, and exported the pinned splits. At the latest inspection it was preparing primary-source chunks; later audit/preflight/validation/artifact steps were still pending. It remains preflight-only and makes no provider answer-generation calls. Await its final result and inspect its aggregate artifact before closing this follow-up.
+
+
+## Latest integration-head CI confirmation — 6 December 2026
+
+The current integration head `2af605fab117e3e9551fe99c1bd645e4329c9701` passed standard CI in [run 47598600783](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598600783). Wheel build/install and all 337 tests passed on Python 3.11, 3.12, and 3.13; each job reported 56 optional PyTorch skips and zero failures. Logs were inspected for all three jobs. This exact-head result supersedes earlier references to the previous completed matrix for standard CI status.
+
+The dedicated fresh MemoryAgentBench no-call audit [47598508318](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508318) remains in progress on code-equivalent commit `df436a0ca4941ed63d4cfbeceea0c562c50ffd5c`; export, preparation, lexical diagnostics, and structural audit succeeded, while the full-scope no-call preflight was still running at the latest check. No provider answer generation is involved.
