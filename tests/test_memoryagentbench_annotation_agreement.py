@@ -119,6 +119,18 @@ class AnnotationAgreementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly one annotator_id"):
             analyze_agreement(prepared, a, b)
 
+    def test_rejects_whitespace_padded_reviewer_identity(self):
+        prepared, a, b = fixture()
+        a[0]["annotator_id"] = " reviewer-a "
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            analyze_agreement(prepared, a, b)
+
+    def test_rejects_whitespace_padded_guideline_version(self):
+        prepared, a, b = fixture()
+        b[0]["guideline_version"] = " 1"
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            analyze_agreement(prepared, a, b)
+
     def test_requires_reviewer_metadata(self):
         prepared, a, b = fixture()
         del a[0]["annotator_id"]
