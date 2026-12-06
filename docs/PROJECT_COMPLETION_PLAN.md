@@ -395,3 +395,10 @@ After run [47597035643](https://github.com/Nikil-Kanthasamy/Long-term-memory-res
 The updated workflow correctly triggered a fresh push test run [47598508315](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508315) and fresh MemoryAgentBench no-call audit [47598508318](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508318). Both were in progress at the time of this checkpoint; inspect their final outcomes before treating the new head as fully validated. The prior no-call audit results above remain valid for their recorded commit and workflow version.
 
 PR #3 is open, draft, and unmerged. Its current head is `df436a0ca4941ed63d4cfbeceea0c562c50ffd5c`, base is `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`, and GitHub's compare endpoint reports 84 commits ahead / 0 behind and 165 changed files. GitHub reports it mergeable but its mergeable state is unstable while checks are running. No merge or main-branch write has occurred.
+
+
+## Exact workflow-correction commit CI result — 6 December 2026
+
+The standard CI triggered by checkout-label correction commit `df436a0ca4941ed63d4cfbeceea0c562c50ffd5c` completed successfully: [run 47598508315](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508315). Wheel build/install and unit tests passed on Python 3.11, 3.12, and 3.13; each version ran 337 tests with 56 optional PyTorch skips and zero failures. The run logs were inspected for all three jobs.
+
+The matching fresh no-call MemoryAgentBench workflow [run 47598508318](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508318) has successfully checked out the triggering integration ref under the corrected label, installed dependencies, and exported the pinned splits. At the latest inspection it was preparing primary-source chunks; later audit/preflight/validation/artifact steps were still pending. It remains preflight-only and makes no provider answer-generation calls. Await its final result and inspect its aggregate artifact before closing this follow-up.
