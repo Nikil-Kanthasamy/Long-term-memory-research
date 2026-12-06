@@ -124,6 +124,17 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ranking condition"):
             score_evidence(prepared, [annotation], [ranking])
 
+    def test_rejects_whitespace_padded_ranking_condition(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": " bm25 ", "ranked_chunk_indices": [0, 1, 2],
+        }
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            score_evidence(prepared, [annotation], [ranking])
+
     def test_rejects_non_string_prepared_qa_id(self):
         prepared, _ = fixture()
         prepared[0]["qa_pairs"][0]["qa_pair_ids"] = {"id": "q-1"}
