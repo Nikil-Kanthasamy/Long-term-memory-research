@@ -200,3 +200,13 @@ This closes the identified API-boundary defect. It does not close external revie
 - PR #2 is closed and unmerged.
 - The GitHub branches listing reports `main` as `protected: false`. The integration could not read the branch-protection endpoint (HTTP 403), so repository ruleset coverage could not be verified. The owner should verify and configure appropriate required checks/review protection in GitHub repository settings before merge; do not assume that green CI or a mergeable PR enforces review.
 - `main` remains at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`; no merge was performed.
+
+## Memory API preflight validation — 6 December 2026
+
+The public `retrieve()` path previously attempted an embedding-provider call before `MemoryStore.search()` rejected an invalid result limit. `answer()` inherited the same unnecessary provider work. Added matching positive-integer validation at the memory API boundary so invalid limits fail before embedding or answer generation. Regression tests cover zero, negative, boolean, float, and string limits for both APIs and assert that neither provider function is called.
+
+- Code commit: `1ffc3dd7f35469e7532242e6bfd68b0eb60170bb`.
+- Regression-test commit: `46fa3aecbb03c2201492643d98ee8d5f24cf7d74`.
+- Exact-head CI [run 47595465034](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47595465034) passed wheel build/install and all Python 3.11, 3.12, and 3.13 jobs.
+- Each job passed 336 tests with 56 optional PyTorch skips and zero failures.
+- No provider-backed benchmark or paid API calls were made by this validation.
