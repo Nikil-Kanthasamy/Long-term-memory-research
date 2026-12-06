@@ -69,7 +69,7 @@ For non-answerable statuses, use an empty evidence_sets array and record a short
 1. Two annotators independently label every question in a pilot spanning each primary source and context-size variant.
 2. Compare answerability labels, evidence-set completeness, and span boundaries. Resolve disagreements by discussion; a third adjudicator decides unresolved cases.
 3. Revise the guideline only on the pilot, then freeze its version before annotating the remaining evaluation questions.
-4. Report agreement separately for answerability and evidence-span selection. For spans, report exact-span agreement and token-level overlap (intersection-over-union); do not collapse these into one opaque agreement score.
+4. Keep one annotation JSONL file per annotator. Each row must include that annotator's stable `annotator_id` and the frozen `guideline_version`. Validate each file independently with `scripts/evaluate_memoryagentbench_evidence.py`, then compare the two files with `scripts/analyze_memoryagentbench_annotation_agreement.py`. The agreement tool requires distinct annotator IDs, one shared guideline version, valid labels, and identical QA-key coverage. It reports binary answerability agreement and Cohen's kappa, full status agreement, exact span-set agreement, exact evidence-set-structure agreement, and mean character-interval intersection-over-union (IoU). Character IoU is a boundary-overlap diagnostic, not token-level agreement. Pairs where either annotator selects `needs_adjudication` are counted and excluded from resolved answerability/status agreement; they still require adjudication before final labels are frozen.
 5. Keep annotator identities out of published reports. Retain local annotation files and adjudication notes outside Git.
 
 ## Retrieval metrics
@@ -79,7 +79,7 @@ Let each question have one or more alternative sufficient evidence sets. Each se
 For a retrieved top-K chunk set:
 
 - Evidence-set hit@K: 1 if at least one complete sufficient evidence set has every required span's chunk retrieved; otherwise 0.
-- Gold-span recall@K: fraction of distinct gold span chunks retrieved. When alternative evidence sets overlap, deduplicate by chunk index for this metric and report the evidence-set hit alongside it.
+- Gold-chunk recall@K: fraction of distinct gold span chunks retrieved. When alternative evidence sets overlap, deduplicate by chunk index for this metric and report the evidence-set hit alongside it.
 - Evidence-set MRR: reciprocal rank of the first K at which any complete sufficient evidence set is present; zero if no set is complete within the evaluated depth.
 - Full-context ceiling: apply the same evidence-set test to all chunks. If a gold set is not covered by the full context, flag the annotation/context inconsistency rather than scoring a retriever failure.
 
@@ -117,3 +117,18 @@ Evidence retrieval is not answer generation. A system can retrieve the right evi
 3. unsupported/stale answer diagnostics, especially for conflict resolution.
 
 Do not tune on the final held-out questions. Freeze retriever settings on context-grouped development data and preserve a separately reported held-out result.
+
+
+## Local agreement analysis command
+
+Keep both annotator files, prepared benchmark JSONL, and adjudication records in ignored local storage. After independently validating each annotator file, run:
+
+~~~bash
+python scripts/analyze_memoryagentbench_annotation_agreement.py \\
+  --prepared data/memoryagentbench/prepared.jsonl \\
+  --annotator-a data/memoryagentbench/annotations/reviewer-a.jsonl \\
+  --annotator-b data/memoryagentbench/annotations/reviewer-b.jsonl \\
+  --output data/memoryagentbench/reports/annotation-agreement.json
+~~~
+
+The command writes an owner-only aggregate report. It does not emit QA IDs, annotator IDs, evidence text, or per-question labels; it does not adjudicate disagreements or alter either original annotation file. The report's character-interval IoU compares the union of annotated character ranges per chunk for questions both annotators mark answerable. Exact evidence-set-structure agreement is reported separately so alternative sufficient sets are not silently flattened into a single success metric. Cohen's kappa is null when chance agreement is mathematically undefined (for example, when both reviewers use only one answerability class).
