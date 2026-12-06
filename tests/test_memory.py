@@ -25,6 +25,26 @@ class RememberFailureTests(unittest.TestCase):
         self.assertEqual(len(turns), 1)
         self.assertIn("raw turn retained", captured.output[0])
 
+    def test_retrieve_rejects_invalid_limits_before_embedding(self):
+        for limit in (0, -1, True, 1.5, "2"):
+            with self.subTest(limit=limit):
+                with patch("src.ltm.memory.embed") as embed_mock:
+                    with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                        from src.ltm.memory import retrieve
+                        retrieve(self.store, "alice", "question", limit=limit)
+                    embed_mock.assert_not_called()
+
+    def test_answer_rejects_invalid_limits_before_embedding_or_generation(self):
+        for limit in (0, -1, True, 1.5, "2"):
+            with self.subTest(limit=limit):
+                with patch("src.ltm.memory.embed") as embed_mock, patch(
+                    "src.ltm.memory.generate"
+                ) as generate_mock:
+                    with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                        answer(self.store, "alice", "question", limit=limit)
+                    embed_mock.assert_not_called()
+                    generate_mock.assert_not_called()
+
     def test_answer_prompt_delimits_retrieved_content_as_untrusted_data(self):
         self.store.add_memory(
             "alice",
