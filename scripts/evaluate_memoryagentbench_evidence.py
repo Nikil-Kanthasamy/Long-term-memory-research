@@ -23,6 +23,8 @@ VALID_TEMPORAL_ROLES = {"current", "superseded", "context_only"}
 
 
 def _qa_id(pair):
+    if not isinstance(pair, dict):
+        raise ValueError("prepared QA pair must be a JSON object")
     value = pair.get("qa_pair_id", pair.get("qa_pair_ids"))
     if value is None:
         raise ValueError("prepared QA pair is missing qa_pair_id metadata")
@@ -30,17 +32,24 @@ def _qa_id(pair):
 
 
 def _identity(record):
+    if not isinstance(record, dict):
+        raise ValueError("annotation/ranking record must be a JSON object")
     return tuple(record.get(field) for field in IDENTITY_FIELDS)
 
 
 def build_prepared_index(prepared_rows):
     index = {}
     for context in prepared_rows:
+        if not isinstance(context, dict):
+            raise ValueError("prepared context must be a JSON object")
         chunks = context.get("chunks")
         if (not isinstance(chunks, list) or not chunks
                 or not all(isinstance(chunk, str) for chunk in chunks)):
             raise ValueError("prepared context must contain a non-empty string chunks list")
-        for pair in context.get("qa_pairs", []):
+        qa_pairs = context.get("qa_pairs", [])
+        if not isinstance(qa_pairs, list):
+            raise ValueError("prepared context qa_pairs must be a list")
+        for pair in qa_pairs:
             key = (
                 context.get("split"), context.get("source"),
                 context.get("context_index"), _qa_id(pair),
@@ -56,6 +65,8 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
     prepared = build_prepared_index(prepared_rows)
     seen = set()
     for annotation in annotations:
+        if not isinstance(annotation, dict):
+            raise ValueError("annotation must be a JSON object")
         key = _identity(annotation)
         if annotation.get("dataset_revision") != dataset_revision:
             raise ValueError(f"dataset_revision mismatch for {key}")
@@ -76,11 +87,16 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
             raise ValueError(f"answerable annotation has no evidence sets: {key}")
         if status != "answerable" and evidence_sets:
             raise ValueError(f"non-answerable annotation must have empty evidence_sets: {key}")
-        if status != "answerable" and not annotation.get("reason_code"):
+        if status != "answerable" and (
+            not isinstance(annotation.get("reason_code"), str)
+            or not annotation["reason_code"].strip()
+        ):
             raise ValueError(f"non-answerable annotation needs reason_code: {key}")
 
         set_ids = set()
         for evidence_set in evidence_sets:
+            if not isinstance(evidence_set, dict):
+                raise ValueError(f"evidence set must be a JSON object for {key}")
             set_id = evidence_set.get("set_id")
             if not isinstance(set_id, str) or not set_id or set_id in set_ids:
                 raise ValueError(f"missing or duplicate evidence set id for {key}")
@@ -90,6 +106,8 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
                 raise ValueError(f"evidence set has no spans for {key}")
             span_keys = set()
             for span in spans:
+                if not isinstance(span, dict):
+                    raise ValueError(f"evidence span must be a JSON object for {key}")
                 chunk_index = span.get("chunk_index")
                 start = span.get("start_char")
                 end = span.get("end_char")
@@ -153,6 +171,8 @@ def score_evidence(
     prepared = build_prepared_index(prepared_rows)
     ranking_map = {}
     for ranking in rankings:
+        if not isinstance(ranking, dict):
+            raise ValueError("ranking must be a JSON object")
         key = _identity(ranking)
         if ranking.get("dataset_revision") != dataset_revision:
             raise ValueError(f"ranking dataset_revision mismatch for {key}")
