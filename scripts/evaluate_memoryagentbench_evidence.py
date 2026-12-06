@@ -207,8 +207,9 @@ def score_evidence(
         indices = ranking.get("ranked_chunk_indices")
         if key not in prepared:
             raise ValueError(f"ranking does not match a prepared QA pair: {key}")
-        if not isinstance(condition, str) or not condition.strip():
-            raise ValueError("ranking condition must be a non-empty string")
+        if (not isinstance(condition, str) or not condition.strip()
+                or condition != condition.strip()):
+            raise ValueError("ranking condition must be a trimmed, non-empty string")
         if not isinstance(indices, list):
             raise ValueError(f"ranked_chunk_indices must be a list for {key}")
         chunk_count = len(prepared[key][0]["chunks"])
