@@ -67,6 +67,29 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ranking dataset_revision mismatch"):
             score_evidence(prepared, [annotation], [ranking])
 
+
+    def test_rejects_non_object_annotation(self):
+        prepared, _ = fixture()
+        with self.assertRaisesRegex(ValueError, "annotation must be a JSON object"):
+            validate_annotations(prepared, ["not-an-object"])
+
+    def test_rejects_non_object_evidence_set(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"] = ["not-an-object"]
+        with self.assertRaisesRegex(ValueError, "evidence set must be a JSON object"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_non_object_evidence_span(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["spans"] = ["not-an-object"]
+        with self.assertRaisesRegex(ValueError, "evidence span must be a JSON object"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_non_object_ranking(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "ranking must be a JSON object"):
+            score_evidence(prepared, [annotation], ["not-an-object"])
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
