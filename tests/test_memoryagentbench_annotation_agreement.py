@@ -72,6 +72,20 @@ class AnnotationAgreementTests(unittest.TestCase):
         self.assertNotIn("reviewer-a", serialized)
         self.assertNotIn("q-1", serialized)
 
+
+    def test_cohen_kappa_is_null_when_only_one_answerability_class_is_used(self):
+        prepared, a, b = fixture()
+        for rows in (a, b):
+            rows[1]["annotation_status"] = "answerable"
+            rows[1]["evidence_sets"] = [{
+                "set_id": "primary",
+                "spans": [{"chunk_index": 0, "start_char": 0, "end_char": 5}],
+            }]
+            rows[1].pop("reason_code", None)
+        report = analyze_agreement(prepared, a, b)
+        self.assertEqual(report["answerability"]["exact_agreement"], 1.0)
+        self.assertIsNone(report["answerability"]["cohen_kappa"])
+
     def test_reports_span_overlap_for_different_boundaries(self):
         prepared, a, b = fixture()
         b[0]["evidence_sets"][0]["spans"][0]["end_char"] = 10
