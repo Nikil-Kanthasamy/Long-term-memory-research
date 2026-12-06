@@ -386,3 +386,12 @@ The previously running no-call audit [workflow run 47597035643](https://github.c
 **Structural audit:** Accurate_Retrieval export contains 2,000 QA IDs, 1,500 primary-source questions, 500 excluded-source questions, and 6,484 source turns; Conflict_Resolution contains 800 QA IDs and 800 primary-source questions. Both structural reports have empty warnings arrays. No provider answer-generation calls were made, and no official answer score was produced.
 
 **Follow-up:** the checkout step is mislabeled "Check out research branch" although the workflow correctly checks out the triggering integration ref. Correct the label in a later workflow-only commit. The standard CI and PR status must be rechecked against the current head separately. Human evidence annotation, human content ratings, legal/license and dataset-rights review, provider budget authorization, deployment/security sign-off, branch protection, and owner PR approval remain open.
+
+
+## Post-preflight workflow correction and current head — 6 December 2026
+
+After run [47597035643](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47597035643) completed and its aggregate artifact was inspected, corrected the misleading checkout step name from "Check out research branch" to "Check out repository branch" in `.github/workflows/memoryagentbench-audit.yml`. This is label-only; checkout behavior was already correct. The correction is commit `df436a0ca4941ed63d4cfbeceea0c562c50ffd5c` on the integration branch.
+
+The updated workflow correctly triggered a fresh push test run [47598508315](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508315) and fresh MemoryAgentBench no-call audit [47598508318](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47598508318). Both were in progress at the time of this checkpoint; inspect their final outcomes before treating the new head as fully validated. The prior no-call audit results above remain valid for their recorded commit and workflow version.
+
+PR #3 is open, draft, and unmerged. Its current head is `df436a0ca4941ed63d4cfbeceea0c562c50ffd5c`, base is `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`, and GitHub's compare endpoint reports 84 commits ahead / 0 behind and 165 changed files. GitHub reports it mergeable but its mergeable state is unstable while checks are running. No merge or main-branch write has occurred.
