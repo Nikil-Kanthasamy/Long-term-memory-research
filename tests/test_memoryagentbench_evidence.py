@@ -90,6 +90,19 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ranking must be a JSON object"):
             score_evidence(prepared, [annotation], ["not-an-object"])
 
+
+    def test_rejects_malformed_identity_field_types(self):
+        prepared, annotation = fixture()
+        annotation["context_index"] = True
+        with self.assertRaisesRegex(ValueError, "context_index"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_unhashable_annotation_status(self):
+        prepared, annotation = fixture()
+        annotation["annotation_status"] = ["answerable"]
+        with self.assertRaisesRegex(ValueError, "invalid annotation_status"):
+            validate_annotations(prepared, [annotation])
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
