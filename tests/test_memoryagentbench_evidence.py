@@ -103,6 +103,34 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid annotation_status"):
             validate_annotations(prepared, [annotation])
 
+
+    def test_rejects_non_string_prepared_qa_id(self):
+        prepared, _ = fixture()
+        prepared[0]["qa_pairs"][0]["qa_pair_ids"] = {"id": "q-1"}
+        with self.assertRaisesRegex(ValueError, "qa_pair_id must be a non-empty string"):
+            validate_annotations(prepared, [])
+
+    def test_rejects_malformed_prepared_context_identity(self):
+        prepared, _ = fixture()
+        prepared[0]["context_index"] = True
+        with self.assertRaisesRegex(ValueError, "context_index"):
+            validate_annotations(prepared, [])
+
+    def test_rejects_unhashable_temporal_role(self):
+        prepared, annotation = fixture()
+        annotation["split"] = "Conflict_Resolution"
+        prepared[0]["split"] = "Conflict_Resolution"
+        annotation["evidence_sets"][0]["spans"][0]["temporal_role"] = ["current"]
+        annotation["evidence_sets"][0]["spans"][1]["temporal_role"] = "current"
+        with self.assertRaisesRegex(ValueError, "temporal_role"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_blank_evidence_set_id(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["set_id"] = "  "
+        with self.assertRaisesRegex(ValueError, "evidence set id"):
+            validate_annotations(prepared, [annotation])
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
