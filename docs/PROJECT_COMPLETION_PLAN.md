@@ -363,3 +363,13 @@ This is the newest status snapshot and supersedes the head SHA, ahead/behind cou
 - Standard CI exact-head run [47597040426](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47597040426) passed. The preceding full matrix verified 337 tests per Python 3.11, 3.12, and 3.13 job, with 56 optional PyTorch skips per job and no failures.
 
 **Decision remains unchanged:** engineering CI is green; the dedicated no-call benchmark audit is not yet complete; human annotation/ratings, provider-budget approval, licensing and dataset-rights review, deployment/security sign-off, and owner approval remain release gates.
+
+## PR and governance refresh — 6 December 2026
+
+- PR #3 description was rewritten to remove stale branch SHAs, commit counts, test totals, and outdated benchmark status. It now records head `9f0ff5ae14936a41eaeb4c3b1be752ff24a278b0`, base `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`, 80 commits ahead / 0 behind, and 165 changed files. PR remains draft and unmerged.
+- Rechecked PR reviews, inline review threads, and conversation comments: all are empty. No independent review or approval has been recorded.
+- Rechecked branch metadata and repository rulesets: all listed branches (`main`, research, integration, and assessment) report `protected=false`; the rulesets endpoint returns an empty list. Required review/check protection is therefore not configured through repository rulesets in this inspection. Enable appropriate protections before merge.
+- The last completed standard matrix is run [47597040426](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47597040426), on parent commit `4452f75f0520d478a530acf4178f48b1192a1a85`; the current head's intervening commits are documentation-only. All three Python-version jobs succeeded. The full test logs recorded 337 passing tests and 56 optional PyTorch skips per job.
+- The MemoryAgentBench no-call audit [47597035643](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47597035643) remains active at this check: preflight is in progress, and downstream report validation/summary/artifact steps are pending. The run is on parent commit `4452f75f0520d478a530acf4178f48b1192a1a85`, not the current docs-only head. GitHub has not provided the active job log; cause of delay remains unknown.
+
+**Governance decision:** no merge until owner review, independent research validation, licensing/dataset-rights review, deployment/security sign-off, and branch protection are complete.
