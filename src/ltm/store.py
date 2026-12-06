@@ -325,6 +325,7 @@ class MemoryStore:
             return {"memories_deleted": int(memory_count), "turns_deleted": int(turn_count)}
 
     def search_turns(self, user_id, query, limit=5):
+        _validate_limit(limit)
         query_terms = set(_terms(query))
         with self.connect() as db:
             rows = db.execute("SELECT * FROM turns WHERE user_id=? ORDER BY id DESC",
@@ -340,6 +341,7 @@ class MemoryStore:
         return sorted(found, key=lambda x: x["score"], reverse=True)[:limit]
 
     def search(self, user_id, query, query_embedding=None, limit=5, as_of=None, mode="hybrid", include_superseded=False):
+        _validate_limit(limit)
         if mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
         if mode == "semantic" and query_embedding is None:
@@ -380,6 +382,12 @@ class MemoryStore:
                 row["score"] = score
                 results.append(row)
         return sorted(results, key=lambda x: x["score"], reverse=True)[:limit]
+
+def _validate_limit(limit):
+    """Reject invalid result limits instead of applying surprising Python slicing."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("limit must be a positive integer")
+
 
 def _terms(text):
     """Tokenize with conservative morphology and a few transparent paraphrase aliases.
