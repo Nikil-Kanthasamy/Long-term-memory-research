@@ -44,7 +44,7 @@ The operator validates the returned ratings against the private manifest:
 python -m src.ltm.cli content rate \
   --ratings completed-ratings.csv \
   --manifest results/content-eval/manifest.jsonl \
-  --output results/content-ratings-summary.json \\
+  --output results/content-ratings-summary.json \
   --adjudications completed-adjudications.csv
 ```
 
