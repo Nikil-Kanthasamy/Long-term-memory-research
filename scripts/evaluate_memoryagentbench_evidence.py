@@ -26,9 +26,9 @@ def _qa_id(pair):
     if not isinstance(pair, dict):
         raise ValueError("prepared QA pair must be a JSON object")
     value = pair.get("qa_pair_id", pair.get("qa_pair_ids"))
-    if value is None:
-        raise ValueError("prepared QA pair is missing qa_pair_id metadata")
-    return str(value)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("prepared QA pair qa_pair_id must be a non-empty string")
+    return value
 
 
 def _identity(record):
@@ -49,6 +49,16 @@ def build_prepared_index(prepared_rows):
     for context in prepared_rows:
         if not isinstance(context, dict):
             raise ValueError("prepared context must be a JSON object")
+        split = context.get("split")
+        source = context.get("source")
+        context_index = context.get("context_index")
+        if not isinstance(split, str) or not split.strip():
+            raise ValueError("prepared context split must be a non-empty string")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("prepared context source must be a non-empty string")
+        if (isinstance(context_index, bool) or not isinstance(context_index, int)
+                or context_index < 0):
+            raise ValueError("prepared context context_index must be a non-negative integer")
         chunks = context.get("chunks")
         if (not isinstance(chunks, list) or not chunks
                 or not all(isinstance(chunk, str) for chunk in chunks)):
@@ -58,8 +68,7 @@ def build_prepared_index(prepared_rows):
             raise ValueError("prepared context qa_pairs must be a list")
         for pair in qa_pairs:
             key = (
-                context.get("split"), context.get("source"),
-                context.get("context_index"), _qa_id(pair),
+                split, source, context_index, _qa_id(pair),
             )
             if key in index:
                 raise ValueError(f"duplicate prepared QA identity: {key}")
@@ -105,7 +114,7 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
             if not isinstance(evidence_set, dict):
                 raise ValueError(f"evidence set must be a JSON object for {key}")
             set_id = evidence_set.get("set_id")
-            if not isinstance(set_id, str) or not set_id or set_id in set_ids:
+            if not isinstance(set_id, str) or not set_id.strip() or set_id in set_ids:
                 raise ValueError(f"missing or duplicate evidence set id for {key}")
             set_ids.add(set_id)
             spans = evidence_set.get("spans")
@@ -125,13 +134,16 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
                         or isinstance(end, bool) or not isinstance(end, int)
                         or not 0 <= start < end <= len(chunks[chunk_index])):
                     raise ValueError(f"invalid character offsets for {key}")
-                if span.get("role") not in (None, "supporting"):
+                role = span.get("role")
+                if role is not None and role != "supporting":
                     raise ValueError(f"unsupported span role for {key}")
                 span_key = (chunk_index, start, end)
                 if span_key in span_keys:
                     raise ValueError(f"duplicate span in evidence set for {key}")
+                temporal_role = span.get("temporal_role")
                 if (key[0] == "Conflict_Resolution"
-                        and span.get("temporal_role") not in VALID_TEMPORAL_ROLES):
+                        and (not isinstance(temporal_role, str)
+                             or temporal_role not in VALID_TEMPORAL_ROLES)):
                     raise ValueError(
                         f"FactConsolidation span requires valid temporal_role for {key}"
                     )
