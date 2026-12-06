@@ -1,5 +1,8 @@
 name: joint-span analysis tests
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
