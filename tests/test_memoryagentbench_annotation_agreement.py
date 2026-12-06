@@ -1,0 +1,115 @@
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from analyze_memoryagentbench_annotation_agreement import analyze_agreement
+from evaluate_memoryagentbench_evidence import PINNED_DATASET_REVISION
+
+
+def fixture():
+    prepared = [{
+        "split": "Accurate_Retrieval",
+        "source": "eventqa_demo",
+        "context_index": 0,
+        "chunks": ["alpha support.", "other support."],
+        "qa_pairs": [
+            {"qa_pair_ids": "q-1", "question": "why?"},
+            {"qa_pair_ids": "q-2", "question": "when?"},
+            {"qa_pair_ids": "q-3", "question": "who?"},
+        ],
+    }]
+
+    def row(qa_id, annotator, status, spans=None):
+        return {
+            "split": "Accurate_Retrieval",
+            "source": "eventqa_demo",
+            "context_index": 0,
+            "qa_pair_id": qa_id,
+            "dataset_revision": PINNED_DATASET_REVISION,
+            "annotation_status": status,
+            "evidence_sets": (
+                [{"set_id": "primary", "spans": spans or [
+                    {"chunk_index": 0, "start_char": 0, "end_char": 5}
+                ]}]
+                if status == "answerable" else []
+            ),
+            "reason_code": "missing_fact" if status != "answerable" else None,
+            "annotator_id": annotator,
+            "guideline_version": "1",
+        }
+
+    a = [
+        row("q-1", "reviewer-a", "answerable"),
+        row("q-2", "reviewer-a", "insufficient_context"),
+        row("q-3", "reviewer-a", "needs_adjudication"),
+    ]
+    b = [
+        row("q-1", "reviewer-b", "answerable"),
+        row("q-2", "reviewer-b", "ambiguous"),
+        row("q-3", "reviewer-b", "answerable"),
+    ]
+    return prepared, a, b
+
+
+class AnnotationAgreementTests(unittest.TestCase):
+    def test_reports_aggregate_agreement_and_excludes_unresolved_pairs(self):
+        prepared, a, b = fixture()
+        report = analyze_agreement(prepared, a, b)
+        self.assertEqual(report["questions_labeled_by_both"], 3)
+        self.assertEqual(report["resolved_questions"], 2)
+        self.assertEqual(report["pairs_requiring_adjudication"], 1)
+        self.assertEqual(report["answerability"]["exact_agreement"], 1.0)
+        self.assertIsNone(report["answerability"]["cohen_kappa"])
+        self.assertEqual(report["annotation_status"]["exact_agreement"], 0.5)
+        self.assertEqual(report["evidence_spans"]["exact_span_set_agreement"], 1.0)
+        self.assertEqual(
+            report["evidence_spans"]["exact_evidence_set_structure_agreement"], 1.0
+        )
+        self.assertEqual(report["evidence_spans"]["mean_character_interval_iou"], 1.0)
+        serialized = str(report)
+        self.assertNotIn("reviewer-a", serialized)
+        self.assertNotIn("q-1", serialized)
+
+    def test_reports_span_overlap_for_different_boundaries(self):
+        prepared, a, b = fixture()
+        b[0]["evidence_sets"][0]["spans"][0]["end_char"] = 10
+        report = analyze_agreement(prepared, a, b)
+        self.assertEqual(report["evidence_spans"]["exact_span_set_agreement"], 0.0)
+        self.assertEqual(report["evidence_spans"]["mean_character_interval_iou"], 0.5)
+
+    def test_requires_matching_qa_coverage(self):
+        prepared, a, b = fixture()
+        b.pop()
+        with self.assertRaisesRegex(ValueError, "exactly the same QA identities"):
+            analyze_agreement(prepared, a, b)
+
+    def test_requires_distinct_annotator_ids(self):
+        prepared, a, b = fixture()
+        for row in b:
+            row["annotator_id"] = "reviewer-a"
+        with self.assertRaisesRegex(ValueError, "different annotator IDs"):
+            analyze_agreement(prepared, a, b)
+
+    def test_requires_same_guideline_version(self):
+        prepared, a, b = fixture()
+        b[0]["guideline_version"] = "2"
+        with self.assertRaisesRegex(ValueError, "same guideline_version"):
+            analyze_agreement(prepared, a, b)
+
+    def test_requires_one_annotator_per_file(self):
+        prepared, a, b = fixture()
+        a[0]["annotator_id"] = "reviewer-other"
+        with self.assertRaisesRegex(ValueError, "exactly one annotator_id"):
+            analyze_agreement(prepared, a, b)
+
+    def test_requires_reviewer_metadata(self):
+        prepared, a, b = fixture()
+        del a[0]["annotator_id"]
+        with self.assertRaisesRegex(ValueError, "annotator_id"):
+            analyze_agreement(prepared, a, b)
+
+
+if __name__ == "__main__":
+    unittest.main()
