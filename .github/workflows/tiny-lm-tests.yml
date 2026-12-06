@@ -1,5 +1,8 @@
 name: tiny LM model tests
 
+permissions:
+  contents: read
+
 # Avoid burning duplicate CPU time when several commits land close together.
 concurrency:
   group: tiny-lm-${{ github.ref }}
