@@ -178,3 +178,16 @@ A review of all nine GitHub Actions workflows found four workflows without an ex
 - `main` remains unchanged at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`.
 
 This change narrows the GitHub Actions token available to these jobs. It does not replace repository-level Actions settings, branch protection, external security review, or owner approval. No branch was merged and no provider-backed benchmark calls were made.
+
+
+## Retrieval API input validation — 6 December 2026
+
+Code review found that `MemoryStore.search()` and `MemoryStore.search_turns()` accepted invalid result limits. Zero returned no results, negative values produced surprising Python-slice behavior, and non-integer values raised inconsistent exceptions. Both public retrieval methods now reject booleans, non-integers, zero, and negative limits with a consistent `ValueError` stating that the limit must be a positive integer. Added regression tests for both APIs.
+
+- Code commit: `0633d1ea684ffd8a1700ee64cc47c482bd1fb56e`.
+- Regression-test commit: `348c7784f0dbc857b042d60e288fd9ff99098d85`.
+- Exact PR-head CI [run 47595119121](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47595119121) passed wheel build/install and all three Python jobs.
+- Each Python 3.11, 3.12, and 3.13 job passed 334 tests with 56 optional PyTorch skips and no failures.
+- The change is isolated to retrieval argument validation; default valid limits and ranking behavior are unchanged.
+
+This closes the identified API-boundary defect. It does not close external review, release, or benchmark-quality gates.
