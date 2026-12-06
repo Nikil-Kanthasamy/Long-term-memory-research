@@ -104,6 +104,26 @@ class EvidenceAnnotationTests(unittest.TestCase):
             validate_annotations(prepared, [annotation])
 
 
+    def test_rejects_duplicate_prepared_context_identity(self):
+        prepared, _ = fixture()
+        duplicate = dict(prepared[0])
+        duplicate["qa_pairs"] = [
+            {"qa_pair_ids": "q-2", "question": "another question"}
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate prepared context identity"):
+            validate_annotations(prepared + [duplicate], [])
+
+    def test_rejects_blank_ranking_condition(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "  ", "ranked_chunk_indices": [0, 1, 2],
+        }
+        with self.assertRaisesRegex(ValueError, "ranking condition"):
+            score_evidence(prepared, [annotation], [ranking])
+
     def test_rejects_non_string_prepared_qa_id(self):
         prepared, _ = fixture()
         prepared[0]["qa_pairs"][0]["qa_pair_ids"] = {"id": "q-1"}
