@@ -1,5 +1,8 @@
 name: tiny LM WikiText-2 training pilot
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
 
