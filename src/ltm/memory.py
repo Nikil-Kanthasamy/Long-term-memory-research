@@ -94,7 +94,14 @@ def remember(store, user_id, text, embedding_fn=embed):
             continue
     return turn_id, saved
 
+def _validate_limit(limit):
+    """Reject invalid result limits before any embedding/provider work."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("limit must be a positive integer")
+
+
 def retrieve(store, user_id, query, limit=5):
+    _validate_limit(limit)
     try:
         vector = embed(query)
     except Exception:
