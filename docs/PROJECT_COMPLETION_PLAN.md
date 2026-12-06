@@ -451,3 +451,9 @@ The evidence scorer also now rejects duplicate top-K cutoffs and invalid cutoff 
 
 
 The agreement analyzer's undefined-kappa edge case is now explicitly tested: Cohen's kappa is reported as null when both reviewers use only one answerability class, while perfect agreement across both classes reports 1.0. The expanded suite passed exact-head push CI [47601131262](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47601131262) and PR CI [47601136108](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47601136108): **361 tests, 0 failures, 56 optional PyTorch skips** on each of Python 3.11, 3.12, and 3.13.
+
+## Annotation agreement metadata validation follow-up — 6 December 2026
+
+A final review of the two-reviewer agreement utility found that reviewer IDs and guideline versions were checked for non-empty values but whitespace-padded values were still accepted. This could allow visually identical reviewer identifiers (for example, `reviewer-a` and ` reviewer-a `) to be treated as distinct. The utility now requires both metadata fields to be trimmed, non-empty strings, with regression tests for padded reviewer IDs and guideline versions. This is a fail-closed metadata-integrity check; it does not alter labels or claim that human annotation has occurred.
+
+The code and tests are on the integration branch after the last verified 361-test head. Exact-head CI must finish successfully before this follow-up is considered validated. Human reviewers must still annotate independently, resolve disagreements, and freeze adjudicated labels; tooling alone cannot satisfy that research gate.
