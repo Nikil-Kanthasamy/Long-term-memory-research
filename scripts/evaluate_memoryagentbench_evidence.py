@@ -34,7 +34,14 @@ def _qa_id(pair):
 def _identity(record):
     if not isinstance(record, dict):
         raise ValueError("annotation/ranking record must be a JSON object")
-    return tuple(record.get(field) for field in IDENTITY_FIELDS)
+    key = tuple(record.get(field) for field in IDENTITY_FIELDS)
+    if any(not isinstance(key[index], str) or not key[index].strip()
+           for index in (0, 1, 3)):
+        raise ValueError("split, source, and qa_pair_id must be non-empty strings")
+    if (isinstance(key[2], bool) or not isinstance(key[2], int)
+            or key[2] < 0):
+        raise ValueError("context_index must be a non-negative integer")
+    return key
 
 
 def build_prepared_index(prepared_rows):
@@ -76,7 +83,7 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
         if key not in prepared:
             raise ValueError(f"annotation does not match a prepared QA pair: {key}")
         status = annotation.get("annotation_status")
-        if status not in VALID_STATUSES:
+        if not isinstance(status, str) or status not in VALID_STATUSES:
             raise ValueError(f"invalid annotation_status for {key}")
         context, _ = prepared[key]
         chunks = context["chunks"]
