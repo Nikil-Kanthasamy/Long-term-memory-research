@@ -2,7 +2,7 @@
 
 **Project:** Long-Term Memory Model with content-creation integration  
 **Working branch:** `research/long-term-memory-starter`  
-**Status reviewed:** 5 December 2026  
+**Status reviewed:** 6 December 2026  
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
@@ -325,3 +325,17 @@ The following updates supersede earlier branch-head and test-count snapshots whe
 ## Memory API preflight validation — 6 December 2026
 
 The public `retrieve()` and `answer()` APIs now reject invalid result limits before embedding or answer-generation provider calls. Tests cover zero, negative, boolean, float, and string limits and verify no provider calls occur for invalid input. Exact-head standard CI [run 47595465034](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47595465034) passed wheel build/install and 336 tests on each of Python 3.11, 3.12, and 3.13 (56 optional PyTorch tests skipped per job; zero failures). This is a local API correctness/cost guard, not evidence of benchmark quality or production readiness.
+
+
+## Integration and research audit refresh — 6 December 2026
+
+This section supersedes earlier integration-head and test-count snapshots above.
+
+- **Current curated integration head:** `940840a01256187a667f5a03acb91d6085a84312` on `integration/research-audit-2026-12-05`. PR #3 remains open and draft, compares 72 commits ahead / 0 behind its `main` base, and contains 165 changed files. GitHub currently reports the PR as mergeable/clean. It has no submitted reviews, review threads, or PR comments. No merge has been performed; `main` remains unchanged.
+- **MemoryAgentBench summary rendering:** corrected the audit workflow's GitHub step-summary writer to emit actual newline characters rather than literal backslash-n sequences. The fix is committed in `48f74382334341d3836185a94f36e708bd95f951`. Standard CI passed on the resulting tree. The dedicated MemoryAgentBench audit workflow has not yet been rerun against this correction.
+- **Content-review CSV compatibility:** changed both ratings and adjudications CSV readers to accept UTF-8 BOM files, and added a regression test. The final fixture correction is in the current head. Exact-head standard CI [run 47596851441](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47596851441) passed **337 tests on each of Python 3.11, 3.12, and 3.13**, with 56 optional PyTorch skips per job and zero failures. A second run [47596856246](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47596856246) also completed successfully.
+- **Research-method review:** the MemoryAgentBench scorer enforces prepared-question coverage, paired conditions, context-group bootstrap units, and aggregate-only paired score artifacts. The evidence evaluator validates pinned dataset revision, QA identity, span offsets, and complete multi-hop evidence sets. These are implementation/protocol checks; no human evidence annotations or full provider-backed answer evaluation have been completed.
+- **Content-quality review:** the current CLI validator supports matched case-level comparisons, bootstrap intervals, reviewer agreement diagnostics including unweighted and quadratic-weighted Cohen's kappa, and separately recorded adjudications. The older standalone `scripts/analyze_content_eval.py` remains a simpler descriptive pilot analyzer; documentation should distinguish the legacy pilot script from the current CLI workflow to avoid implying that they calculate the same statistics.
+- **Release/governance gates remain open:** human content ratings; independent evidence annotation and adjudication; explicit provider budget approval before any full MemoryAgentBench generation; software-license selection; embedded third-party source-passage rights review; external installation/deployment walkthrough; final deployment-specific security review; owner review and approval before merge. No paid provider calls were made.
+
+**Current decision:** engineering and CI are in good shape for a reviewed research integration, but the project is not research-complete, release-approved, or production-certified. Green unit tests do not close the human, legal, provider-budget, or deployment-review gates.
