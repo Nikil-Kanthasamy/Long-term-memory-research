@@ -94,7 +94,8 @@ class AnnotationAgreementTests(unittest.TestCase):
 
     def test_requires_same_guideline_version(self):
         prepared, a, b = fixture()
-        for row in b:\n            row["guideline_version"] = "2"
+        for row in b:
+            row["guideline_version"] = "2"
         with self.assertRaisesRegex(ValueError, "same guideline_version"):
             analyze_agreement(prepared, a, b)
 
