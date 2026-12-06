@@ -6,7 +6,7 @@ Compare drafts from the same brief under three conditions:
 
 1. **no_memory** — memory retrieval is disabled.
 2. **memory** — user-scoped long-term memories are supplied as reference context.
-3. **memory_plus_review** — a memory-assisted draft receives a separate advisory editorial review. The draft is not edited by that review.
+3. **memory_plus_review** — a memory-assisted draft receives a separate advisory editorial review. The review is applied through a separate revision step; the reviewer-facing draft is the revised result. The operator-only manifest retains the review metadata and the pre-review draft path.
 
 The harness does not assign quality scores automatically. It creates draft artifacts, a private provenance manifest, and a human-rating CSV template. Draft filenames use blind IDs only, and the rating rows are shuffled with a reproducible seed. Keep the manifest private because it maps blind IDs to conditions and memory provenance.
 
