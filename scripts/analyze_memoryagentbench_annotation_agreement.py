@@ -35,10 +35,16 @@ def _reviewer_metadata(rows, label):
             raise ValueError(f"{label} annotation must be a JSON object")
         annotator = row.get("annotator_id")
         guideline = row.get("guideline_version")
-        if not isinstance(annotator, str) or not annotator.strip():
-            raise ValueError(f"{label} annotator_id must be a non-empty string")
-        if not isinstance(guideline, str) or not guideline.strip():
-            raise ValueError(f"{label} guideline_version must be a non-empty string")
+        if (not isinstance(annotator, str) or not annotator.strip()
+                or annotator != annotator.strip()):
+            raise ValueError(
+                f"{label} annotator_id must be a trimmed, non-empty string"
+            )
+        if (not isinstance(guideline, str) or not guideline.strip()
+                or guideline != guideline.strip()):
+            raise ValueError(
+                f"{label} guideline_version must be a trimmed, non-empty string"
+            )
         annotators.add(annotator)
         guidelines.add(guideline)
     if len(annotators) != 1:
