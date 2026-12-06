@@ -165,3 +165,16 @@ The earlier artifact 15947609644 remains in GitHub Actions artifact storage unti
 The sanitizer-hardened full CPU/PyTorch workflow [run 47557251696](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251696) passed all 40 steps. Artifact 15948956160 was downloaded and inspected: 43 JSON files; no checkpoints/weights, logs, raw QA/dialogue/memory text, or per-question rank maps. The aggregate numeric relevant-memory metrics remain available. SHA-256: `c356d0307a98b75a9ad4d4f080233277b2c7b0534451f097c3efd5804806b026`.
 
 The run confirms TinyLM remains below the answer-generation gate: exact free-generation accuracy is zero in the tested synthetic and unseen-fact QA conditions, even where retrieval found gold evidence. LongMemEval full-session BM25 retrieval (500 questions) is strong (MRR 0.90635; recall@10 0.982), but this is retrieval-only. Oracle-evidence span selection averaged 0.0333 exact-span accuracy over three seeds. Keep TinyLM experimental; do not promote it to the production/default generator.
+
+
+## Workflow token-permission hardening — 6 December 2026
+
+A review of all nine GitHub Actions workflows found four workflows without an explicit token-permission declaration: `.github/workflows/tests.yml`, `joint-span-analysis-tests.yml`, `tiny-lm-tests.yml`, and `tiny-lm-training-pilot.yml`. These workflows do not require repository write access. Added top-level least-privilege permissions (`contents: read`) to each. The other five workflows already declared `contents: read`.
+
+- Updated integration branch head: `6ecb579e15a6a356bb709b3dd0e3fb78415dde9a`.
+- Exact-head standard CI: [run 47594969497](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47594969497) passed wheel build/install and all three Python jobs (3.11, 3.12, 3.13).
+- Each Python job passed 332 tests with 56 optional PyTorch tests skipped; no failures.
+- PR #3 remains open, draft, mergeable, and unreviewed; it now compares 58 commits ahead / 0 behind `main`, with 165 changed files.
+- `main` remains unchanged at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`.
+
+This change narrows the GitHub Actions token available to these jobs. It does not replace repository-level Actions settings, branch protection, external security review, or owner approval. No branch was merged and no provider-backed benchmark calls were made.
