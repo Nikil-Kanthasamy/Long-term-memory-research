@@ -373,12 +373,12 @@ class ContentEvaluationTests(unittest.TestCase):
             manifest = Path(tmp) / "manifest.jsonl"
             manifest.write_text(json.dumps({
                 "blind_draft_id": "D1", "case_id": "case-a", "condition": "memory"
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             ratings = Path(tmp) / "ratings.csv"
             fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
             row = ["reviewer-1", "D1", *["4"] * len(RATING_FIELDS)]
             ratings.write_text(
-                "\\ufeff" + ",".join(fields) + "\\n" + ",".join(row) + "\\n",
+                "\ufeff" + ",".join(fields) + "\n" + ",".join(row) + "\n",
                 encoding="utf-8",
             )
             adjudications = Path(tmp) / "adjudications.csv"
@@ -388,8 +388,8 @@ class ContentEvaluationTests(unittest.TestCase):
             ]
             adjudication_row = ["D1", "relevance", "4", "adjudicator-1", "2026-12-06", "Reviewed"]
             adjudications.write_text(
-                "\\ufeff" + ",".join(adjudication_fields) + "\\n"
-                + ",".join(adjudication_row) + "\\n",
+                "\ufeff" + ",".join(adjudication_fields) + "\n"
+                + ",".join(adjudication_row) + "\n",
                 encoding="utf-8",
             )
             report = validate_content_ratings(
