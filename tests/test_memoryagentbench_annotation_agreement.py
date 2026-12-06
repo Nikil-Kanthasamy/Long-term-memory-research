@@ -61,7 +61,7 @@ class AnnotationAgreementTests(unittest.TestCase):
         self.assertEqual(report["resolved_questions"], 2)
         self.assertEqual(report["pairs_requiring_adjudication"], 1)
         self.assertEqual(report["answerability"]["exact_agreement"], 1.0)
-        self.assertIsNone(report["answerability"]["cohen_kappa"])
+        self.assertEqual(report["answerability"]["cohen_kappa"], 1.0)
         self.assertEqual(report["annotation_status"]["exact_agreement"], 0.5)
         self.assertEqual(report["evidence_spans"]["exact_span_set_agreement"], 1.0)
         self.assertEqual(
