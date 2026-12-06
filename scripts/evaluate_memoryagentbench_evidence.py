@@ -222,7 +222,13 @@ def score_evidence(
         )
     )
     answerable = [row for row in annotations if row["annotation_status"] == "answerable"]
+    answerable_keys = {_identity(row) for row in answerable}
     conditions = sorted({condition for _, condition in ranking_map})
+    if answerable and not conditions:
+        raise ValueError("at least one ranking condition is required for answerable annotations")
+    unexpected_ranking_keys = {key for key, _ in ranking_map} - answerable_keys
+    if unexpected_ranking_keys:
+        raise ValueError("rankings include questions without answerable annotations")
 
     for annotation in answerable:
         key = _identity(annotation)
