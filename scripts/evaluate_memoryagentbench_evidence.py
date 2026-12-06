@@ -190,8 +190,11 @@ def score_evidence(
 ):
     """Score top-K rankings against annotated sufficient evidence sets."""
     validate_annotations(prepared_rows, annotations, dataset_revision=dataset_revision)
-    if not ks or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks):
-        raise ValueError("ks must contain positive integers")
+    if (not isinstance(ks, (list, tuple)) or not ks
+            or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks)):
+        raise ValueError("ks must be a non-empty list or tuple of positive integers")
+    if len(set(ks)) != len(ks):
+        raise ValueError("ks must not contain duplicate cutoffs")
     prepared = build_prepared_index(prepared_rows)
     ranking_map = {}
     for ranking in rankings:
