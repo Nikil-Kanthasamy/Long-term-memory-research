@@ -368,5 +368,38 @@ class ContentEvaluationTests(unittest.TestCase):
                 validate([{**row, "decision_date": "yesterday"}])
 
 
+    def test_rating_and_adjudication_csv_accept_utf8_bom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "blind_draft_id": "D1", "case_id": "case-a", "condition": "memory"
+            }) + "\\n", encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            row = ["reviewer-1", "D1", *["4"] * len(RATING_FIELDS)]
+            ratings.write_text(
+                "\\ufeff" + ",".join(fields) + "\\n" + ",".join(row) + "\\n",
+                encoding="utf-8",
+            )
+            adjudications = Path(tmp) / "adjudications.csv"
+            adjudication_fields = [
+                "blind_draft_id", "dimension", "final_score",
+                "adjudicator_id", "decision_date", "rationale",
+            ]
+            adjudication_row = ["D1", "relevance", "4", "adjudicator-1", "2026-12-06", "Reviewed"]
+            adjudications.write_text(
+                "\\ufeff" + ",".join(adjudication_fields) + "\\n"
+                + ",".join(adjudication_row) + "\\n",
+                encoding="utf-8",
+            )
+            report = validate_content_ratings(
+                ratings, manifest, adjudications_path=adjudications,
+            )
+            self.assertEqual(report["ratings_rows"], 1)
+            self.assertEqual(report["conditions"]["memory"]["relevance"]["mean"], 4)
+            self.assertEqual(report["adjudications"]["records"], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
