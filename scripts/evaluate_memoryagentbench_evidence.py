@@ -46,6 +46,7 @@ def _identity(record):
 
 def build_prepared_index(prepared_rows):
     index = {}
+    seen_contexts = set()
     for context in prepared_rows:
         if not isinstance(context, dict):
             raise ValueError("prepared context must be a JSON object")
@@ -59,6 +60,10 @@ def build_prepared_index(prepared_rows):
         if (isinstance(context_index, bool) or not isinstance(context_index, int)
                 or context_index < 0):
             raise ValueError("prepared context context_index must be a non-negative integer")
+        context_key = (split, source, context_index)
+        if context_key in seen_contexts:
+            raise ValueError(f"duplicate prepared context identity: {context_key}")
+        seen_contexts.add(context_key)
         chunks = context.get("chunks")
         if (not isinstance(chunks, list) or not chunks
                 or not all(isinstance(chunk, str) for chunk in chunks)):
@@ -199,7 +204,7 @@ def score_evidence(
         indices = ranking.get("ranked_chunk_indices")
         if key not in prepared:
             raise ValueError(f"ranking does not match a prepared QA pair: {key}")
-        if not isinstance(condition, str) or not condition:
+        if not isinstance(condition, str) or not condition.strip():
             raise ValueError("ranking condition must be a non-empty string")
         if not isinstance(indices, list):
             raise ValueError(f"ranked_chunk_indices must be a list for {key}")
