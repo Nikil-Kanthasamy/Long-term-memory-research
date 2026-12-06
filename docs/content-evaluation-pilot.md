@@ -6,7 +6,7 @@ This pilot makes the existing content-quality evaluation repeatable using synthe
 
 1. `no_memory`: generation without retrieved memories.
 2. `memory`: generation with user-scoped retrieved memories.
-3. `memory_plus_review`: a separate advisory review is generated for a memory-assisted draft. The review does **not** revise the draft.
+3. `memory_plus_review`: a separate advisory review is generated for a memory-assisted draft. The review is applied through a separate revision call. The reviewer packet contains the revised final draft; the pre-review draft is retained separately in the operator-only output.
 
 The pilot dataset is deliberately small (8 briefs). It is a workflow and rubric pilot, not a statistically powered study and not evidence that one condition is better.
 
@@ -29,7 +29,7 @@ python -m src.ltm.cli content evaluate \
   --output-dir results/content-eval-pilot
 ```
 
-Default mode generates 24 drafts and makes 8 additional editorial-review requests: 32 hosted generation calls total, excluding optional embedding calls made by retrieval. To reduce API use, add `--no-review` for 16 drafts and no review calls. The content briefs and, in memory-enabled conditions, retrieved memory context are sent to the configured Gemini API. Use only the included synthetic data unless you have reviewed provider data-handling terms and obtained appropriate consent.
+Default mode generates 24 initial drafts, 8 editorial reviews, and 8 review-driven revisions: **40 hosted generation calls total**, excluding optional embedding calls made by retrieval. The reviewer packet contains the 24 final drafts, including the revised `memory_plus_review` condition. To reduce API use, add `--no-review` for 16 drafts and 16 generation calls, with no editorial-review or revision calls. The content briefs and, in memory-enabled conditions, retrieved memory context are sent to the configured Gemini API. Use only the included synthetic data unless you have reviewed provider data-handling terms and obtained appropriate consent.
 
 ## Blinding and ratings
 
