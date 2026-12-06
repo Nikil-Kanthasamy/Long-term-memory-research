@@ -124,10 +124,10 @@ Do not tune on the final held-out questions. Freeze retriever settings on contex
 Keep both annotator files, prepared benchmark JSONL, and adjudication records in ignored local storage. After independently validating each annotator file, run:
 
 ~~~bash
-python scripts/analyze_memoryagentbench_annotation_agreement.py \\
-  --prepared data/memoryagentbench/prepared.jsonl \\
-  --annotator-a data/memoryagentbench/annotations/reviewer-a.jsonl \\
-  --annotator-b data/memoryagentbench/annotations/reviewer-b.jsonl \\
+python scripts/analyze_memoryagentbench_annotation_agreement.py \
+  --prepared data/memoryagentbench/prepared.jsonl \
+  --annotator-a data/memoryagentbench/annotations/reviewer-a.jsonl \
+  --annotator-b data/memoryagentbench/annotations/reviewer-b.jsonl \
   --output data/memoryagentbench/reports/annotation-agreement.json
 ~~~
 
