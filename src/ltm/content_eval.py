@@ -303,7 +303,7 @@ def _validate_adjudications(path, mapping):
     seen = set()
     rows = 0
     required = {"blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"}
-    with Path(path).open(encoding="utf-8", newline="") as handle:
+    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
             raise ValueError("Adjudications CSV is missing required columns")
@@ -380,7 +380,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
     reviewers = set()
     seen = set()
     row_count = 0
-    with Path(ratings_path).open(encoding="utf-8", newline="") as handle:
+    with Path(ratings_path).open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         required = {"reviewer_id", "blind_draft_id", *RATING_FIELDS}
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
