@@ -167,6 +167,17 @@ class EvidenceAnnotationTests(unittest.TestCase):
         self.assertAlmostEqual(top["top_3"]["evidence_set_mrr"], 1 / 3)
 
 
+
+    def test_rejects_duplicate_scoring_cutoffs(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "duplicate cutoffs"):
+            score_evidence(prepared, [annotation], [], ks=(1, 1))
+
+    def test_rejects_non_sequence_scoring_cutoffs(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "list or tuple"):
+            score_evidence(prepared, [annotation], [], ks={1, 5})
+
     def test_rejects_missing_all_rankings_for_answerable_annotations(self):
         prepared, annotation = fixture()
         with self.assertRaisesRegex(ValueError, "at least one ranking condition"):
