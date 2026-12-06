@@ -191,3 +191,12 @@ Code review found that `MemoryStore.search()` and `MemoryStore.search_turns()` a
 - The change is isolated to retrieval argument validation; default valid limits and ranking behavior are unchanged.
 
 This closes the identified API-boundary defect. It does not close external review, release, or benchmark-quality gates.
+
+
+## Pull-request governance and base-branch protection check — 6 December 2026
+
+- PR #3 is open as a draft and GitHub reports it mergeable; the review-submissions endpoint currently returns no reviews. Keep it draft until the complete diff receives human review and the repository owner approves release.
+- PR #1 remains open, non-draft, and not mergeable: it proposes the 1,100+ commit divergent research history directly into `main`. Do not merge it as a substitute for curated PR #3.
+- PR #2 is closed and unmerged.
+- The GitHub branches listing reports `main` as `protected: false`. The integration could not read the branch-protection endpoint (HTTP 403), so repository ruleset coverage could not be verified. The owner should verify and configure appropriate required checks/review protection in GitHub repository settings before merge; do not assume that green CI or a mergeable PR enforces review.
+- `main` remains at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`; no merge was performed.
