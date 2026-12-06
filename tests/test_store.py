@@ -62,6 +62,18 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIn("supersedes_id", row)
         self.assertIsNone(row["supersedes_id"])
 
+    def test_search_rejects_non_positive_or_non_integer_limits(self):
+        for limit in (0, -1, True, 1.5, "2"):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                    self.store.search("alice", "anything", limit=limit)
+
+    def test_search_turns_rejects_non_positive_or_non_integer_limits(self):
+        for limit in (0, -1, True, 1.5, "2"):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                    self.store.search_turns("alice", "anything", limit=limit)
+
     def test_user_isolation(self):
         self.store.add_memory("alice", "Uses PyTorch for model training")
         self.store.add_memory("bob", "Uses TensorFlow for experiments")
