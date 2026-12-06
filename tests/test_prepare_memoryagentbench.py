@@ -1,0 +1,216 @@
+import hashlib
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from prepare_memoryagentbench import chunk_text_into_sentences, prepare_rows
+
+
+def row(source, context, questions, answers):
+    return {
+        "context": context,
+        "questions": questions,
+        "answers": answers,
+        "metadata": {
+            "source": source,
+            "qa_pair_ids": [f"id-{i}" for i in range(len(questions))],
+            "question_ids": [f"question-{i}" for i in range(len(questions))],
+            "question_dates": [f"2026-01-{i + 1:02d}" for i in range(len(questions))],
+            "question_types": ["temporal"] * len(questions),
+            "previous_events": [[f"event-{i}"] for i in range(len(questions))],
+        },
+    }
+
+
+class MemoryAgentBenchPreparationTests(unittest.TestCase):
+    def test_prepared_benchmark_output_uses_private_permissions(self):
+        from unittest.mock import patch
+        from prepare_memoryagentbench import main
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            destination = Path(directory) / "prepared.jsonl"
+            source.write_text(
+                __import__("json").dumps(row(
+                    "eventqa_demo", "A. B.", ["Q1"], [["A1"]]
+                )) + "\n",
+                encoding="utf-8",
+            )
+            source_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }
+            Path(str(source) + ".manifest.json").write_text(
+                json.dumps(source_manifest), encoding="utf-8"
+            )
+            with patch("prepare_memoryagentbench.chunking_provenance", return_value={"algorithm": "memoryagentbench-sentence-boundary-v1"}), patch("prepare_memoryagentbench.prepare_rows", return_value=[{
+                "source": "eventqa_demo", "chunks": ["A. B."], "qa_pairs": [{"question": "Q1"}],
+            }]), patch("sys.argv", [
+                "prepare_memoryagentbench.py", str(source),
+                "--split", "Accurate_Retrieval", "--output", str(destination),
+            ]):
+                main()
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+            manifest = json.loads(Path(str(destination) + ".manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["chunking"]["algorithm"], "memoryagentbench-sentence-boundary-v1")
+
+    def test_export_manifest_rejects_changed_source_file(self):
+        import json
+        from prepare_memoryagentbench import load_export_manifest
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            manifest = Path(directory) / "source.manifest.json"
+            source.write_text('{"context":"original"}\\n', encoding="utf-8")
+            manifest.write_text(json.dumps({
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned-revision",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }), encoding="utf-8")
+            source.write_text('{"context":"tampered"}\\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "hash does not match"):
+                load_export_manifest(manifest, source, "Accurate_Retrieval")
+
+    def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
+        sentences = ["one", "two", "three", "four"]
+        chunks = chunk_text_into_sentences(
+            "ignored", chunk_size=5,
+            sentence_splitter=lambda _: sentences,
+            token_counter=lambda sentence: 3,
+        )
+        self.assertEqual(chunks, ["one", "two", "three", "four"])
+
+    def test_chunker_groups_sentences_without_exceeding_limit(self):
+        sentences = ["aa", "bb", "cc", "dd"]
+        chunks = chunk_text_into_sentences(
+            "ignored", chunk_size=4,
+            sentence_splitter=lambda _: sentences,
+            token_counter=lambda sentence: 2,
+        )
+        self.assertEqual(chunks, ["aa bb", "cc dd"])
+
+    def test_chunker_keeps_oversize_sentence_and_does_not_emit_empty_chunk(self):
+        chunks = chunk_text_into_sentences(
+            "ignored", chunk_size=2,
+            sentence_splitter=lambda _: ["long sentence", "ok"],
+            token_counter=lambda sentence: 3 if sentence.startswith("long") else 1,
+        )
+        self.assertEqual(chunks, ["long sentence", "ok"])
+
+    def test_prepare_keeps_contexts_grouped_filters_reused_sources(self):
+        rows = [
+            row("eventqa_65536", "A. B. C.", ["Q1", "Q2"], [["A1"], ["A2"]]),
+            row("longmemeval_s*", "old reused", ["Q3"], [["A3"]]),
+            row("factconsolidation_sh_6k", "D. E.", ["Q4"], [["A4"]]),
+        ]
+        prepared = prepare_rows(
+            rows, "Accurate_Retrieval", chunk_size=10,
+            sentence_splitter=lambda text: text.split(),
+            token_counter=lambda sentence: 1,
+        )
+        self.assertEqual([item["source"] for item in prepared],
+                         ["eventqa_65536", "factconsolidation_sh_6k"])
+        self.assertEqual(len(prepared), 2)
+        self.assertEqual(len(prepared[0]["qa_pairs"]), 2)
+        self.assertEqual(prepared[0]["qa_pairs"][1]["qa_pair_id"], "id-1")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["question_id"], "question-1")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["question_date"], "2026-01-02")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["question_type"], "temporal")
+        self.assertEqual(prepared[0]["qa_pairs"][1]["previous_event"], ["event-1"])
+        self.assertNotIn("question_types", prepared[0]["qa_pairs"][1])
+        self.assertEqual(prepared[0]["context_index"], 0)
+        self.assertEqual(prepared[1]["context_index"], 2)
+
+    def test_rejects_misaligned_question_identity_metadata(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = ["only-one-id"]
+        with self.assertRaisesRegex(ValueError, "metadata.qa_pair_ids must align"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
+    def test_rejects_duplicate_question_pair_ids(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = ["duplicate", "duplicate"]
+        with self.assertRaisesRegex(ValueError, "qa_pair_ids must be unique"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
+    def test_rejects_empty_question_pair_ids(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = ["id-1", " "]
+        with self.assertRaisesRegex(ValueError, "qa_pair_ids must be non-empty"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
+    def test_rejects_blank_question_text(self):
+        malformed = row("eventqa_full", "A. B.", ["  "], [["A1"]])
+        with self.assertRaisesRegex(ValueError, "question at index 0 must be non-empty"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
+    def test_rejects_empty_or_non_string_answer_aliases(self):
+        cases = [
+            ([""], "non-empty list of non-empty strings"),
+            (["A1", "  "], "non-empty list of non-empty strings"),
+            ([None], "non-empty list of non-empty strings"),
+            ([], "non-empty list of non-empty strings"),
+        ]
+        for aliases, message in cases:
+            with self.subTest(aliases=aliases):
+                malformed = row("eventqa_full", "A. B.", ["Q1"], [aliases])
+                with self.assertRaisesRegex(ValueError, message):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_rejects_misaligned_question_metadata_fields(self):
+        for field in (
+            "question_ids", "question_dates", "question_types", "previous_events",
+        ):
+            with self.subTest(field=field):
+                malformed = row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+                malformed["metadata"][field] = ["only-one-value"]
+                with self.assertRaisesRegex(ValueError, f"metadata.{field} must align"):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_rejects_misaligned_answers(self):
+        rows = [row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"]])]
+        with self.assertRaisesRegex(ValueError, "misaligned"):
+            prepare_rows(rows, "Accurate_Retrieval",
+                         sentence_splitter=lambda text: text.split(),
+                         token_counter=lambda sentence: 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

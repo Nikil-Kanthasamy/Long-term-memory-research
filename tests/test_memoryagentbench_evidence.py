@@ -1,0 +1,224 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from evaluate_memoryagentbench_evidence import (
+    PINNED_DATASET_REVISION, validate_annotations, score_evidence,
+)
+
+
+def fixture():
+    prepared = [{
+        "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+        "chunks": ["alpha support.", "middle.", "beta support."],
+        "qa_pairs": [{"qa_pair_ids": "q-1", "question": "why?", "answers": ["x"]}],
+    }]
+    annotation = {
+        "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+        "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+        "annotation_status": "answerable",
+        "evidence_sets": [{"set_id": "both", "spans": [
+            {"chunk_index": 0, "start_char": 0, "end_char": 5, "role": "supporting"},
+            {"chunk_index": 2, "start_char": 0, "end_char": 4, "role": "supporting"},
+        ]}],
+    }
+    return prepared, annotation
+
+
+class EvidenceAnnotationTests(unittest.TestCase):
+    def test_validates_offsets_and_identity(self):
+        prepared, annotation = fixture()
+        result = validate_annotations(prepared, [annotation])
+        self.assertEqual(result["annotations"], 1)
+        self.assertEqual(result["unannotated_questions"], 0)
+
+    def test_rejects_out_of_bounds_span(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["spans"][0]["end_char"] = 500
+        with self.assertRaisesRegex(ValueError, "offsets"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_duplicate_annotation_identity(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "duplicate annotation"):
+            validate_annotations(prepared, [annotation, annotation])
+
+    def test_rejects_cross_context_identity(self):
+        prepared, annotation = fixture()
+        annotation["context_index"] = 9
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        annotation["dataset_revision"] = "wrong-revision"
+        with self.assertRaisesRegex(ValueError, "dataset_revision mismatch"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_ranking_with_wrong_dataset_revision(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": "wrong-revision", "condition": "bm25",
+            "ranked_chunk_indices": [2, 1, 0],
+        }
+        with self.assertRaisesRegex(ValueError, "ranking dataset_revision mismatch"):
+            score_evidence(prepared, [annotation], [ranking])
+
+
+    def test_rejects_non_object_annotation(self):
+        prepared, _ = fixture()
+        with self.assertRaisesRegex(ValueError, "annotation must be a JSON object"):
+            validate_annotations(prepared, ["not-an-object"])
+
+    def test_rejects_non_object_evidence_set(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"] = ["not-an-object"]
+        with self.assertRaisesRegex(ValueError, "evidence set must be a JSON object"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_non_object_evidence_span(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["spans"] = ["not-an-object"]
+        with self.assertRaisesRegex(ValueError, "evidence span must be a JSON object"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_non_object_ranking(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "ranking must be a JSON object"):
+            score_evidence(prepared, [annotation], ["not-an-object"])
+
+
+    def test_rejects_malformed_identity_field_types(self):
+        prepared, annotation = fixture()
+        annotation["context_index"] = True
+        with self.assertRaisesRegex(ValueError, "context_index"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_unhashable_annotation_status(self):
+        prepared, annotation = fixture()
+        annotation["annotation_status"] = ["answerable"]
+        with self.assertRaisesRegex(ValueError, "invalid annotation_status"):
+            validate_annotations(prepared, [annotation])
+
+
+    def test_rejects_duplicate_prepared_context_identity(self):
+        prepared, _ = fixture()
+        duplicate = dict(prepared[0])
+        duplicate["qa_pairs"] = [
+            {"qa_pair_ids": "q-2", "question": "another question"}
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate prepared context identity"):
+            validate_annotations(prepared + [duplicate], [])
+
+    def test_rejects_blank_ranking_condition(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "  ", "ranked_chunk_indices": [0, 1, 2],
+        }
+        with self.assertRaisesRegex(ValueError, "ranking condition"):
+            score_evidence(prepared, [annotation], [ranking])
+
+    def test_rejects_whitespace_padded_ranking_condition(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": " bm25 ", "ranked_chunk_indices": [0, 1, 2],
+        }
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            score_evidence(prepared, [annotation], [ranking])
+
+    def test_rejects_non_string_prepared_qa_id(self):
+        prepared, _ = fixture()
+        prepared[0]["qa_pairs"][0]["qa_pair_ids"] = {"id": "q-1"}
+        with self.assertRaisesRegex(ValueError, "qa_pair_id must be a non-empty string"):
+            validate_annotations(prepared, [])
+
+    def test_rejects_malformed_prepared_context_identity(self):
+        prepared, _ = fixture()
+        prepared[0]["context_index"] = True
+        with self.assertRaisesRegex(ValueError, "context_index"):
+            validate_annotations(prepared, [])
+
+    def test_rejects_unhashable_temporal_role(self):
+        prepared, annotation = fixture()
+        annotation["split"] = "Conflict_Resolution"
+        prepared[0]["split"] = "Conflict_Resolution"
+        annotation["evidence_sets"][0]["spans"][0]["temporal_role"] = ["current"]
+        annotation["evidence_sets"][0]["spans"][1]["temporal_role"] = "current"
+        with self.assertRaisesRegex(ValueError, "temporal_role"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_blank_evidence_set_id(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["set_id"] = "  "
+        with self.assertRaisesRegex(ValueError, "evidence set id"):
+            validate_annotations(prepared, [annotation])
+
+    def test_scores_complete_multihop_evidence_set(self):
+        prepared, annotation = fixture()
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+            "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "bm25", "ranked_chunk_indices": [2, 1, 0],
+        }
+        report = score_evidence(prepared, [annotation], [ranking], ks=(1, 2, 3))
+        top = report["conditions"]["bm25"]
+        self.assertEqual(top["top_1"]["evidence_set_hit_rate"], 0.0)
+        self.assertEqual(top["top_2"]["evidence_set_hit_rate"], 0.0)
+        self.assertEqual(top["top_3"]["evidence_set_hit_rate"], 1.0)
+        self.assertAlmostEqual(top["top_3"]["gold_chunk_recall"], 1.0)
+        self.assertAlmostEqual(top["top_3"]["evidence_set_mrr"], 1 / 3)
+
+
+
+    def test_rejects_duplicate_scoring_cutoffs(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "duplicate cutoffs"):
+            score_evidence(prepared, [annotation], [], ks=(1, 1))
+
+    def test_rejects_non_sequence_scoring_cutoffs(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "list or tuple"):
+            score_evidence(prepared, [annotation], [], ks={1, 5})
+
+    def test_rejects_missing_all_rankings_for_answerable_annotations(self):
+        prepared, annotation = fixture()
+        with self.assertRaisesRegex(ValueError, "at least one ranking condition"):
+            score_evidence(prepared, [annotation], [])
+
+    def test_rejects_rankings_for_nonanswerable_questions(self):
+        prepared, annotation = fixture()
+        annotation["annotation_status"] = "insufficient_context"
+        annotation["evidence_sets"] = []
+        annotation["reason_code"] = "missing_fact"
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION, "condition": "bm25",
+            "ranked_chunk_indices": [0, 1, 2],
+        }
+        with self.assertRaisesRegex(ValueError, "without answerable annotations"):
+            score_evidence(prepared, [annotation], [ranking])
+
+    def test_nonanswerable_question_is_not_scored_as_retrieval_failure(self):
+        prepared, annotation = fixture()
+        annotation["annotation_status"] = "insufficient_context"
+        annotation["evidence_sets"] = []
+        annotation["reason_code"] = "missing_fact"
+        result = validate_annotations(prepared, [annotation])
+        self.assertEqual(result["annotations"], 1)
+        report = score_evidence(prepared, [annotation], [])
+        self.assertEqual(report["answerable_questions"], 0)
+        self.assertEqual(report["non_answerable_status_counts"]["insufficient_context"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

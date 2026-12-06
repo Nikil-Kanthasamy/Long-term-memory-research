@@ -1,0 +1,60 @@
+name: joint-span analysis tests
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["research/long-term-memory-starter"]
+    paths:
+      - "scripts/analyze_tiny_lm_joint_span_errors.py"
+      - "tests/test_tiny_lm_joint_span_error_analysis.py"
+      - "scripts/train_tiny_lm_joint_span.py"
+      - "scripts/evaluate_tiny_lm_joint_span_penalties.py"
+      - "tests/test_tiny_lm_joint_span.py"
+      - "examples/tiny_lm_memory_qa_dev_facts.jsonl"
+      - "examples/tiny_lm_memory_qa_unseen_facts.jsonl"
+      - "scripts/generate_memory_sft.py"
+      - "docs/joint-span-width-penalty-development.md"
+      - ".github/workflows/joint-span-analysis-tests.yml"
+
+jobs:
+  analysis-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Compile analyzer and tests
+        run: python -m compileall -q scripts/analyze_tiny_lm_joint_span_errors.py scripts/train_tiny_lm_joint_span.py scripts/evaluate_tiny_lm_joint_span_penalties.py tests/test_tiny_lm_joint_span_error_analysis.py tests/test_tiny_lm_joint_span.py
+      - name: Run offline analysis utility tests
+        run: python -m unittest discover -s tests -p 'test_tiny_lm_joint_span_error_analysis.py' -v
+      - name: Check analyzer CLI
+        run: python scripts/analyze_tiny_lm_joint_span_errors.py --help
+      - name: Run joint-span decoder tests
+        run: python -m unittest discover -s tests -p 'test_tiny_lm_joint_span.py' -v
+      - name: Check penalty sweep CLI
+        run: python scripts/evaluate_tiny_lm_joint_span_penalties.py --help
+      - name: Validate fact-cluster-held-out development fixture
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          from scripts.generate_memory_sft import FACTS
+          dev = [json.loads(line) for line in Path('examples/tiny_lm_memory_qa_dev_facts.jsonl').read_text().splitlines() if line.strip()]
+          test = [json.loads(line) for line in Path('examples/tiny_lm_memory_qa_unseen_facts.jsonl').read_text().splitlines() if line.strip()]
+          assert len(dev) == 16, len(dev)
+          assert len({row['id'] for row in dev}) == len(dev)
+          assert not ({row['fact_cluster_id'] for row in dev} & {row['fact_cluster_id'] for row in test})
+          assert set(Counter(row['fact_cluster_id'] for row in dev).values()) == {2}
+          training_values = {value for _, value in FACTS}
+          assert not ({row['expected_answer'] for row in dev} & training_values)
+          assert all(row['expected_answer'] in row['memories'][0] for row in dev)
+          cluster_count = len({row['fact_cluster_id'] for row in dev})
+          print('Validated {} dev questions across {} held-out fact clusters; no overlap with final-test clusters or training answer values.'.format(len(dev), cluster_count))
+          PY

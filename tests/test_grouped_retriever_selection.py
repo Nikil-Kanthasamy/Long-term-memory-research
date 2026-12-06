@@ -1,0 +1,77 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from evaluate_grouped_retriever_selection import evaluate, fold_for, group_id
+
+
+class GroupedRetrieverSelectionTests(unittest.TestCase):
+    def test_group_id_keeps_all_queries_for_one_cluster_together(self):
+        self.assertEqual(group_id("conv-26:0", "locomo"), "conv-26")
+        self.assertEqual(
+            group_id("user-hash:type4", "pragma"),
+            "user-hash",
+        )
+
+    def test_fold_assignment_is_deterministic(self):
+        self.assertEqual(fold_for("conversation-1", 5), fold_for("conversation-1", 5))
+        self.assertGreaterEqual(fold_for("conversation-1", 5), 0)
+        self.assertLess(fold_for("conversation-1", 5), 5)
+
+    def test_policy_selects_using_training_groups_and_scores_held_out_groups(self):
+        folds = 3
+        groups = []
+        fold_ids = set()
+        candidate = 0
+        while len(fold_ids) < folds:
+            group = f"user-{candidate}"
+            assigned = fold_for(group, folds)
+            if assigned not in fold_ids:
+                groups.append(group)
+                fold_ids.add(assigned)
+            candidate += 1
+
+        baseline_rows = []
+        rrf_rows = []
+        for group in groups:
+            for query_type in ("type1", "type2"):
+                qid = f"{group}:{query_type}"
+                baseline_rows.append({
+                    "question_id": qid,
+                    "recall_at_5": 0.25,
+                    "hit_at_5": 0.5,
+                    "mrr": 0.2,
+                    "recall_at_10": 0.5,
+                    "hit_at_10": 0.75,
+                })
+                rrf_rows.append({
+                    "question_id": qid,
+                    "recall_at_5": 0.75,
+                    "hit_at_5": 1.0,
+                    "mrr": 0.6,
+                    "recall_at_10": 1.0,
+                    "hit_at_10": 1.0,
+                })
+
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / "fixture.json"
+            artifact.write_text(json.dumps({
+                "per_question": {
+                    "bm25": baseline_rows,
+                    "rrf_bm25_jaccard": rrf_rows,
+                }
+            }), encoding="utf-8")
+            result = evaluate(artifact, "synthetic", folds)
+
+        self.assertEqual(result["independent_groups"], len(groups))
+        self.assertEqual(len(result["fold_decisions"]), folds)
+        self.assertTrue(all(x["selected_arm"] == "rrf" for x in result["fold_decisions"]))
+        self.assertAlmostEqual(result["metrics"]["recall_at_5"]["grouped_oof_policy"], 0.75)
+        self.assertAlmostEqual(result["metrics"]["recall_at_5"]["change"], 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

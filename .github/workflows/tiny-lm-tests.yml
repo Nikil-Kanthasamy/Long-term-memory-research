@@ -1,0 +1,167 @@
+name: tiny LM model tests
+
+permissions:
+  contents: read
+
+# Avoid burning duplicate CPU time when several commits land close together.
+concurrency:
+  group: tiny-lm-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["research/long-term-memory-starter"]
+    paths:
+      - "src/ltm/tiny_lm.py"
+      - "src/ltm/bpe_tokenizer.py"
+      - "scripts/train_tiny_lm.py"
+      - "scripts/train_tiny_lm_sft.py"
+      - "scripts/generate_memory_sft.py"
+      - "scripts/evaluate_tiny_lm_memory_qa.py"
+      - "scripts/train_tiny_lm_span_copy.py"
+      - "tests/test_tiny_lm_span_copy.py"
+      - "tests/test_tiny_lm_boundary_span.py"
+      - "scripts/train_tiny_lm_boundary_span.py"
+      - "scripts/train_tiny_lm_joint_span.py"
+      - "scripts/run_tiny_lm_joint_span_seeds.py"
+      - "scripts/run_tiny_lm_joint_span_key_ablation.py"
+      - "tests/test_tiny_lm_joint_span.py"
+      - "tests/test_tiny_lm.py"
+      - "examples/tiny_lm_sft_demo.jsonl"
+      - "scripts/prepare_wikitext.py"
+      - "requirements-tiny-lm-data.txt"
+      - "examples/tiny_lm_memory_qa_unseen_facts.jsonl"
+      - "examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl"
+      - "examples/tiny_lm_memory_qa_independent_paraphrase_eval.jsonl"
+      - "scripts/build_longmemeval_span_eval.py"
+      - "tests/test_longmemeval_span_eval.py"
+      - "scripts/download_longmemeval.py"
+      - "scripts/sanitize_retrieval_report.py"
+      - "scripts/build_longmemeval_retrieval_eval.py"
+      - "tests/test_longmemeval_retrieval_eval.py"
+
+jobs:
+  tiny-lm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch and dataset loader
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-tiny-lm-data.txt
+      - name: Run full test suite including tiny model
+        run: python -m unittest discover -s tests -v
+      - name: Smoke-test training and memory-backed inference
+        run: |
+          cat README.md docs/from-scratch-memory-lm.md > /tmp/tiny-lm-smoke.txt
+          python scripts/train_tiny_lm.py --input /tmp/tiny-lm-smoke.txt --output-dir /tmp/tiny-lm-checkpoint --steps 10 --batch-size 2 --block-size 32 --d-model 32 --layers 1 --heads 4 --eval-interval 5 --device cpu
+          python -c "from src.ltm.store import MemoryStore; s=MemoryStore('/tmp/tiny-lm-memory.sqlite3'); t=s.add_turn('ci-smoke','The project is a from-scratch memory language model.'); s.add_memory('ci-smoke','The project is a from-scratch memory language model.', category='project', source_turn_id=t)"
+          python scripts/chat_tiny_lm.py --checkpoint /tmp/tiny-lm-checkpoint/best.pt --database /tmp/tiny-lm-memory.sqlite3 --user ci-smoke --question "What is the project?" --max-new-tokens 4 --temperature 1.0
+          python scripts/train_tiny_lm_sft.py --input examples/tiny_lm_sft_demo.jsonl --checkpoint /tmp/tiny-lm-checkpoint/best.pt --output /tmp/tiny-lm-instruct.pt --steps 5 --batch-size 2 --device cpu
+          python scripts/chat_tiny_lm.py --checkpoint /tmp/tiny-lm-instruct.pt --database /tmp/tiny-lm-memory.sqlite3 --user ci-smoke --question "What is the project?" --max-new-tokens 4 --temperature 1.0
+      - name: Prepare WikiText-2 corpus
+        run: python scripts/prepare_wikitext.py --output-dir data/wikitext-2
+      - name: Train model from random initialization on WikiText-2
+        run: |
+          python scripts/train_tiny_lm.py --input data/wikitext-2/train.txt --validation-input data/wikitext-2/validation.txt --output-dir models/tiny-memory-lm --steps 1000 --batch-size 8 --block-size 128 --d-model 128 --layers 2 --heads 4 --eval-interval 100 --device cpu | tee training.log
+      - name: Evaluate held-out WikiText-2 test split
+        run: python scripts/evaluate_tiny_lm.py --checkpoint models/tiny-memory-lm/best.pt --input data/wikitext-2/test.txt --device cpu > test-metrics.json
+      - name: Build memory-grounding instruction data
+        run: python scripts/generate_memory_sft.py --output /tmp/tiny-lm-memory-grounding-sft.jsonl
+      - name: Supervised instruction-tune the WikiText checkpoint
+        run: python scripts/train_tiny_lm_sft.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm/best.pt --output models/tiny-memory-lm/instruct.pt --steps 2000 --batch-size 4 --device cpu | tee instruction-tuning.log
+      - name: Test memory retrieval with instruction-tuned checkpoint
+        run: python scripts/chat_tiny_lm.py --checkpoint models/tiny-memory-lm/instruct.pt --database /tmp/tiny-lm-memory.sqlite3 --user ci-smoke --question "What is the project?" --max-new-tokens 64 --temperature 0.8 | tee memory-chat-smoke.txt
+      - name: Compare memory and no-memory QA
+        run: python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm/instruct.pt --cases examples/tiny_lm_memory_qa_eval.jsonl --database /tmp/tiny-lm-qa-eval.sqlite3 --output memory-qa-evaluation.json --max-new-tokens 32
+      - name: Evaluate byte model on unseen memory facts
+        run: python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm/instruct.pt --cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --database /tmp/tiny-lm-unseen-qa-eval.sqlite3 --output unseen-memory-qa-evaluation.json --max-new-tokens 32
+      - name: Evaluate byte model on curated paraphrase aliases
+        run: python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm/instruct.pt --cases examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl --database /tmp/tiny-lm-paraphrase-alias-eval.sqlite3 --output paraphrase-alias-evaluation.json --max-new-tokens 32
+      - name: Train from-scratch BPE model on WikiText-2 training split
+        run: |
+          python scripts/train_tiny_lm.py --input data/wikitext-2/train.txt --validation-input data/wikitext-2/validation.txt --output-dir models/tiny-memory-lm-bpe --tokenizer bpe --vocab-size 512 --steps 1000 --batch-size 8 --block-size 128 --d-model 128 --layers 2 --heads 4 --eval-interval 100 --device cpu | tee bpe-training.log
+      - name: Evaluate BPE model on untouched WikiText-2 test split
+        run: python scripts/evaluate_tiny_lm.py --checkpoint models/tiny-memory-lm-bpe/best.pt --input data/wikitext-2/test.txt --device cpu > bpe-test-metrics.json
+      - name: Supervised instruction-tune BPE model
+        run: python scripts/train_tiny_lm_sft.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-bpe/best.pt --output models/tiny-memory-lm-bpe/instruct.pt --steps 2000 --batch-size 4 --device cpu | tee bpe-instruction-tuning.log
+      - name: Compare BPE memory and no-memory QA
+        run: python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm-bpe/instruct.pt --cases examples/tiny_lm_memory_qa_eval.jsonl --database /tmp/tiny-lm-bpe-qa-eval.sqlite3 --output bpe-memory-qa-evaluation.json --max-new-tokens 32
+      - name: Evaluate BPE model on unseen memory facts
+        run: python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm-bpe/instruct.pt --cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --database /tmp/tiny-lm-bpe-unseen-qa-eval.sqlite3 --output bpe-unseen-memory-qa-evaluation.json --max-new-tokens 32
+      - name: Evaluate BPE model on curated paraphrase aliases
+        run: python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm-bpe/instruct.pt --cases examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl --database /tmp/tiny-lm-bpe-paraphrase-alias-eval.sqlite3 --output bpe-paraphrase-alias-evaluation.json --max-new-tokens 32
+      - name: Train byte model with causal pointer copy head
+        run: |
+          python scripts/train_tiny_lm.py --input data/wikitext-2/train.txt --validation-input data/wikitext-2/validation.txt --output-dir models/tiny-memory-lm-copy --steps 1000 --batch-size 8 --block-size 128 --d-model 128 --layers 2 --heads 4 --copy-mechanism --eval-interval 100 --device cpu | tee copy-training.log
+      - name: Instruction-tune pointer copy model
+        run: python scripts/train_tiny_lm_sft.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --output models/tiny-memory-lm-copy/instruct.pt --steps 2000 --batch-size 4 --device cpu | tee copy-instruction-tuning.log
+      - name: Evaluate pointer copy model on familiar and unseen facts
+        run: |
+          python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm-copy/instruct.pt --cases examples/tiny_lm_memory_qa_eval.jsonl --database /tmp/tiny-lm-copy-qa-eval.sqlite3 --output copy-memory-qa-evaluation.json --max-new-tokens 32
+          python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm-copy/instruct.pt --cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --database /tmp/tiny-lm-copy-unseen-qa-eval.sqlite3 --output copy-unseen-memory-qa-evaluation.json --max-new-tokens 32
+          python scripts/evaluate_tiny_lm_memory_qa.py --checkpoint models/tiny-memory-lm-copy/instruct.pt --cases examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl --database /tmp/tiny-lm-copy-paraphrase-alias-eval.sqlite3 --output copy-paraphrase-alias-evaluation.json --max-new-tokens 32
+      - name: Supervise answer-span selection in retrieved memory
+        run: |
+          set -o pipefail
+          python scripts/train_tiny_lm_span_copy.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --output-checkpoint models/tiny-memory-lm-copy/span-copy.pt --eval-cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --output copy-span-unseen-evaluation.json --steps 600 --batch-size 4 --device cpu | tee copy-span-training.log
+      - name: Train and evaluate answer-length-free memory span boundaries
+        run: |
+          python scripts/train_tiny_lm_boundary_span.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --output-checkpoint models/tiny-memory-lm-copy/boundary-span.pt --eval-cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --output copy-boundary-span-evaluation.json --steps 600 --batch-size 4 --device cpu | tee copy-boundary-span-training.log
+      - name: Train and evaluate answer-length-free joint span selection
+        run: |
+          set -o pipefail
+          python scripts/train_tiny_lm_joint_span.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --output-checkpoint models/tiny-memory-lm-copy/joint-span.pt --eval-cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --output copy-joint-span-evaluation.json --steps 600 --batch-size 4 --device cpu | tee copy-joint-span-training.log
+      - name: Replicate answer-length-free joint span selection across random seeds
+        run: |
+          set -o pipefail
+          python scripts/run_tiny_lm_joint_span_seeds.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --eval-cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --output-dir joint-span-seed-sweep --seeds 13 29 47 --steps 600 --batch-size 4 --device cpu | tee joint-span-seed-sweep.log
+      - name: Run paired contextual-versus-token-embedding span-key ablation
+        run: |
+          set -o pipefail
+          python scripts/run_tiny_lm_joint_span_key_ablation.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --eval-cases examples/tiny_lm_memory_qa_unseen_facts.jsonl --output-dir joint-span-key-ablation --seeds 13 29 47 --steps 600 --batch-size 4 --device cpu | tee joint-span-key-ablation.log
+      - name: Replicate contextual joint-span selection on paraphrased questions
+        run: |
+          set -o pipefail
+          python scripts/run_tiny_lm_joint_span_seeds.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --eval-cases examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl --output-dir paraphrase-joint-span-seed-sweep --seeds 13 29 47 --steps 600 --batch-size 4 --device cpu | tee paraphrase-joint-span-seed-sweep.log
+      - name: Replicate contextual joint-span selection on independent paraphrase facts
+        run: |
+          set -o pipefail
+          python scripts/run_tiny_lm_joint_span_seeds.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --eval-cases examples/tiny_lm_memory_qa_independent_paraphrase_eval.jsonl --output-dir independent-paraphrase-joint-span-seed-sweep --seeds 13 29 47 --steps 600 --batch-size 4 --device cpu | tee independent-paraphrase-joint-span-seed-sweep.log
+      - name: Download official LongMemEval S dataset
+        run: python scripts/download_longmemeval.py --variant s
+      - name: Build full-session LongMemEval retrieval benchmark
+        run: python scripts/build_longmemeval_retrieval_eval.py --input data/longmemeval_s_cleaned.json --output-cases longmemeval-retrieval-cases.jsonl --output-summary longmemeval-retrieval-summary.json
+      - name: Build oracle-evidence extractive span subset
+        run: |
+          python scripts/build_longmemeval_span_eval.py --input data/longmemeval_s_cleaned.json --output longmemeval-span-eval.jsonl --summary longmemeval-span-eval-build-summary.json --block-size 128
+      - name: Replicate contextual joint-span selection on LongMemEval oracle evidence
+        run: |
+          set -o pipefail
+          python scripts/run_tiny_lm_joint_span_seeds.py --input /tmp/tiny-lm-memory-grounding-sft.jsonl --checkpoint models/tiny-memory-lm-copy/best.pt --eval-cases longmemeval-span-eval.jsonl --output-dir longmemeval-oracle-span-seed-sweep --seeds 13 29 47 --steps 600 --batch-size 4 --device cpu | tee longmemeval-oracle-span-seed-sweep.log
+      - name: Sanitize model and retrieval reports for artifact publication
+        run: |
+          mkdir -p results/aggregate
+          while IFS= read -r -d '' report; do
+            relative="${report#./}"
+            destination="results/aggregate/${relative}"
+            echo "Sanitizing ${report}"
+            python scripts/sanitize_retrieval_report.py --input "$report" --output "$destination"
+          done < <(find . -type f -name '*.json' \
+            -not -path './results/aggregate/*' \
+            -not -path './data/*' \
+            -not -path './models/*' \
+            -not -path './.git/*' -print0)
+
+      - name: Upload aggregate metrics only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tiny-memory-lm-aggregate-evaluations-${{ github.run_id }}
+          path: results/aggregate/**/*.json
+          if-no-files-found: error
+          retention-days: 30

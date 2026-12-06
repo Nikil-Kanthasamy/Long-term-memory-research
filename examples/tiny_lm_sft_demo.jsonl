@@ -1,0 +1,48 @@
+{"prompt":"M:The prototype uses a decoder-only Transformer architecture.\nQ:What architecture does the model use?\nA:","response":"It uses a decoder-only Transformer."}
+{"prompt":"M:The prototype uses a decoder-only Transformer architecture.\nQ:Describe the model architecture.\nA:","response":"The model is a decoder-only Transformer language model."}
+{"prompt":"M:The prototype uses a decoder-only Transformer architecture.\nQ:Is this an encoder or decoder model?\nA:","response":"It is a decoder-only architecture."}
+{"prompt":"M:The prototype uses a decoder-only Transformer architecture.\nQ:Which neural network architecture is used?\nA:","response":"The prototype uses a causal decoder-only Transformer."}
+{"prompt":"M:The prototype uses a decoder-only Transformer architecture.\nQ:What kind of Transformer is this?\nA:","response":"It is built as a decoder-only Transformer."}
+{"prompt":"M:The prototype uses a decoder-only Transformer architecture.\nQ:Name the architecture used in the prototype.\nA:","response":"The architecture is a decoder-only Transformer."}
+{"prompt":"M:The model uses a fixed UTF-8 byte tokenizer with 256 token IDs.\nQ:What tokenizer does it use?\nA:","response":"It uses a fixed UTF-8 byte tokenizer."}
+{"prompt":"M:The model uses a fixed UTF-8 byte tokenizer with 256 token IDs.\nQ:How is text converted into tokens?\nA:","response":"Text is encoded as UTF-8 bytes."}
+{"prompt":"M:The model uses a fixed UTF-8 byte tokenizer with 256 token IDs.\nQ:How many token IDs are in the vocabulary?\nA:","response":"The vocabulary has 256 token IDs."}
+{"prompt":"M:The model uses a fixed UTF-8 byte tokenizer with 256 token IDs.\nQ:Is the tokenizer pretrained?\nA:","response":"It uses a tokenizer defined from scratch, not a pretrained tokenizer."}
+{"prompt":"M:The model uses a fixed UTF-8 byte tokenizer with 256 token IDs.\nQ:What is the tokenization method?\nA:","response":"It uses byte-level UTF-8 tokenization."}
+{"prompt":"M:The model uses a fixed UTF-8 byte tokenizer with 256 token IDs.\nQ:Describe its vocabulary.\nA:","response":"Its vocabulary contains the 256 possible byte values."}
+{"prompt":"M:Long-term memories are stored in a SQLite database.\nQ:Where are long-term memories stored?\nA:","response":"They are stored in SQLite."}
+{"prompt":"M:Long-term memories are stored in a SQLite database.\nQ:Which database holds the memories?\nA:","response":"A SQLite database holds the long-term memories."}
+{"prompt":"M:Long-term memories are stored in a SQLite database.\nQ:How is persistent memory saved?\nA:","response":"Persistent memory is saved in a SQLite database."}
+{"prompt":"M:Long-term memories are stored in a SQLite database.\nQ:What storage engine does the prototype use?\nA:","response":"The prototype uses SQLite for memory storage."}
+{"prompt":"M:Long-term memories are stored in a SQLite database.\nQ:Where does the app keep saved facts?\nA:","response":"Saved facts are kept in SQLite."}
+{"prompt":"M:Long-term memories are stored in a SQLite database.\nQ:Name the database used for memory.\nA:","response":"The memory database is SQLite."}
+{"prompt":"M:The model is trained with causal next-byte prediction.\nQ:What is the initial training objective?\nA:","response":"The objective is causal next-byte prediction."}
+{"prompt":"M:The model is trained with causal next-byte prediction.\nQ:What does the model learn to predict?\nA:","response":"It learns to predict the next byte."}
+{"prompt":"M:The model is trained with causal next-byte prediction.\nQ:Describe the pretraining objective.\nA:","response":"Pretraining uses causal next-byte prediction."}
+{"prompt":"M:The model is trained with causal next-byte prediction.\nQ:Is the model trained with next-token prediction?\nA:","response":"Yes. It predicts the next byte in a sequence."}
+{"prompt":"M:The model is trained with causal next-byte prediction.\nQ:What is the language-modeling task?\nA:","response":"The task is autoregressive next-byte language modeling."}
+{"prompt":"M:The model is trained with causal next-byte prediction.\nQ:What prediction task is used during training?\nA:","response":"The model is trained to predict subsequent bytes."}
+{"prompt":"M:All model weights were initialized randomly; no pretrained weights were loaded.\nQ:How were the model weights initialized?\nA:","response":"The weights were initialized randomly."}
+{"prompt":"M:All model weights were initialized randomly; no pretrained weights were loaded.\nQ:Did this experiment start from pretrained weights?\nA:","response":"No pretrained weights were loaded; the weights started random."}
+{"prompt":"M:All model weights were initialized randomly; no pretrained weights were loaded.\nQ:Was the network randomly initialized?\nA:","response":"Yes, the model was randomly initialized."}
+{"prompt":"M:All model weights were initialized randomly; no pretrained weights were loaded.\nQ:Where did the initial weights come from?\nA:","response":"The initial weights were sampled randomly."}
+{"prompt":"M:All model weights were initialized randomly; no pretrained weights were loaded.\nQ:Did training use an existing pretrained model?\nA:","response":"It did not start from an existing pretrained model."}
+{"prompt":"M:All model weights were initialized randomly; no pretrained weights were loaded.\nQ:Explain the model initialization.\nA:","response":"All weights began from random initialization."}
+{"prompt":"M:The first prototype uses lexical memory retrieval.\nQ:How does the first prototype retrieve memories?\nA:","response":"It uses lexical memory retrieval."}
+{"prompt":"M:The first prototype uses lexical memory retrieval.\nQ:Which retrieval method is implemented?\nA:","response":"The implemented method is lexical search."}
+{"prompt":"M:The first prototype uses lexical memory retrieval.\nQ:Does the prototype use lexical search?\nA:","response":"Yes, the first version uses lexical retrieval."}
+{"prompt":"M:The first prototype uses lexical memory retrieval.\nQ:How are relevant memories found?\nA:","response":"Relevant memories are found with lexical search."}
+{"prompt":"M:The first prototype uses lexical memory retrieval.\nQ:What kind of memory search is used?\nA:","response":"The prototype uses lexical matching."}
+{"prompt":"M:The first prototype uses lexical memory retrieval.\nQ:Describe the retrieval approach.\nA:","response":"It retrieves memories using a lexical search method."}
+{"prompt":"M:The model has two Transformer layers and four attention heads in the CPU pilot.\nQ:How many layers and attention heads are in the CPU pilot?\nA:","response":"The pilot has two layers and four attention heads."}
+{"prompt":"M:The model has two Transformer layers and four attention heads in the CPU pilot.\nQ:Describe the pilot model depth and heads.\nA:","response":"It uses 2 Transformer layers with 4 attention heads."}
+{"prompt":"M:The model has two Transformer layers and four attention heads in the CPU pilot.\nQ:What is the pilot Transformer configuration?\nA:","response":"The CPU pilot configuration is 2 layers and 4 heads."}
+{"prompt":"M:The model has two Transformer layers and four attention heads in the CPU pilot.\nQ:How many attention heads does the pilot use?\nA:","response":"There are four attention heads."}
+{"prompt":"M:The model has two Transformer layers and four attention heads in the CPU pilot.\nQ:How deep is the CPU pilot model?\nA:","response":"The pilot model has two Transformer layers."}
+{"prompt":"M:The model has two Transformer layers and four attention heads in the CPU pilot.\nQ:State the layer and head counts.\nA:","response":"It has 2 layers and 4 attention heads."}
+{"prompt":"M:The pilot model contains 445,952 parameters.\nQ:How many parameters are in the pilot model?\nA:","response":"It contains 445,952 parameters."}
+{"prompt":"M:The pilot model contains 445,952 parameters.\nQ:What is the parameter count?\nA:","response":"The parameter count is 445,952."}
+{"prompt":"M:The pilot model contains 445,952 parameters.\nQ:Give the size of the CPU pilot in parameters.\nA:","response":"The CPU pilot has 445,952 parameters."}
+{"prompt":"M:The pilot model contains 445,952 parameters.\nQ:How large is the pilot network?\nA:","response":"The model has about 446 thousand parameters."}
+{"prompt":"M:The pilot model contains 445,952 parameters.\nQ:What parameter total was measured?\nA:","response":"The measured total is 445,952 parameters."}
+{"prompt":"M:The pilot model contains 445,952 parameters.\nQ:State the pilot model parameter count.\nA:","response":"There are 445,952 trainable parameters."}

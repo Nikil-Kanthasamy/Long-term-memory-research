@@ -7,6 +7,7 @@ from scripts.analyze_tiny_lm_joint_span_errors import analyze, gold_span, summar
 
 
 class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
+    # Keep the signed-error and aggregate-redaction contract covered by CI.
     def test_gold_span_uses_byte_offsets_and_answer_independent_truncation(self):
         case = {
             "id": "one",
@@ -18,6 +19,16 @@ class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
         self.assertEqual(start, len("prefix café ".encode("utf-8")))
         self.assertEqual(width, len("answer".encode("utf-8")))
         self.assertEqual(end - start + 1, width)
+
+    def test_empty_expected_answer_is_rejected(self):
+        case = {
+            "id": "empty",
+            "memories": ["some memory"],
+            "question": "what?",
+            "expected_answer": "",
+        }
+        with self.assertRaisesRegex(ValueError, "expected answer cannot be empty"):
+            gold_span(case, 128)
 
     def test_missing_answer_after_context_truncation_is_unscorable(self):
         case = {
@@ -54,7 +65,7 @@ class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
         self.assertEqual(result["fraction_predicted_span_too_short"], 0.5)
 
 
-    def _analyze_prediction(self, predictions):
+    def _analyze_predictions(self, predictions):
         cases = [{
             "id": "case-1",
             "memories": ["The code is ABC123."],
@@ -63,36 +74,53 @@ class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
         }]
         payload = {"after_joint_span_supervision": {"per_case": predictions}}
         with tempfile.TemporaryDirectory() as directory:
-            result_path = Path(directory) / "seed.json"
-            result_path.write_text(json.dumps(payload), encoding="utf-8")
-            return analyze(cases, [str(result_path)], 128)
+            path = Path(directory) / "seed.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            return analyze(cases, [str(path)], 128)
 
-    def test_analyzer_rejects_duplicate_case_predictions(self):
-        prediction = {
-            "case_id": "case-1",
-            "predicted_start": 13,
-            "predicted_end_inclusive": 18,
-        }
+    def test_duplicate_case_predictions_are_rejected(self):
+        row = {"case_id": "case-1", "predicted_start": 13, "predicted_end_inclusive": 18}
         with self.assertRaisesRegex(ValueError, "duplicate prediction"):
-            self._analyze_prediction([prediction, prediction])
+            self._analyze_predictions([row, row])
 
-    def test_analyzer_rejects_prediction_outside_retained_memory(self):
-        prediction = {
-            "case_id": "case-1",
-            "predicted_start": 0,
-            "predicted_end_inclusive": 999,
-        }
+    def test_out_of_range_prediction_is_rejected(self):
+        row = {"case_id": "case-1", "predicted_start": 0, "predicted_end_inclusive": 999}
         with self.assertRaisesRegex(ValueError, "outside retained memory"):
-            self._analyze_prediction([prediction])
+            self._analyze_predictions([row])
 
-    def test_analyzer_rejects_non_integer_offsets(self):
-        prediction = {
-            "case_id": "case-1",
-            "predicted_start": "13",
-            "predicted_end_inclusive": 18,
-        }
+    def test_non_integer_offsets_are_rejected(self):
+        row = {"case_id": "case-1", "predicted_start": "13", "predicted_end_inclusive": 18}
         with self.assertRaisesRegex(ValueError, "non-integer"):
-            self._analyze_prediction([prediction])
+            self._analyze_predictions([row])
+
+    def test_boolean_offsets_are_rejected_as_non_integer(self):
+        row = {"case_id": "case-1", "predicted_start": True, "predicted_end_inclusive": 17}
+        with self.assertRaisesRegex(ValueError, "non-integer"):
+            self._analyze_predictions([row])
+
+    def test_missing_eligible_predictions_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "missing 1 eligible predictions"):
+            self._analyze_predictions([])
+
+    def test_valid_complete_prediction_is_scored(self):
+        row = {"case_id": "case-1", "predicted_start": 12, "predicted_end_inclusive": 17}
+        result = self._analyze_predictions([row])
+        self.assertEqual(result["seeds"]["seed"]["examples"], 1)
+        self.assertEqual(result["seeds"]["seed"]["exact_span_accuracy"], 1.0)
+
+    def test_unanswerable_cases_are_excluded_from_coverage_requirement(self):
+        cases = [{
+            "id": "case-1",
+            "memories": ["The code is ABC123."],
+            "question": "What is the code?",
+            "expected_answer": "NOT_PRESENT",
+        }]
+        payload = {"after_joint_span_supervision": {"per_case": []}}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "seed.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            result = analyze(cases, [str(path)], 128)
+        self.assertEqual(result["seeds"]["seed"], {"examples": 0})
 
 
 if __name__ == "__main__":
