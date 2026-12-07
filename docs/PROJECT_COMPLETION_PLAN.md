@@ -489,3 +489,10 @@ The code/test commit `d4e860dde1887f12cf7dd225ff5d425ae4b4fac1` passed exact-hea
 A review comparing the Conflict Resolution annotation protocol with the scorer found an important gap: span-level temporal roles are validated, but the retrieval scorer does not yet use them, distinguish current-state from history questions, or report temporal-role-stratified metrics. The aggregate evidence-set hit, gold-chunk recall, and MRR therefore do not measure temporal correctness.
 
 The scorer now emits `temporal_role_analysis.status = not_implemented` for Conflict Resolution reports, with an explanatory note; a regression test verifies this disclosure. The protocol now explicitly records the gap and the need for a validated question-scope label plus temporal-role-aware metrics. This improves report transparency but does not close the Conflict Resolution evaluation gate. The next engineering step is to design and validate that question-scope schema against the pinned prepared dataset before implementing subgroup scoring. Human annotation/adjudication and all other release gates remain open.
+
+
+## Question-type metadata audit tooling — 7 December 2026
+
+The prepared-data pipeline already carries upstream per-question `question_type` metadata into QA records when supplied. Added `scripts/audit_memoryagentbench_question_types.py` to inspect its value distribution and missing/invalid coverage locally, grouped by split/source, while emitting aggregate counts and provenance hashes only. The tool verifies the pinned dataset revision and prepared JSONL hash and never outputs benchmark questions, answers, or QA IDs. Added regression tests and documented the local command in the evidence annotation protocol.
+
+This is tooling readiness, not evidence that upstream `question_type` values distinguish current-state from history questions. Their semantics must be verified against the pinned source data/implementation before any mapping or temporal subgroup scoring. If the upstream field does not encode temporal scope, obtain a separate human-validated scope label. No benchmark/provider calls or human annotation were performed.
