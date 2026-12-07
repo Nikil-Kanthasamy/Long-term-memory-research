@@ -134,3 +134,16 @@ python scripts/analyze_memoryagentbench_annotation_agreement.py \
 ~~~
 
 The command writes an owner-only aggregate report. It does not emit QA IDs, annotator IDs, evidence text, or per-question labels; it does not adjudicate disagreements or alter either original annotation file. The report's character-interval IoU compares the union of annotated character ranges per chunk for questions both annotators mark answerable. Exact evidence-set-structure agreement is reported separately so alternative sufficient sets are not silently flattened into a single success metric. Cohen's kappa is null when chance agreement is mathematically undefined (for example, when both reviewers use only one answerability class).
+
+
+## Question-type metadata audit (local, aggregate-only)
+
+Prepared QA records preserve the upstream `question_type` metadata when present. Before using it for subgroup metrics, inspect its actual values and coverage on the pinned local prepared data:
+
+~~~bash
+python scripts/audit_memoryagentbench_question_types.py \
+  --prepared data/memoryagentbench/Conflict_Resolution.jsonl \
+  --output data/memoryagentbench/reports/question-type-audit.json
+~~~
+
+The command verifies the prepared manifest, pinned dataset revision, and prepared JSONL hash. Its output contains counts grouped by split and source, including missing or malformed labels, plus provenance hashes. It does not emit questions, answers, QA IDs, or raw benchmark text. It deliberately does not infer that any upstream label means current-state or history. A reviewer must establish the label semantics from the pinned source implementation/data before mapping values to temporal scopes. If labels do not unambiguously encode that distinction, add a separate human-validated scope annotation rather than guessing from question wording.
