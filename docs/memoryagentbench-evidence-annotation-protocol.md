@@ -91,6 +91,8 @@ For multi-hop questions, partial retrieval of one required span must not count a
 
 For FactConsolidation, annotate which evidence spans establish the current value and which establish superseded values. Add a span-level temporal_role from current, superseded, or context_only; the validator requires this field on every Conflict_Resolution span and rejects it on other splits. An optional normalized attribute_key may group facts about the same attribute. Evaluate current-state and history questions separately. A retrieved old value must not count as support for a present-state answer merely because it mentions the same entity and attribute.
 
+**Implementation limitation:** the current evidence scorer validates temporal_role values but does not yet consume them in scoring, classify questions as current-state versus history, or report temporal-role-stratified metrics. Its aggregate evidence-set hit, gold-chunk recall, and MRR must not be interpreted as temporal correctness. The scorer now marks this limitation in every Conflict_Resolution report (temporal_role_analysis.status = not_implemented). A future implementation needs an explicit, validated question-scope label and metrics that respect the annotated temporal roles; this protocol requirement is not yet satisfied by the current scorer.
+
 Keep stale-answer rate, unsupported-answer rate, and official answer correctness separate from evidence retrieval metrics.
 
 ## Leakage, quality, and reporting checks
