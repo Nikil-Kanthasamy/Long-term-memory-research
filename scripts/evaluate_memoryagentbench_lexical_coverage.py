@@ -79,9 +79,16 @@ def bm25_ranked_indices(query, prepared):
     return [index for _, index in scores]
 
 
-def retrieval_query(pair, source):
-    """Use a candidate-blind query for EventQA; retain the ordinary question elsewhere."""
+def retrieval_query(pair, source, eventqa_query_mode="previous_event_only_candidate_blind"):
+    """Build an explicitly selected EventQA query; never silently strip candidate text."""
     if source.startswith("eventqa_"):
+        if eventqa_query_mode == "full_question":
+            question = pair.get("question")
+            if not isinstance(question, str) or not question.strip():
+                raise ValueError("question must be non-empty text")
+            return question, "full_question"
+        if eventqa_query_mode != "previous_event_only_candidate_blind":
+            raise ValueError("unsupported EventQA query mode")
         previous_event = pair.get("previous_event")
         if isinstance(previous_event, str):
             query = previous_event.strip()
@@ -106,7 +113,7 @@ def alias_covered(normalized_chunks, aliases):
     return any(alias in chunk for alias in aliases for chunk in normalized_chunks)
 
 
-def evaluate(prepared_rows, ks=(1, 5, 10)):
+def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_only_candidate_blind"):
     aggregates = defaultdict(lambda: defaultdict(lambda: {"covered": 0, "questions": 0}))
     for context in prepared_rows:
         chunks = context["chunks"]
@@ -119,7 +126,7 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
             aliases = flatten_aliases(pair.get("answers", []))
             if not aliases:
                 raise ValueError("question has no non-empty normalized answer aliases")
-            query, _ = retrieval_query(pair, source)
+            query, _ = retrieval_query(pair, source, eventqa_query_mode)
             ranked_indices = bm25_ranked_indices(query, prepared_documents)
             for k in ks:
                 key = f"bm25_top_{k}"
@@ -138,7 +145,7 @@ def evaluate(prepared_rows, ks=(1, 5, 10)):
     for source, measures in sorted(aggregates.items()):
         source_reports[source] = {}
         query_protocols[source] = (
-            "previous_event_only_candidate_blind" if source.startswith("eventqa_") else "full_question"
+            eventqa_query_mode if source.startswith("eventqa_") else "full_question"
         )
         for metric, counts in sorted(measures.items()):
             source_reports[source][metric] = {
@@ -172,6 +179,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--eventqa-query-mode",
+        choices=("previous_event_only_candidate_blind", "full_question"),
+        default="previous_event_only_candidate_blind",
+        help="EventQA query arm; full_question may include answer choices and is not candidate-blind.",
+    )
     args = parser.parse_args()
     rows = []
     with Path(args.prepared).open(encoding="utf-8") as handle:
@@ -182,7 +195,7 @@ def main():
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{args.prepared}:{line_no}: invalid JSON") from exc
-    report = evaluate(rows)
+    report = evaluate(rows, eventqa_query_mode=args.eventqa_query_mode)
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_private_json(destination, report)
