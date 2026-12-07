@@ -708,3 +708,14 @@ A second reader safety review found that an explicitly supplied `--manifest` cou
 - Exact-head push CI [47738673135](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47738673135) passed Python 3.11, 3.12, and 3.13. Each job ran 384 tests, with 56 optional PyTorch tests skipped and zero failures.
 
 The guard is path-integrity protection only. It does not authorize provider calls, alter request budgets, or close any human, legal, security, or governance release gate.
+
+
+## Incomplete resume artifact safeguard — 7 December 2026
+
+A follow-up review found that `--resume` could encounter an existing completed experiment manifest after its prediction checkpoint had been removed. The prior code skipped manifest/checkpoint validation when the prediction file was absent, potentially allowing provider work to begin before the inconsistency was detected during final manifest writing. The reader now rejects this manifest-without-checkpoint state before request execution. Two regression tests cover rejection of the incomplete pair and acceptance when both paths exist.
+
+- Reader safeguard commit: `a1b4014794bf4e5761873376fc798311c6066d02`.
+- Regression test commit: `475e9057f506549d254a23634b35b9e61d86944d`.
+- Exact-head push CI [47738809822](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47738809822) passed Python 3.11, 3.12, and 3.13. Each job ran 386 tests, with 56 optional PyTorch tests skipped and zero failures.
+
+The guard prevents an inconsistent resume from progressing to provider execution. It does not relax the separate owner-authorization and budget gates for benchmark generation.
