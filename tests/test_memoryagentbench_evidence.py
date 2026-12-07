@@ -258,5 +258,27 @@ class EvidenceAnnotationTests(unittest.TestCase):
         self.assertEqual(report["non_answerable_status_counts"]["insufficient_context"], 1)
 
 
+    def test_conflict_resolution_report_discloses_temporal_roles_are_not_scored(self):
+        prepared, annotation = fixture()
+        prepared[0]["split"] = "Conflict_Resolution"
+        annotation["split"] = "Conflict_Resolution"
+        annotation["evidence_sets"][0]["spans"][0]["temporal_role"] = "current"
+        annotation["evidence_sets"][0]["spans"][1]["temporal_role"] = "superseded"
+        ranking = {
+            "split": "Conflict_Resolution", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION, "condition": "bm25",
+            "ranked_chunk_indices": [0, 2, 1],
+        }
+        report = score_evidence(prepared, [annotation], [ranking])
+        self.assertEqual(
+            report["temporal_role_analysis"]["status"], "not_implemented"
+        )
+        self.assertIn(
+            "not used to stratify",
+            report["temporal_role_analysis"]["note"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
