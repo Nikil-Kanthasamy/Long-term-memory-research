@@ -26,8 +26,9 @@ def _qa_id(pair):
     if not isinstance(pair, dict):
         raise ValueError("prepared QA pair must be a JSON object")
     value = pair.get("qa_pair_id", pair.get("qa_pair_ids"))
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError("prepared QA pair qa_pair_id must be a non-empty string")
+    if (not isinstance(value, str) or not value.strip()
+            or value != value.strip()):
+        raise ValueError("prepared QA pair qa_pair_id must be a trimmed, non-empty string")
     return value
 
 
@@ -36,8 +37,8 @@ def _identity(record):
         raise ValueError("annotation/ranking record must be a JSON object")
     key = tuple(record.get(field) for field in IDENTITY_FIELDS)
     if any(not isinstance(key[index], str) or not key[index].strip()
-           for index in (0, 1, 3)):
-        raise ValueError("split, source, and qa_pair_id must be non-empty strings")
+           or key[index] != key[index].strip() for index in (0, 1, 3)):
+        raise ValueError("split, source, and qa_pair_id must be trimmed, non-empty strings")
     if (isinstance(key[2], bool) or not isinstance(key[2], int)
             or key[2] < 0):
         raise ValueError("context_index must be a non-negative integer")
@@ -53,10 +54,12 @@ def build_prepared_index(prepared_rows):
         split = context.get("split")
         source = context.get("source")
         context_index = context.get("context_index")
-        if not isinstance(split, str) or not split.strip():
-            raise ValueError("prepared context split must be a non-empty string")
-        if not isinstance(source, str) or not source.strip():
-            raise ValueError("prepared context source must be a non-empty string")
+        if (not isinstance(split, str) or not split.strip()
+                or split != split.strip()):
+            raise ValueError("prepared context split must be a trimmed, non-empty string")
+        if (not isinstance(source, str) or not source.strip()
+                or source != source.strip()):
+            raise ValueError("prepared context source must be a trimmed, non-empty string")
         if (isinstance(context_index, bool) or not isinstance(context_index, int)
                 or context_index < 0):
             raise ValueError("prepared context context_index must be a non-negative integer")
@@ -111,6 +114,7 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
         if status != "answerable" and (
             not isinstance(annotation.get("reason_code"), str)
             or not annotation["reason_code"].strip()
+            or annotation["reason_code"] != annotation["reason_code"].strip()
         ):
             raise ValueError(f"non-answerable annotation needs reason_code: {key}")
 
@@ -119,7 +123,8 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
             if not isinstance(evidence_set, dict):
                 raise ValueError(f"evidence set must be a JSON object for {key}")
             set_id = evidence_set.get("set_id")
-            if not isinstance(set_id, str) or not set_id.strip() or set_id in set_ids:
+            if (not isinstance(set_id, str) or not set_id.strip()
+                    or set_id != set_id.strip() or set_id in set_ids):
                 raise ValueError(f"missing or duplicate evidence set id for {key}")
             set_ids.add(set_id)
             spans = evidence_set.get("spans")
