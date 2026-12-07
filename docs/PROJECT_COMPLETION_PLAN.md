@@ -459,3 +459,12 @@ A final review of the two-reviewer agreement utility found that reviewer IDs and
 The code and tests are on the integration branch after the last verified 361-test head. Exact-head CI must finish successfully before this follow-up is considered validated. Human reviewers must still annotate independently, resolve disagreements, and freeze adjudicated labels; tooling alone cannot satisfy that research gate.
 
 The reviewer-metadata normalization follow-up at `d4bf5a322699e40748bb475049706630983148a4` is now validated. Exact-head push CI [47601951336](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47601951336) and PR CI [47601954743](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47601954743) both completed successfully on Python 3.11, 3.12, and 3.13. Each job ran **363 tests with zero failures**. This confirms the metadata validation regression tests pass; it does not mean human annotations have been completed.
+
+
+## Evidence annotation identity canonicalization — 7 December 2026
+
+A further scorer review found that non-empty identity fields could still contain leading/trailing whitespace. The evidence validator now requires canonical trimmed values for prepared split/source/QA IDs, annotation and ranking identity fields, evidence-set IDs, and non-answerable reason codes. This prevents visually equivalent identifiers from being treated as separate QA groups or labels. Added five regression tests. The first CI pass correctly caught one stale assertion message from an existing non-string QA-ID test; the assertion was updated to match the stricter validation message.
+
+The final exact-head commit is `0898f6ef3fd1a99c370b1f3e602f97032ec4ce8f`. Push CI [47728183753](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47728183753) and PR CI [47728188896](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47728188896) both completed successfully. Each Python 3.11, 3.12, and 3.13 job ran **369 tests with zero failures and 56 optional PyTorch skips**. This confirms deterministic validator behavior only; it does not replace independent human annotation/adjudication or complete benchmark answer evaluation.
+
+PR #3 remains open and draft, with this exact head and unchanged `main` base. No merge or main-branch write was made. Remaining research, legal, provider-budget, deployment/security, governance, and owner-approval gates remain open.
