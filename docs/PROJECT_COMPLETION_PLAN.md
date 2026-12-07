@@ -514,3 +514,54 @@ Sources inspected: upstream [conversation creator](https://github.com/HUST-AI-HY
 - **Budget boundary unchanged:** the last completed no-call preflight remains the verified source of record: 10,309 estimated requests and 995,809,655 proxy input tokens, with `within_request_budget=false`. The new run is also preflight-only; no provider-backed answer generation is authorized or performed.
 
 **Next actions:** wait for run 47731494456 to finish or time out; inspect the aggregate artifact and exact step outputs if uploaded; use the verified metadata audit to decide whether a separate human scope label is required; only then design temporal-stratified scoring. Independent evidence annotation/adjudication, blinded content ratings, full benchmark answer evaluation and explicit budget approval, license/source-rights review, deployment/security sign-off, repository branch protection, and owner/reviewer approval remain open completion gates.
+
+
+## Completed pinned MemoryAgentBench audit — 7 December 2026, 02:08 UTC
+
+The previously running aggregate-only audit has now completed successfully. Workflow [47731494456](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47731494456) completed with conclusion `success` on workflow code head `1e57a104080908ba8b1db4398fcc62ba2cfe8f61`. All substantive steps passed: pinned export, preparation, aggregate question-type audit, lexical coverage, structural audit, sampled-token/full-request preflight, report validation, summary publication, and artifact upload. The artifact is [memoryagentbench-aggregate-audits](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47731494456/artifacts/16022438989), 5,764 bytes, SHA-256 `092b18f106135771cf02d80af7530dd855d8da474672828f6d61a52dc7c0e3fb`, with 14-day retention. It contains eight aggregate JSON reports only; raw prepared conversations and QA text were not uploaded.
+
+### Pinned export and structural audit
+
+Dataset revision: `00d1946269e29b41eed74511997afa8171b91e08`.
+
+| Split | Context rows | Questions | Primary-source rows | Primary-source questions | Structural warnings |
+|---|---:|---:|---:|---:|---:|
+| Accurate Retrieval | 22 | 2,000 | 15 | 1,500 | 0 |
+| Conflict Resolution | 8 | 800 | 8 | 800 | 0 |
+
+Accurate Retrieval includes 500 excluded-source EventQA rows in addition to the 1,500 primary-source questions; the audit explicitly reports those exclusions. QA-pair IDs were unique within rows in both splits (2,000/2,000 and 800/800). These are export/structure findings, not answer-quality results.
+
+### Question-type coverage and temporal implication
+
+The pinned prepared-data audit reports `question_type` as missing for **all 2,300 primary-source questions**: 1,500/1,500 Accurate Retrieval and 800/800 Conflict Resolution. Thus this pinned prepared snapshot cannot supply question-type strata for temporal scoring. Combined with the upstream FactConsolidation template inspection above, there is no defensible basis to derive current-state/history classes from this field. If temporal scope is part of the research question, add a separate human-authored scope label, with independent annotation and adjudication; otherwise report temporal-stratified evaluation as unavailable rather than inventing labels.
+
+### No-call full-scope request/token preflight
+
+| Split | Contexts | QA requests | Extraction requests | Total requests | Proxy input tokens | Output-token cap |
+|---|---:|---:|---:|---:|---:|---:|
+| Accurate Retrieval | 15 | 6,000 | 919 | 6,919 | 808,814,879 | 885,632 |
+| Conflict Resolution | 8 | 3,200 | 190 | 3,390 | 186,994,776 | 433,920 |
+| **Combined** | **23** | **9,200** | **1,109** | **10,309** | **995,809,655** | **1,319,552** |
+
+The preflight used deterministic samples of 10 QA pairs per context to estimate prompt tokens, while retaining exact full-scope request counts. Each split set `max_total_requests=1`, `preflight_only=true`, and `within_request_budget=false`; it made no Gemini calls and generated no predictions. Input tokens are a GPT-4o-mini tiktoken proxy, not Gemini's exact tokenizer. Extracted-memory QA uses a full-context fallback because extraction is not executed during preflight; extraction token estimates assume an empty active-memory list and are lower bounds. No provider price estimate is supplied. Therefore the counts are a reproducible planning signal, not a price quote or authorization to run.
+
+### Literal lexical coverage diagnostic
+
+| Split/source family | Questions | BM25@1 alias coverage | BM25@5 | BM25@10 | Full-context alias coverage |
+|---|---:|---:|---:|---:|---:|
+| Accurate Retrieval / EventQA (candidate-blind previous-event query) | 1,500 | 2/1,500 (0.13%) | 3/1,500 (0.20%) | 5/1,500 (0.33%) | 8/1,500 (0.53%) |
+| Conflict Resolution / FactConsolidation | 800 | 485/800 (60.63%) | 685/800 (85.63%) | 744/800 (93.00%) | 800/800 (100%) |
+
+These values measure literal normalized answer-alias containment only. They are **not** semantic evidence recall, answer accuracy, or comparable pooled benchmark scores. EventQA's query protocol uses `previous_event` only and is candidate-blind; FactConsolidation uses the full question. The very low EventQA alias containment is a diagnostic requiring task/protocol investigation, not proof that retrieval or answers fail. The stronger FactConsolidation values indicate lexical answer strings frequently occur in top-ranked chunks, not that the system selects the correct temporally valid fact.
+
+### Current repository state and next actions
+
+At the time this update is being committed, PR #3 is still open, draft, and unmerged. The current integration branch includes subsequent documentation/CI updates beyond the workflow's code head; this audit artifact is tied to the exact pinned dataset revision and workflow code head stated above. No merge or write to `main` is made.
+
+1. Preserve the aggregate artifact and its hashes as the pinned export/preflight evidence.
+2. Investigate the EventQA query/alias diagnostic with a task-faithful retrieval protocol before interpreting it as a system limitation.
+3. Decide whether temporal scope is required; if yes, create a separately adjudicated question-scope annotation protocol and scorer tests before temporal metrics are claimed.
+4. Keep provider generation blocked until the owner explicitly approves provider/model, tokenizer, output cap, and financial budget.
+5. Complete independent human evidence annotations/adjudication, blinded content ratings, licensing and third-party dataset rights review, deployment/security sign-off, branch protection, and owner/reviewer approval.
+
+This audit closes the **pinned export, aggregate structure/metadata, lexical diagnostic, and no-call preflight tooling checkpoint only**. It does not close answer-generation evaluation, human research, temporal scoring, or release approval.
