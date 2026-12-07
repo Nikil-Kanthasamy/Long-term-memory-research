@@ -34,6 +34,50 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
         self.assertEqual(query, "Debbie sat on the porch.")
         self.assertEqual(protocol, "previous_event_only_candidate_blind")
 
+
+    def test_eventqa_full_question_mode_uses_question_verbatim(self):
+        pair = {
+            "question": "Earlier: Debbie sat on the porch. Choose one: Debbie waited; Stuart left.",
+            "previous_event": "Debbie sat on the porch.",
+        }
+        query, protocol = retrieval_query(pair, "eventqa_full", "full_question")
+        self.assertEqual(query, pair["question"])
+        self.assertEqual(protocol, "full_question")
+
+    def test_eventqa_full_question_mode_requires_question(self):
+        with self.assertRaisesRegex(ValueError, "question must be non-empty"):
+            retrieval_query({"previous_event": "Earlier event."}, "eventqa_full", "full_question")
+
+    def test_eventqa_query_mode_rejects_unknown_mode(self):
+        with self.assertRaisesRegex(ValueError, "unsupported EventQA query mode"):
+            retrieval_query(
+                {"question": "Q?", "previous_event": "Earlier event."},
+                "eventqa_full",
+                "unsafe_candidate_stripping",
+            )
+
+    def test_evaluate_reports_selected_eventqa_query_mode(self):
+        rows = [{
+            "source": "eventqa_full",
+            "chunks": ["Debbie sat on the porch.", "Debbie waited by the driveway."],
+            "qa_pairs": [{
+                "question": "Earlier: Debbie sat on the porch. Choose one: Debbie waited by the driveway; Stuart left town.",
+                "previous_event": "Debbie sat on the porch.",
+                "answers": [["Debbie waited by the driveway"]],
+            }],
+        }]
+        candidate_blind = evaluate(rows)
+        full_question = evaluate(rows, eventqa_query_mode="full_question")
+        self.assertEqual(
+            candidate_blind["query_protocols"]["eventqa_full"],
+            "previous_event_only_candidate_blind",
+        )
+        self.assertEqual(full_question["query_protocols"]["eventqa_full"], "full_question")
+        self.assertEqual(
+            candidate_blind["sources"]["eventqa_full"]["full_context"]["questions"], 1
+        )
+        self.assertIn("lexical answer-alias containment only", full_question["interpretation"])
+
     def test_eventqa_requires_previous_event_context(self):
         with self.assertRaisesRegex(ValueError, "previous_event"):
             retrieval_query({
