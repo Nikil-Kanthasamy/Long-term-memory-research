@@ -112,7 +112,7 @@ def _intervals_by_chunk(annotation):
     return {key: _merge_intervals(value) for key, value in by_chunk.items()}
 
 
-def _token_iou(left_annotation, right_annotation):
+def _character_interval_iou(left_annotation, right_annotation):
     left = _intervals_by_chunk(left_annotation)
     right = _intervals_by_chunk(right_annotation)
     chunks = set(left) | set(right)
@@ -208,8 +208,8 @@ def analyze_agreement(
         == _evidence_set_signature(b_by_key[key])
         for key in both_answerable
     ]
-    token_ious = [
-        _token_iou(a_by_key[key], b_by_key[key]) for key in both_answerable
+    interval_ious = [
+        _character_interval_iou(a_by_key[key], b_by_key[key]) for key in both_answerable
     ]
 
     status_counts = Counter()
@@ -246,7 +246,7 @@ def analyze_agreement(
                 if evidence_set_exact else None
             ),
             "mean_character_interval_iou": (
-                sum(token_ious) / len(token_ious) if token_ious else None
+                sum(interval_ious) / len(interval_ious) if interval_ious else None
             ),
         },
         "interpretation_note": (
