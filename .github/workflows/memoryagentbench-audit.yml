@@ -61,9 +61,10 @@ jobs:
           python scripts/audit_memoryagentbench_question_types.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-question-types.json
           python scripts/audit_memoryagentbench_question_types.py --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl --output results/memoryagentbench-conflict-resolution-question-types.json
 
-      - name: Evaluate lexical evidence coverage
+      - name: Evaluate lexical evidence coverage under explicit query protocols
         run: |
-          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-lexical-coverage.json
+          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-lexical-coverage.json --eventqa-query-mode previous_event_only_candidate_blind
+          python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-full-question-lexical-coverage.json --eventqa-query-mode full_question
           python scripts/evaluate_memoryagentbench_lexical_coverage.py --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl --output results/memoryagentbench-conflict-resolution-lexical-coverage.json
 
       - name: Audit both splits
@@ -224,13 +225,14 @@ jobs:
           ])
           coverage_paths = [
               Path("results/memoryagentbench-accurate-retrieval-lexical-coverage.json"),
+              Path("results/memoryagentbench-accurate-retrieval-full-question-lexical-coverage.json"),
               Path("results/memoryagentbench-conflict-resolution-lexical-coverage.json"),
           ]
           lines.extend([
               "",
               "### Literal answer-alias coverage (lexical diagnostic only)",
               "",
-              "This measures literal normalized answer-alias containment only. EventQA uses previous_event without candidate choices; other sources use the full question. Pooled values mix different tasks and are not cross-task retrieval scores.",
+              "This measures literal normalized answer-alias containment only. EventQA is reported in two separate arms: previous_event-only candidate-blind input and the stored full question verbatim (which may include answer choices and is not candidate-blind). Other sources use the full question. Keep arms separate; pooled values mix different tasks and are not cross-task retrieval scores.",
               "",
               "| Split | Source | Query protocol | Questions | BM25@1 | BM25@5 | BM25@10 | Full context |",
               "|---|---|---|---:|---:|---:|---:|---:|",
