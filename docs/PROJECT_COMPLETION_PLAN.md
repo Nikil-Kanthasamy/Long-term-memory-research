@@ -612,3 +612,11 @@ Updated `.github/workflows/memoryagentbench-audit.yml` so the pinned no-call aud
 
 - Workflow integration commit: `32319518254b9d9fe37ab761994dc0bccb06e185`.
 - Exact-head CI must pass before treating the workflow change as validated. The dedicated pinned-data audit must then be dispatched and inspected to obtain the second arm's actual counts; no second-arm benchmark result is claimed yet.
+
+
+## Exact-head validation — EventQA query-sensitivity tooling — 7 December 2026
+
+- Current integration branch head: `15793c8fbe7238e11d4eec09e76c363a4e979a06`.
+- Push CI [47735521628](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735521628) and PR CI [47735529347](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735529347) both passed Python 3.11, 3.12, and 3.13.
+- All six jobs ran 380 tests, with 56 optional PyTorch skips and zero failures.
+- Dedicated pinned-data no-call audit [47735505319](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735505319), running the new two-arm EventQA lexical comparison, was still in progress at the time of this plan update. Inspect its aggregate reports and workflow summary before recording actual full-question coverage. No provider calls are part of this workflow.
