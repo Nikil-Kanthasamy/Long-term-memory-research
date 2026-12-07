@@ -592,3 +592,15 @@ A source-level review identified a query-protocol mismatch that must be resolved
 4. Add tests for the exact query construction and malformed/ambiguous candidate formats before updating any aggregate report.
 
 This review changes no retrieval behavior, benchmark predictions, scorer, or default configuration. It is a protocol-investigation checkpoint only. The existing lexical numbers remain diagnostic-only until query construction is reconciled with the pinned benchmark format.
+
+
+## EventQA query-protocol sensitivity tooling — 7 December 2026
+
+Extended `scripts/evaluate_memoryagentbench_lexical_coverage.py` with an explicit `--eventqa-query-mode` selector. The default preserves the prior `previous_event_only_candidate_blind` diagnostic. A second `full_question` arm passes the stored question verbatim, with tests for verbatim behavior, missing questions, unsupported modes, and report protocol labels. No heuristic candidate stripping was added. The evidence protocol documents running both arms against the same pinned prepared file and warns that full-question inputs may contain answer choices, so this arm is not candidate-blind. Full-context alias containment should be invariant across arms; the two ranking outputs must remain separately labeled and unpooled.
+
+- Query-mode implementation commit: `06a94e50f4a7e00d48d526d79112dfeb97a5a0f5`.
+- Regression tests commit: `83c3dec6095f12aaa0d5316586282cf310ed02e8`.
+- Evidence protocol update: `7921a7f62cc6fe52c4ae3661d9feb1581a4ff69d`.
+- Exact-head CI must be verified for the current branch tip before considering this tooling validated. The new full-question arm has not yet been run against the pinned prepared dataset; no new benchmark result is claimed.
+
+This improves diagnostic capability only. It does not establish which query arm best represents the official end-to-end retrieval agent, does not change BM25 defaults, and does not close human evidence annotation, temporal evaluation, provider budget, licensing, deployment/security, or owner-approval gates.
