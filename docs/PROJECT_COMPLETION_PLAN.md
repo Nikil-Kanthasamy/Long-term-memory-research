@@ -604,3 +604,11 @@ Extended `scripts/evaluate_memoryagentbench_lexical_coverage.py` with an explici
 - Exact-head CI must be verified for the current branch tip before considering this tooling validated. The new full-question arm has not yet been run against the pinned prepared dataset; no new benchmark result is claimed.
 
 This improves diagnostic capability only. It does not establish which query arm best represents the official end-to-end retrieval agent, does not change BM25 defaults, and does not close human evidence annotation, temporal evaluation, provider budget, licensing, deployment/security, or owner-approval gates.
+
+
+## EventQA dual-arm audit workflow integration — 7 December 2026
+
+Updated `.github/workflows/memoryagentbench-audit.yml` so the pinned no-call audit runs the Accurate Retrieval lexical diagnostic twice against the same prepared data: the preserved candidate-blind `previous_event` arm and the explicit full-question arm. Both aggregate reports are uploaded under the existing aggregate-only artifact pattern and shown as separate rows in the workflow summary. The summary warns that the full-question arm may include answer choices and is not candidate-blind. Conflict Resolution retains its existing full-question diagnostic. This workflow still makes no provider answer-generation calls and uploads no raw benchmark text.
+
+- Workflow integration commit: `32319518254b9d9fe37ab761994dc0bccb06e185`.
+- Exact-head CI must pass before treating the workflow change as validated. The dedicated pinned-data audit must then be dispatched and inspected to obtain the second arm's actual counts; no second-arm benchmark result is claimed yet.
