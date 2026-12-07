@@ -162,6 +162,38 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "evidence set id"):
             validate_annotations(prepared, [annotation])
 
+    def test_rejects_whitespace_padded_annotation_identity(self):
+        prepared, annotation = fixture()
+        annotation["qa_pair_id"] = " q-1 "
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_whitespace_padded_prepared_qa_id(self):
+        prepared, _ = fixture()
+        prepared[0]["qa_pairs"][0]["qa_pair_ids"] = " q-1 "
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            validate_annotations(prepared, [])
+
+    def test_rejects_whitespace_padded_prepared_source(self):
+        prepared, _ = fixture()
+        prepared[0]["source"] = " eventqa_demo "
+        with self.assertRaisesRegex(ValueError, "trimmed"):
+            validate_annotations(prepared, [])
+
+    def test_rejects_whitespace_padded_evidence_set_id(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["set_id"] = " both "
+        with self.assertRaisesRegex(ValueError, "evidence set id"):
+            validate_annotations(prepared, [annotation])
+
+    def test_rejects_whitespace_padded_nonanswerable_reason_code(self):
+        prepared, annotation = fixture()
+        annotation["annotation_status"] = "insufficient_context"
+        annotation["evidence_sets"] = []
+        annotation["reason_code"] = " missing_fact "
+        with self.assertRaisesRegex(ValueError, "reason_code"):
+            validate_annotations(prepared, [annotation])
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
