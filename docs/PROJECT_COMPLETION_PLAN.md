@@ -468,3 +468,10 @@ A further scorer review found that non-empty identity fields could still contain
 The final exact-head commit is `0898f6ef3fd1a99c370b1f3e602f97032ec4ce8f`. Push CI [47728183753](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47728183753) and PR CI [47728188896](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47728188896) both completed successfully. Each Python 3.11, 3.12, and 3.13 job ran **369 tests with zero failures and 56 optional PyTorch skips**. This confirms deterministic validator behavior only; it does not replace independent human annotation/adjudication or complete benchmark answer evaluation.
 
 PR #3 remains open and draft, with this exact head and unchanged `main` base. No merge or main-branch write was made. Remaining research, legal, provider-budget, deployment/security, governance, and owner-approval gates remain open.
+
+
+## Agreement metric naming clarification — 7 December 2026
+
+A code review found that the agreement analyzer's private helper name `_token_iou` was inaccurate: it computes intersection-over-union over merged character-offset intervals, not tokenized text. Renamed it to `_character_interval_iou` and renamed the internal accumulator to `interval_ious`. The calculation, report field (`mean_character_interval_iou`), and published metric values are unchanged. This is a terminology-only correction; it does not alter annotation results or complete human review.
+
+Exact-head push CI [47730048506](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47730048506) and PR CI [47730055509](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47730055509) both completed successfully on Python 3.11, 3.12, and 3.13. Each matrix job passed. This validates the rename against the existing test suite; it does not constitute human annotation or adjudication.
