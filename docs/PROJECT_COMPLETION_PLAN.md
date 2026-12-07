@@ -565,3 +565,11 @@ At the time this update is being committed, PR #3 is still open, draft, and unme
 5. Complete independent human evidence annotations/adjudication, blinded content ratings, licensing and third-party dataset rights review, deployment/security sign-off, branch protection, and owner/reviewer approval.
 
 This audit closes the **pinned export, aggregate structure/metadata, lexical diagnostic, and no-call preflight tooling checkpoint only**. It does not close answer-generation evaluation, human research, temporal scoring, or release approval.
+
+
+## Follow-up protocol design and exact-head validation — 7 December 2026, 02:12 UTC
+
+- Added a **proposal-only** Conflict Resolution question-scope sidecar to `docs/memoryagentbench-evidence-annotation-protocol.md`. It defines `current_state`, `historical_state`, `temporal_sequence`, `non_temporal`, and `ambiguous`, with independent annotation, adjudication, identity joins, fail-closed handling, and metric guardrails. No labels were assigned; the scorer was not changed.
+- The completion-plan refresh commit `19f21bfa53f82188d08bb0c5ab0915c38fce0fbe` passed exact-head push CI [47733937104](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47733937104) and PR CI [47733941504](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47733941504), with Python 3.11, 3.12, and 3.13 jobs all successful; each ran 376 tests, 56 optional PyTorch skips, and zero failures.
+- The protocol proposal commit `4e3cb6089322fc35bbbd7f7a882d05b3d82b975a` passed exact-head push CI [47733997579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47733997579) and PR CI [47734004973](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47734004973), again with 376 tests per Python version, 56 optional PyTorch skips, and zero failures.
+- Current integration head is `4e3cb6089322fc35bbbd7f7a882d05b3d82b975a`; PR #3 remains draft/open/unmerged. `main` remains `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`. No reviews have been submitted. Human scope labels, evidence annotation/adjudication, answer generation, provider-budget approval, licensing/data rights, security/deployment, branch protection, and owner approval remain outstanding.
