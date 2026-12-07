@@ -17,12 +17,32 @@ from run_memoryagentbench_reader import (
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
     ensure_fresh_output_paths,
     validate_experiment_paths,
+    validate_resume_artifact_pair,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_resume_rejects_manifest_without_prediction_checkpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "predictions.jsonl"
+            manifest = root / "predictions.manifest.json"
+            manifest.write_text("{}\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "prediction checkpoint is missing"):
+                validate_resume_artifact_pair(output, manifest, resume=True)
+            validate_resume_artifact_pair(output, manifest, resume=False)
+
+    def test_resume_accepts_matching_manifest_and_existing_checkpoint_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "predictions.jsonl"
+            manifest = root / "predictions.manifest.json"
+            output.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text("{}\\n", encoding="utf-8")
+            validate_resume_artifact_pair(output, manifest, resume=True)
+
     def test_experiment_paths_reject_prediction_manifest_collision(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
