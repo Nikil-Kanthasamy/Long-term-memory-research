@@ -1,8 +1,8 @@
 # Project completion plan
 
 **Project:** Long-Term Memory Model with content-creation integration  
-**Working branch:** `research/long-term-memory-starter`  
-**Status reviewed:** 6 December 2026  
+**Working branch:** `integration/research-audit-2026-12-05`  
+**Status reviewed:** 7 December 2026  
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
@@ -686,3 +686,14 @@ The audit-results documentation update is commit `0dd7b4299e4ecc21599f7c52cbaee8
 - A direct repository-content check at this branch tip returned not found for root `LICENSE` and `SECURITY.md`. Treat repository licensing and security-policy documentation as unresolved until the owner confirms whether these are intentionally absent, supplies the applicable license/data-rights evidence, and completes a security review. This check does not establish the legal status of the upstream benchmark or its data.
 
 The audit automation milestone and exact-head CI validation are now complete. Remaining human, legal, security, provider-budget, and governance gates still prevent an overall completion claim.
+
+
+## Benchmark output overwrite safeguard — 7 December 2026
+
+A source review found that the MemoryAgentBench reader removed an existing prediction JSONL file when a new run was started without `--resume`. That behavior could silently destroy a prior local experiment. The reader now fails closed if either the prediction output or its manifest already exists, unless the caller explicitly resumes the matching checkpoint. It no longer unlinks an existing prediction file automatically. A regression test verifies that both existing files remain unchanged and that the resume path is permitted. This guard does not authorize overwriting extraction checkpoint directories; those continue to require explicit checkpoint handling.
+
+- Reader safeguard commit: `9f0afefd8fa90b6e799ba2ff45c737f3d5e5fbf0`.
+- Regression test commit / current code head at this validation: `c1cbe6a3e6e0ee9e76c8f2966f9415583ebb0e76`.
+- Exact-head push CI [47738383235](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47738383235) passed Python 3.11, 3.12, and 3.13. Each job ran 381 tests, with 56 optional PyTorch tests skipped and zero failures.
+
+This is a local data-loss prevention fix. It does not change benchmark protocol, request counts, provider settings, or the no-call status of the previous audit. Full benchmark generation remains blocked on explicit owner authorization and budget approval.
