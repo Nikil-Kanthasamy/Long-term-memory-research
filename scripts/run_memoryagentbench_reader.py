@@ -1249,6 +1249,19 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
         raise
 
 
+def ensure_fresh_output_paths(destination, manifest_path, resume=False):
+    """Refuse to destroy prior experiment outputs unless the caller resumes them."""
+    if resume:
+        return
+    existing = [Path(path) for path in (destination, manifest_path) if Path(path).exists()]
+    if existing:
+        paths = ", ".join(str(path) for path in existing)
+        raise FileExistsError(
+            f"refusing to overwrite existing experiment output(s): {paths}; "
+            "use --resume with the matching checkpoint or choose new output paths"
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
@@ -1282,6 +1295,7 @@ def main():
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     extraction_state_dir = Path(str(destination) + ".extraction")
+    ensure_fresh_output_paths(destination, manifest_path, resume=args.resume)
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
     completed_keys = validate_checkpoint_rows(
         prepared, existing, args.conditions, args.top_k,
@@ -1324,8 +1338,6 @@ def main():
         )
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
-    if not args.resume and destination.exists():
-        destination.unlink()
 
     def begin_request(identity, metadata):
         atomic_write_text(
