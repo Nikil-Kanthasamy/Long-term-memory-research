@@ -156,6 +156,12 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "temporal_role"):
             validate_annotations(prepared, [annotation])
 
+    def test_rejects_temporal_role_outside_conflict_resolution(self):
+        prepared, annotation = fixture()
+        annotation["evidence_sets"][0]["spans"][0]["temporal_role"] = "current"
+        with self.assertRaisesRegex(ValueError, "only valid for Conflict_Resolution"):
+            validate_annotations(prepared, [annotation])
+
     def test_rejects_blank_evidence_set_id(self):
         prepared, annotation = fixture()
         annotation["evidence_sets"][0]["set_id"] = "  "
