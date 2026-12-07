@@ -620,3 +620,12 @@ Updated `.github/workflows/memoryagentbench-audit.yml` so the pinned no-call aud
 - Push CI [47735521628](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735521628) and PR CI [47735529347](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735529347) both passed Python 3.11, 3.12, and 3.13.
 - All six jobs ran 380 tests, with 56 optional PyTorch skips and zero failures.
 - Dedicated pinned-data no-call audit [47735505319](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735505319), running the new two-arm EventQA lexical comparison, was still in progress at the time of this plan update. Inspect its aggregate reports and workflow summary before recording actual full-question coverage. No provider calls are part of this workflow.
+
+
+## Follow-up poll — two-arm audit still active — 7 December 2026
+
+A follow-up inspection of workflow run [47735505319](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735505319) confirms the job remains `in_progress`. Export, preparation, question-type audit, both EventQA lexical arms, and both split structural audits are complete. The no-call full-scope token/request preflight remains the active step; report validation, aggregate summary publication, and artifact upload are pending. The job-log endpoint returns `BlobNotFound`, and the run has no published artifacts at this poll. Do not infer a failure or a result from the elapsed time.
+
+The workflow's sampled QA-token estimator processes 10 QA pairs per context for each of four conditions, scales token estimates to the full in-scope question count, and retains exact full-scope QA request counts. Extraction token estimation still traverses all in-scope chunks. This implementation inspection explains the work being performed but does not establish the cause of the current delay.
+
+The PR remains open, draft, and unmerged at head `56c09b8ffbb9d1b5058ddf2b82793cafd69bf253`, with 169 changed files and 154 commits; no independent reviews have been submitted. This documentation-only status update does not change the running audit's pinned code commit. Do not merge or launch provider-backed generation. The prior completed no-call audit remains the verified source for the previously recorded preflight totals; no new two-arm EventQA counts are available from this run yet.
