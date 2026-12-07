@@ -138,7 +138,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
     def test_rejects_non_string_prepared_qa_id(self):
         prepared, _ = fixture()
         prepared[0]["qa_pairs"][0]["qa_pair_ids"] = {"id": "q-1"}
-        with self.assertRaisesRegex(ValueError, "qa_pair_id must be a non-empty string"):
+        with self.assertRaisesRegex(ValueError, "qa_pair_id must be a trimmed, non-empty string"):
             validate_annotations(prepared, [])
 
     def test_rejects_malformed_prepared_context_identity(self):
