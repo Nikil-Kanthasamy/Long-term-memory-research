@@ -1276,6 +1276,15 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
                 )
 
 
+def validate_resume_artifact_pair(destination, manifest_path, resume=False):
+    """A completed manifest without its prediction checkpoint is not resumable."""
+    if resume and Path(manifest_path).exists() and not Path(destination).exists():
+        raise ValueError(
+            "resume manifest exists but its prediction checkpoint is missing; "
+            "restore the matching checkpoint or use a new output and manifest path"
+        )
+
+
 def ensure_fresh_output_paths(destination, manifest_path, resume=False):
     """Refuse to destroy prior experiment outputs unless the caller resumes them."""
     if resume:
@@ -1326,6 +1335,7 @@ def main():
     validate_experiment_paths(
         args.prepared, destination, manifest_path, pending_path, extraction_state_dir
     )
+    validate_resume_artifact_pair(destination, manifest_path, resume=args.resume)
     ensure_fresh_output_paths(destination, manifest_path, resume=args.resume)
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
     completed_keys = validate_checkpoint_rows(
