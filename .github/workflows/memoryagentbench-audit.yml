@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/memoryagentbench-audit.yml
       - scripts/audit_memoryagentbench.py
+      - scripts/audit_memoryagentbench_question_types.py
       - scripts/prepare_memoryagentbench.py
       - scripts/export_memoryagentbench.py
       - requirements-memoryagentbench.txt
@@ -21,6 +22,7 @@ on:
       - src/ltm/store.py
       - src/ltm/secure_io.py
       - tests/test_memoryagentbench_lexical_coverage.py
+      - tests/test_memoryagentbench_question_type_audit.py
 
 permissions:
   contents: read
@@ -53,6 +55,11 @@ jobs:
         run: |
           python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Accurate_Retrieval.jsonl --split Accurate_Retrieval --output data/memoryagentbench-prepared/accurate-retrieval.jsonl
           python scripts/prepare_memoryagentbench.py data/memoryagentbench-local/Conflict_Resolution.jsonl --split Conflict_Resolution --output data/memoryagentbench-prepared/conflict-resolution.jsonl
+
+      - name: Audit question-type metadata (aggregate only)
+        run: |
+          python scripts/audit_memoryagentbench_question_types.py --prepared data/memoryagentbench-prepared/accurate-retrieval.jsonl --output results/memoryagentbench-accurate-retrieval-question-types.json
+          python scripts/audit_memoryagentbench_question_types.py --prepared data/memoryagentbench-prepared/conflict-resolution.jsonl --output results/memoryagentbench-conflict-resolution-question-types.json
 
       - name: Evaluate lexical evidence coverage
         run: |
@@ -168,6 +175,30 @@ jobs:
                       f"| {source} | {rows} | {questions} | {sessions} | {turns} | {marked} |"
                   )
               lines.append("")
+          question_type_paths = [
+              Path("results/memoryagentbench-accurate-retrieval-question-types.json"),
+              Path("results/memoryagentbench-conflict-resolution-question-types.json"),
+          ]
+          lines.extend([
+              "",
+              "### Upstream question_type metadata (counts only; no temporal interpretation)",
+              "",
+              "| Split | Source | Questions | question_type value counts |",
+              "|---|---|---:|---|",
+          ])
+          for path in question_type_paths:
+              report = json.loads(path.read_text(encoding="utf-8"))
+              for group in report["groups"]:
+                  counts = ", ".join(
+                      f"{label}: {count}"
+                      for label, count in group["question_type_counts"].items()
+                  )
+                  lines.append(
+                      f"| {group['split']} | {group['source']} | {group['questions']} | {counts} |"
+                  )
+          lines.append(
+              "These are literal metadata counts only; no label is treated as a current-state/history class."
+          )
           preflight_paths = [
               Path("results/memoryagentbench-accurate-retrieval-preflight.json"),
               Path("results/memoryagentbench-conflict-resolution-preflight.json"),
