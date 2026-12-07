@@ -697,3 +697,14 @@ A source review found that the MemoryAgentBench reader removed an existing predi
 - Exact-head push CI [47738383235](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47738383235) passed Python 3.11, 3.12, and 3.13. Each job ran 381 tests, with 56 optional PyTorch tests skipped and zero failures.
 
 This is a local data-loss prevention fix. It does not change benchmark protocol, request counts, provider settings, or the no-call status of the previous audit. Full benchmark generation remains blocked on explicit owner authorization and budget approval.
+
+
+## Benchmark experiment path-collision safeguard — 7 December 2026
+
+A second reader safety review found that an explicitly supplied `--manifest` could resolve to the same path as `--output`, allowing the completed manifest write to replace the prediction JSONL. The reader now validates resolved paths before preflight/provider work and rejects collisions or ancestor/descendant overlap among the prepared input, prepared provenance manifest, prediction output, experiment manifest, pending-request journal, and extraction checkpoint directory. This also prevents the prediction output from aliasing the prepared input. Three regression tests cover prediction/manifest collision, input/output collision, and a valid distinct-path configuration.
+
+- Reader safeguard commit: `6c3efdd3de8cc4fb3dfba42cee98193b7a75448a`.
+- Regression test commit: `3f0927a7661ad7248a2c56555c466f1993f4b60d`.
+- Exact-head push CI [47738673135](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47738673135) passed Python 3.11, 3.12, and 3.13. Each job ran 384 tests, with 56 optional PyTorch tests skipped and zero failures.
+
+The guard is path-integrity protection only. It does not authorize provider calls, alter request budgets, or close any human, legal, security, or governance release gate.
