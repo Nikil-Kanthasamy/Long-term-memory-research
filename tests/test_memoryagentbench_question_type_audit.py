@@ -60,7 +60,7 @@ class QuestionTypeAuditTests(unittest.TestCase):
                 "split": "Conflict_Resolution",
                 "source": "factconsolidation_demo",
                 "qa_pairs": [{"question_type": "multi-hop"}],
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             manifest = {
                 "artifact_type": "memoryagentbench-prepared",
                 "dataset_revision": PINNED_DATASET_REVISION,
