@@ -1249,6 +1249,33 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
         raise
 
 
+def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir):
+    """Reject aliased input/output paths before any checkpoint or provider work."""
+    prepared = Path(prepared_path).resolve()
+    prepared_manifest = Path(str(prepared_path) + ".manifest.json").resolve()
+    named = {
+        "prepared input": prepared,
+        "prepared manifest": prepared_manifest,
+        "prediction output": Path(destination).resolve(),
+        "experiment manifest": Path(manifest_path).resolve(),
+        "pending-request journal": Path(pending_path).resolve(),
+        "extraction checkpoint directory": Path(extraction_state_dir).resolve(),
+    }
+    paths = list(named.items())
+    for index, (left_name, left_path) in enumerate(paths):
+        for right_name, right_path in paths[index + 1:]:
+            if left_path == right_path:
+                raise ValueError(
+                    f"{left_name} and {right_name} resolve to the same path: {left_path}"
+                )
+            # A file path must not be an ancestor of another artifact directory/file.
+            if left_path in right_path.parents or right_path in left_path.parents:
+                raise ValueError(
+                    f"{left_name} and {right_name} have overlapping paths: "
+                    f"{left_path} and {right_path}"
+                )
+
+
 def ensure_fresh_output_paths(destination, manifest_path, resume=False):
     """Refuse to destroy prior experiment outputs unless the caller resumes them."""
     if resume:
@@ -1295,6 +1322,10 @@ def main():
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     extraction_state_dir = Path(str(destination) + ".extraction")
+    pending_path = Path(str(destination) + ".pending.json")
+    validate_experiment_paths(
+        args.prepared, destination, manifest_path, pending_path, extraction_state_dir
+    )
     ensure_fresh_output_paths(destination, manifest_path, resume=args.resume)
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
     completed_keys = validate_checkpoint_rows(
@@ -1318,7 +1349,6 @@ def main():
         return
 
     enforce_request_budget(plan, args.max_total_requests)
-    pending_path = Path(str(destination) + ".pending.json")
     if "ltm_extracted_memory" in args.conditions and not args.resume and extraction_state_dir.exists():
         raise ValueError(
             f"extraction checkpoint already exists at {extraction_state_dir}; "
