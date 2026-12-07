@@ -292,6 +292,17 @@ def score_evidence(
     report = {
         "dataset_revision": dataset_revision,
         "metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
+        "temporal_role_analysis": (
+            {
+                "status": "not_implemented",
+                "note": (
+                    "Temporal roles are schema-validated but are not used to stratify "
+                    "current-state versus history-question retrieval metrics."
+                ),
+            }
+            if any(row["split"] == "Conflict_Resolution" for row in annotations)
+            else {"status": "not_applicable"}
+        ),
         "answerable_questions": len(answerable),
         "non_answerable_status_counts": {
             status: sum(row["annotation_status"] == status for row in annotations)
