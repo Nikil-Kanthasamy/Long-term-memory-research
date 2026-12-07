@@ -151,11 +151,15 @@ def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DAT
                 if span_key in span_keys:
                     raise ValueError(f"duplicate span in evidence set for {key}")
                 temporal_role = span.get("temporal_role")
-                if (key[0] == "Conflict_Resolution"
-                        and (not isinstance(temporal_role, str)
-                             or temporal_role not in VALID_TEMPORAL_ROLES)):
+                if key[0] == "Conflict_Resolution":
+                    if (not isinstance(temporal_role, str)
+                            or temporal_role not in VALID_TEMPORAL_ROLES):
+                        raise ValueError(
+                            f"FactConsolidation span requires valid temporal_role for {key}"
+                        )
+                elif temporal_role is not None:
                     raise ValueError(
-                        f"FactConsolidation span requires valid temporal_role for {key}"
+                        f"temporal_role is only valid for Conflict_Resolution spans: {key}"
                     )
                 span_keys.add(span_key)
 
