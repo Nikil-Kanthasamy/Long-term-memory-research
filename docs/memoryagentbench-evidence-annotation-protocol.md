@@ -154,3 +154,37 @@ The command verifies the prepared manifest, pinned dataset revision, and prepare
 A source inspection of the upstream MemoryAgentBench implementation found that `ConversationCreator` carries `question_types` into per-question template metadata, but the FactConsolidation query template in `utils/templates.py` does not interpolate that field. Instead, the FactConsolidation prompt instructs the system to resolve conflicts by selecting the fact with the newest/largest serial number. This supports treating FactConsolidation's intended target as latest-fact resolution; it does **not** establish a current-state/history taxonomy for individual questions, nor does it validate the exact values present in the pinned prepared dataset. See the upstream [conversation creator](https://github.com/HUST-AI-HYZ/MemoryAgentBench/blob/main/conversation_creator.py) and [template definitions](https://github.com/HUST-AI-HYZ/MemoryAgentBench/blob/main/utils/templates.py).
 
 Accordingly, do not map `question_type` values to temporal scope. Run the local aggregate audit against the pinned prepared file, record its actual value distribution, and compare the pinned dataset revision with the upstream source revision used for interpretation. If a genuine history-question subgroup is required, it needs a separate human-validated per-question scope annotation and an adjudicated guideline. If the benchmark contains only latest-fact questions, report temporal roles as supporting latest-state evidence rather than inventing a historical subgroup.
+
+
+## Proposed human question-scope sidecar for Conflict Resolution
+
+**Status: schema proposal only; no question-scope labels have been created or inferred.** The pinned audit found `question_type` missing on all 800 primary-source Conflict Resolution questions. Do not add a guessed label to the existing evidence annotations. If temporal subgroup reporting is required, collect a separate, independently reviewed sidecar JSONL so question intent is distinct from span-level evidence roles and can be versioned/adjudicated separately.
+
+One sidecar row per prepared QA pair should contain only identity/provenance and the label:
+
+~~~json
+{
+  "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
+  "split": "Conflict_Resolution",
+  "source": "factconsolidation_example",
+  "context_index": 0,
+  "qa_pair_id": "source-provided-id",
+  "question_scope": "current_state",
+  "annotator_id": "A",
+  "guideline_version": "1"
+}
+~~~
+
+Allowed `question_scope` values:
+
+- `current_state`: asks for the value/fact that is valid at the end of the supplied conversation or context (for example, what the project uses now).
+- `historical_state`: explicitly asks for a value that was valid before a later correction/replacement (for example, what the project used previously).
+- `temporal_sequence`: asks how a value changed, the order of changes, or multiple temporally distinct states. This category must not be silently collapsed into either current or historical.
+- `non_temporal`: the question does not ask about temporal validity, prior values, or change over time.
+- `ambiguous`: the wording/context does not support a reliable scope decision under the frozen guideline; adjudication is required.
+
+Annotators must read the question and full context, but must not see system retrieval rankings, predictions, or condition names. Do not infer scope from a missing `question_type`, from the answer string alone, or merely because a context contains multiple values. For example, a context may contain a correction while the question still asks a non-temporal entity attribute. Record ambiguity rather than guessing. Two reviewers independently label all 800 primary-source questions if a full-split temporal claim is intended; resolve disagreements with a third adjudicator and report agreement before freezing the sidecar. A pilot may be used to refine the guideline, but pilot labels must be versioned and excluded from final evaluation if the guideline changes.
+
+A future scorer may join the adjudicated sidecar to the existing span annotations by the full identity tuple (dataset revision, split, source, context index, QA-pair ID). It must fail closed on missing, duplicate, mismatched, or unadjudicated scope labels. For `current_state`, superseded-only evidence cannot satisfy a supporting evidence set; for `historical_state`, a current-only span cannot satisfy a historical support set. `temporal_sequence` needs an explicitly ordered multi-state gold representation and a separate sequence metric; until that exists, report it separately as not scored. `non_temporal` must not be forced into temporal-role strata. Publish subgroup denominators and coverage, including ambiguous/unadjudicated counts. Do not report temporal metrics until annotation, adjudication, join validation, and scorer regression tests are complete.
+
+This proposal is a protocol design checkpoint only. It does not change the current scorer, validate any human labels, or close the temporal-evaluation gate.
