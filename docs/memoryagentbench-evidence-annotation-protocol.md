@@ -188,3 +188,24 @@ Annotators must read the question and full context, but must not see system retr
 A future scorer may join the adjudicated sidecar to the existing span annotations by the full identity tuple (dataset revision, split, source, context index, QA-pair ID). It must fail closed on missing, duplicate, mismatched, or unadjudicated scope labels. For `current_state`, superseded-only evidence cannot satisfy a supporting evidence set; for `historical_state`, a current-only span cannot satisfy a historical support set. `temporal_sequence` needs an explicitly ordered multi-state gold representation and a separate sequence metric; until that exists, report it separately as not scored. `non_temporal` must not be forced into temporal-role strata. Publish subgroup denominators and coverage, including ambiguous/unadjudicated counts. Do not report temporal metrics until annotation, adjudication, join validation, and scorer regression tests are complete.
 
 This proposal is a protocol design checkpoint only. It does not change the current scorer, validate any human labels, or close the temporal-evaluation gate.
+
+
+## EventQA lexical query-protocol sensitivity check — 7 December 2026
+
+The aggregate-only lexical diagnostic now supports two explicit EventQA query arms. Run both against the same pinned prepared JSONL to quantify query sensitivity:
+
+~~~bash
+python scripts/evaluate_memoryagentbench_lexical_coverage.py \\
+  --prepared data/memoryagentbench/Accurate_Retrieval.jsonl \\
+  --output data/memoryagentbench/reports/eventqa-previous-event-only.json \\
+  --eventqa-query-mode previous_event_only_candidate_blind
+
+python scripts/evaluate_memoryagentbench_lexical_coverage.py \\
+  --prepared data/memoryagentbench/Accurate_Retrieval.jsonl \\
+  --output data/memoryagentbench/reports/eventqa-full-question.json \\
+  --eventqa-query-mode full_question
+~~~
+
+The default remains `previous_event_only_candidate_blind` to preserve historical comparability. The `full_question` arm passes the stored question verbatim; it may include answer candidates/options and therefore is **not candidate-blind**. Do not describe it as a clean retrieval-only condition or compare it to the candidate-blind arm without this caveat. The two outputs must retain separate query-protocol labels and must not be pooled. The full-context alias-containment value is query-independent and should match across arms. Neither arm measures semantic evidence recall or answer accuracy.
+
+The diagnostic does not attempt heuristic candidate stripping. A third stem-only arm is deferred until the pinned question format is locally inspected and a deterministic parser can be validated with representative edge cases. Prepared benchmark text remains local; only aggregate reports may be retained or published.
