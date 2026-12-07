@@ -675,3 +675,14 @@ The documentation-update commit is `710b64f8c0a5fc82884ef74a8fd7236eaafae3ee`. P
 6. Keep PR #3 draft and unmerged until required evidence and approvals exist.
 
 This successful workflow closes the pinned export/structural/lexical/no-call-preflight automation milestone only. It does not close the human-evaluation, full-generation, legal, security, or governance gates.
+
+
+## Post-audit exact-head validation — 7 December 2026
+
+The audit-results documentation update is commit `0dd7b4299e4ecc21599f7c52cbaee80e11c02ab0`.
+- Push CI [47737632073](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47737632073) completed successfully.
+- PR CI [47737637038](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47737637038) completed successfully; all three Python 3.11, 3.12, and 3.13 jobs passed.
+- PR #3 remains open, draft, and unmerged. No independent PR reviews are recorded.
+- A direct repository-content check at this branch tip returned not found for root `LICENSE` and `SECURITY.md`. Treat repository licensing and security-policy documentation as unresolved until the owner confirms whether these are intentionally absent, supplies the applicable license/data-rights evidence, and completes a security review. This check does not establish the legal status of the upstream benchmark or its data.
+
+The audit automation milestone and exact-head CI validation are now complete. Remaining human, legal, security, provider-budget, and governance gates still prevent an overall completion claim.
