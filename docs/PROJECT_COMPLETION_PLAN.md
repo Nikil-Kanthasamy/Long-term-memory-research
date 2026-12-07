@@ -629,3 +629,49 @@ A follow-up inspection of workflow run [47735505319](https://github.com/Nikil-Ka
 The workflow's sampled QA-token estimator processes 10 QA pairs per context for each of four conditions, scales token estimates to the full in-scope question count, and retains exact full-scope QA request counts. Extraction token estimation still traverses all in-scope chunks. This implementation inspection explains the work being performed but does not establish the cause of the current delay.
 
 The PR remains open, draft, and unmerged at head `56c09b8ffbb9d1b5058ddf2b82793cafd69bf253`, with 169 changed files and 154 commits; no independent reviews have been submitted. This documentation-only status update does not change the running audit's pinned code commit. Do not merge or launch provider-backed generation. The prior completed no-call audit remains the verified source for the previously recorded preflight totals; no new two-arm EventQA counts are available from this run yet.
+
+
+## Completed dual-arm MemoryAgentBench audit — 7 December 2026
+
+Workflow run [47735505319](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735505319) completed successfully. All 16 job steps succeeded, including both lexical query arms, both split audits, no-call full-scope preflight, preflight assertions, aggregate summary publication, and aggregate-only artifact upload. Artifact: [memoryagentbench-aggregate-audits, ID 16024492889](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47735505319/artifacts/16024492889), 6,472 bytes, SHA-256 `1c81b4662fe88c9fe68f0f1135aecee5e5419781396a795a46e5e50bf513264c`, expires 21 December 2026. The ZIP contains nine aggregate JSON files only; no raw benchmark conversations or prediction outputs were uploaded.
+
+### Verified new preflight
+
+The no-call preflight reports validate successfully:
+- Accurate Retrieval: 15 contexts; 6,000 full-scope QA requests plus 919 extraction requests = 6,919 total; 808,814,879 estimated input tokens; output cap 885,632.
+- Conflict Resolution: 8 contexts; 3,200 full-scope QA requests plus 190 extraction requests = 3,390 total; 186,994,776 estimated input tokens; output cap 433,920.
+- Combined: 23 contexts; 9,200 QA requests plus 1,109 extraction requests = 10,309 requests; 995,809,655 estimated input tokens; output cap 1,319,552.
+- Both reports explicitly state `preflight_only=true`, `max_total_requests=1`, `within_request_budget=false`, and `price_estimate=null`. No provider calls or benchmark predictions were made. Token counts use GPT-4o-mini via tiktoken as a proxy, not Gemini's exact tokenizer. Extraction estimates assume an empty active-memory list; extracted-memory QA prompts use a full-context fallback and may differ from actual extracted-memory prompts.
+
+### EventQA two-arm lexical sensitivity results
+
+Both arms contain 1,500 EventQA questions, and all full-context alias-containment counts are at least as high as their corresponding BM25 counts. These are literal normalized answer-alias containment diagnostics only—not semantic recall or answer accuracy.
+
+| Query protocol | BM25@1 | BM25@5 | BM25@10 | Full-context |
+|---|---:|---:|---:|---:|
+| Candidate-blind previous-event-only | 2/1,500 (0.13%) | 3/1,500 (0.20%) | 5/1,500 (0.33%) | 8/1,500 (0.53%) |
+| Full question | 2/1,500 (0.13%) | 5/1,500 (0.33%) | 6/1,500 (0.40%) | 8/1,500 (0.53%) |
+
+Per-source differences are not uniform: full-question BM25@10 increases from 3 to 3 for eventqa_131072, remains 1 for eventqa_65536, and increases from 1 to 2 for eventqa_full. The full-question condition may include answer choices and is not candidate-blind. Do not pool these arms as if they were equivalent protocols, and do not treat either arm as an official benchmark score. The earlier low candidate-blind result remains a protocol-specific diagnostic, not proof that retrieval generally fails.
+
+### Other verified dataset findings
+
+- Accurate Retrieval: 2,000 questions across 22 rows; 1,500 primary-source EventQA questions and 500 excluded-source questions; 2,000 unique QA IDs; 6,484 turns; 300 chunk sessions; no structural warnings.
+- Conflict Resolution: 800 primary-source questions across 8 rows; 800 unique QA IDs; no structural warnings.
+- Dataset `question_type` is missing for all 1,500 primary EventQA questions and all 800 Conflict Resolution questions. No temporal/current-state semantics can be inferred from those absent labels.
+- Conflict Resolution lexical diagnostic remains BM25@1 485/800 (60.63%), @5 685/800 (85.63%), @10 744/800 (93.00%), full-context 800/800 (100%). This is literal alias containment, not correctness or temporal validity.
+
+### CI and PR state after documentation update
+
+The documentation-update commit is `710b64f8c0a5fc82884ef74a8fd7236eaafae3ee`. Push CI run [47737441382](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47737441382) and PR CI run [47737447117](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47737447117) both completed successfully across Python 3.11, 3.12, and 3.13. The audit run itself used source commit `32319518254b9d9fe37ab761994dc0bccb06e185`; the documentation update does not alter its measured code.
+
+### Still open — project is not complete
+
+1. Investigate task-faithful EventQA query construction and decide the intended primary protocol with benchmark-source evidence; preserve both sensitivity arms meanwhile.
+2. Obtain two independent blind human annotators and adjudication for Conflict Resolution temporal scope; no labels are currently assigned.
+3. Complete human evidence annotation and blinded content ratings; do not fabricate labels or claim annotation completion.
+4. Obtain explicit owner authorization for provider/model, tokenizer, budget, output cap, and full answer-generation run; the current preflight says the full run does not fit the one-request cap.
+5. Complete software-license and dataset-rights review, security/deployment review, branch-protection verification, independent PR review, and owner approval.
+6. Keep PR #3 draft and unmerged until required evidence and approvals exist.
+
+This successful workflow closes the pinned export/structural/lexical/no-call-preflight automation milestone only. It does not close the human-evaluation, full-generation, legal, security, or governance gates.
