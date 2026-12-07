@@ -16,12 +16,47 @@ from run_memoryagentbench_reader import (
     iter_requests, replay_chunks_with_extraction, enforce_request_budget,
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
     ensure_fresh_output_paths,
+    validate_experiment_paths,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_experiment_paths_reject_prediction_manifest_collision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            output = root / "predictions.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "same path"):
+                validate_experiment_paths(
+                    prepared, output, output,
+                    Path(str(output) + ".pending.json"),
+                    Path(str(output) + ".extraction"),
+                )
+
+    def test_experiment_paths_reject_output_aliasing_prepared_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "same path"):
+                validate_experiment_paths(
+                    prepared, prepared, root / "manifest.json",
+                    root / "pending.json", root / "extraction",
+                )
+
+    def test_experiment_paths_accept_distinct_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            validate_experiment_paths(
+                prepared, root / "predictions.jsonl", root / "manifest.json",
+                root / "pending.json", root / "extraction",
+            )
+
     def test_fresh_output_guard_preserves_existing_predictions_and_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "predictions.jsonl"
