@@ -15,12 +15,25 @@ from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
     iter_requests, replay_chunks_with_extraction, enforce_request_budget,
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
+    ensure_fresh_output_paths,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_fresh_output_guard_preserves_existing_predictions_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "predictions.jsonl"
+            manifest = Path(directory) / "predictions.manifest.json"
+            output.write_text("existing predictions\\n", encoding="utf-8")
+            manifest.write_text("existing manifest\\n", encoding="utf-8")
+            with self.assertRaisesRegex(FileExistsError, "refusing to overwrite"):
+                ensure_fresh_output_paths(output, manifest, resume=False)
+            self.assertEqual(output.read_text(encoding="utf-8"), "existing predictions\\n")
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "existing manifest\\n")
+            ensure_fresh_output_paths(output, manifest, resume=True)
+
     def test_prediction_and_manifest_writers_use_private_file_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
