@@ -573,3 +573,22 @@ This audit closes the **pinned export, aggregate structure/metadata, lexical dia
 - The completion-plan refresh commit `19f21bfa53f82188d08bb0c5ab0915c38fce0fbe` passed exact-head push CI [47733937104](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47733937104) and PR CI [47733941504](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47733941504), with Python 3.11, 3.12, and 3.13 jobs all successful; each ran 376 tests, 56 optional PyTorch skips, and zero failures.
 - The protocol proposal commit `4e3cb6089322fc35bbbd7f7a882d05b3d82b975a` passed exact-head push CI [47733997579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47733997579) and PR CI [47734004973](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47734004973), again with 376 tests per Python version, 56 optional PyTorch skips, and zero failures.
 - Current integration head is `4e3cb6089322fc35bbbd7f7a882d05b3d82b975a`; PR #3 remains draft/open/unmerged. `main` remains `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad`. No reviews have been submitted. Human scope labels, evidence annotation/adjudication, answer generation, provider-budget approval, licensing/data rights, security/deployment, branch protection, and owner approval remain outstanding.
+
+
+
+## EventQA lexical-diagnostic protocol review — 7 December 2026
+
+A source-level review identified a query-protocol mismatch that must be resolved before interpreting the very low EventQA literal alias-containment figures as a retrieval limitation.
+
+- The local diagnostic in `scripts/evaluate_memoryagentbench_lexical_coverage.py` selects only the prepared `previous_event` metadata for EventQA (`previous_event_only_candidate_blind`). Its tests explicitly lock in this behavior.
+- The upstream MemoryAgentBench EventQA query template inspected at repository commit `538026089d1a8a8eff05121d0db89b388f360eba` interpolates the complete `{question}` into the query prompt ("Based on the context you memorized, complete the task below ... The event that happens next is:"). This is not equivalent, on the available evidence, to querying only `previous_event`.
+- The diagnostic therefore measures a deliberately restricted candidate-blind query condition, not yet a verified reproduction of the benchmark's query input. The 2/1,500 to 8/1,500 EventQA alias-containment counts remain valid for that restricted condition, but must not be presented as official-protocol BM25 coverage or as proof that retrieval fails.
+- No raw question text was published or uploaded in this review. The exact relationship between each pinned question, its `previous_event` metadata, and any answer candidates still needs local inspection against dataset revision `00d1946269e29b41eed74511997afa8171b91e08`.
+
+**Next diagnostic design (no scorer or retrieval-default change yet):**
+1. Locally inspect a small, representative sample of EventQA question/metadata pairs without exporting benchmark text. Establish whether `previous_event` is a complete query stem, a context feature, or only one component of the task.
+2. Add separate, clearly named diagnostic arms: (a) the existing `previous_event`-only baseline; (b) the complete official question input; and, only if candidate boundaries can be identified deterministically and validated against the pinned format, (c) a candidate-blind stem-preserving query. Never silently strip text with an unvalidated heuristic.
+3. Preserve context-group boundaries and compare literal alias containment separately from semantic evidence annotation. Treat the complete-question arm as potentially candidate-informed if answer choices appear in the question; disclose that distinction.
+4. Add tests for the exact query construction and malformed/ambiguous candidate formats before updating any aggregate report.
+
+This review changes no retrieval behavior, benchmark predictions, scorer, or default configuration. It is a protocol-investigation checkpoint only. The existing lexical numbers remain diagnostic-only until query construction is reconciled with the pinned benchmark format.
