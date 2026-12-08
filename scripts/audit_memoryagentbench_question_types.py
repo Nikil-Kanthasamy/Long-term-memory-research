@@ -1,0 +1,130 @@
+"""Audit question_type metadata without exposing benchmark questions or answers.
+
+Input JSONL and its prepared manifest remain local. The report contains only
+aggregate metadata counts and provenance hashes; it does not infer temporal
+meaning from dataset labels.
+"""
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_json
+
+PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
+
+
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def read_jsonl(path):
+    rows = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid JSON") from exc
+    return rows
+
+
+def audit_question_types(prepared_rows):
+    """Return aggregate question_type counts, including missing/invalid values."""
+    counts = defaultdict(Counter)
+    totals = Counter()
+    for row_number, context in enumerate(prepared_rows, start=1):
+        if not isinstance(context, dict):
+            raise ValueError(f"prepared row {row_number} must be an object")
+        split, source = context.get("split"), context.get("source")
+        if not isinstance(split, str) or not split.strip() or split != split.strip():
+            raise ValueError(f"prepared row {row_number} has invalid split")
+        if not isinstance(source, str) or not source.strip() or source != source.strip():
+            raise ValueError(f"prepared row {row_number} has invalid source")
+        qa_pairs = context.get("qa_pairs")
+        if not isinstance(qa_pairs, list):
+            raise ValueError(f"prepared row {row_number} qa_pairs must be a list")
+        group = (split, source)
+        for pair_number, pair in enumerate(qa_pairs, start=1):
+            if not isinstance(pair, dict):
+                raise ValueError(
+                    f"prepared row {row_number} QA pair {pair_number} must be an object"
+                )
+            totals[group] += 1
+            value = pair.get("question_type")
+            if value is None:
+                label = "<missing>"
+            elif not isinstance(value, str) or not value.strip() or value != value.strip():
+                label = "<invalid>"
+            else:
+                label = value
+            counts[group][label] += 1
+
+    return {
+        "schema_version": 1,
+        "artifact_type": "memoryagentbench-question-type-audit",
+        "interpretation": (
+            "Counts only. Dataset question_type labels are not mapped to "
+            "current-state/history semantics by this audit."
+        ),
+        "groups": [
+            {
+                "split": split,
+                "source": source,
+                "questions": totals[(split, source)],
+                "question_type_counts": dict(sorted(counts[(split, source)].items())),
+            }
+            for split, source in sorted(totals)
+        ],
+        "total_questions": sum(totals.values()),
+    }
+
+
+def load_and_audit(prepared_path, manifest_path):
+    prepared_path, manifest_path = Path(prepared_path), Path(manifest_path)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("prepared manifest is unreadable") from exc
+    if not isinstance(manifest, dict) or manifest.get("artifact_type") != "memoryagentbench-prepared":
+        raise ValueError("prepared manifest has an invalid artifact type")
+    if manifest.get("dataset_revision") != PINNED_DATASET_REVISION:
+        raise ValueError("prepared manifest dataset revision is not the pinned revision")
+    actual_hash = sha256_file(prepared_path)
+    if manifest.get("prepared_jsonl_sha256") != actual_hash:
+        raise ValueError("prepared JSONL hash does not match prepared manifest")
+    report = audit_question_types(read_jsonl(prepared_path))
+    report["dataset_revision"] = manifest["dataset_revision"]
+    report["prepared_jsonl_sha256"] = actual_hash
+    report["prepared_manifest_sha256"] = sha256_file(manifest_path)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared", required=True)
+    parser.add_argument("--manifest", help="defaults to <prepared>.manifest.json")
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    prepared = Path(args.prepared)
+    manifest = Path(args.manifest) if args.manifest else Path(str(prepared) + ".manifest.json")
+    report = load_and_audit(prepared, manifest)
+    write_private_json(args.output, report)
+    print(json.dumps({
+        "output": str(args.output),
+        "total_questions": report["total_questions"],
+        "groups": len(report["groups"]),
+        "contains_benchmark_text": False,
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

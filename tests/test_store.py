@@ -1,0 +1,335 @@
+import os
+import sqlite3
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+from src.ltm.store import MemoryStore, cosine
+
+class MemoryStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
+    def tearDown(self):
+        self.tmp.cleanup()
+    def test_sqlite_connection_context_closes_connection(self):
+        db = self.store.connect()
+        with db:
+            self.assertEqual(db.execute("SELECT 1").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
+    def test_sqlite_connection_closes_after_exception(self):
+        db = self.store.connect()
+        with self.assertRaisesRegex(RuntimeError, "expected"):
+            with db:
+                raise RuntimeError("expected")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
+    def test_sqlite_connection_enables_secure_delete_and_busy_timeout(self):
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("PRAGMA secure_delete").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions are platform-specific")
+    def test_live_database_file_is_owner_only(self):
+        mode = stat.S_IMODE(Path(self.store.path).stat().st_mode)
+        self.assertEqual(mode & 0o077, 0)
+        self.assertEqual(mode & 0o700, 0o600)
+
+    def test_additive_migration_upgrades_legacy_memories_table(self):
+        legacy_path = Path(self.tmp.name) / "legacy.sqlite3"
+        with sqlite3.connect(legacy_path) as db:
+            db.execute("""CREATE TABLE memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL, content TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'fact',
+                importance REAL NOT NULL DEFAULT 0.5,
+                confidence REAL NOT NULL DEFAULT 0.7,
+                embedding TEXT, source_turn_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("""INSERT INTO memories
+                (user_id, content, created_at, updated_at)
+                VALUES ('alice', 'Legacy fact', '2020-01-01', '2020-01-01')""")
+        migrated = MemoryStore(str(legacy_path))
+        row = migrated.active_memories("alice")[0]
+        self.assertEqual(row["content"], "Legacy fact")
+        self.assertIn("valid_from", row)
+        self.assertIn("valid_until", row)
+        self.assertIn("supersedes_id", row)
+        self.assertIsNone(row["supersedes_id"])
+
+    def test_search_rejects_non_positive_or_non_integer_limits(self):
+        for limit in (0, -1, True, 1.5, "2"):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                    self.store.search("alice", "anything", limit=limit)
+
+    def test_search_turns_rejects_non_positive_or_non_integer_limits(self):
+        for limit in (0, -1, True, 1.5, "2"):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                    self.store.search_turns("alice", "anything", limit=limit)
+
+    def test_user_isolation(self):
+        self.store.add_memory("alice", "Uses PyTorch for model training")
+        self.store.add_memory("bob", "Uses TensorFlow for experiments")
+        self.assertEqual(len(self.store.search("alice", "PyTorch")), 1)
+        self.assertEqual(self.store.search("alice", "TensorFlow"), [])
+    def test_user_isolation_applies_to_semantic_and_hybrid_retrieval(self):
+        self.store.add_memory(
+            "alice", "Private vector fact", embedding=[1.0, 0.0]
+        )
+        self.store.add_memory(
+            "bob", "Bob vector fact", embedding=[1.0, 0.0]
+        )
+        for mode in ("semantic", "hybrid"):
+            with self.subTest(mode=mode):
+                rows = self.store.search(
+                    "alice", "unrelated query", query_embedding=[1.0, 0.0],
+                    mode=mode,
+                )
+                self.assertEqual([row["content"] for row in rows], ["Private vector fact"])
+
+    def test_duplicate_guard(self):
+        a = self.store.add_memory("alice", "Prefers concise answers")
+        b = self.store.add_memory("alice", "Prefers concise answers")
+        self.assertEqual(a, b)
+        self.assertEqual(len(self.store.active_memories("alice")), 1)
+    def test_delete(self):
+        mid = self.store.add_memory("alice", "Temporary fact")
+        self.assertTrue(self.store.delete_memory("alice", mid))
+        self.assertFalse(self.store.active_memories("alice"))
+    def test_delete_memory_reparents_descendants_and_preserves_history(self):
+        first = self.store.add_memory("alice", "Uses TensorFlow")
+        second = self.store.add_memory("alice", "Uses PyTorch", supersedes_id=first)
+        third = self.store.add_memory("alice", "Uses JAX", supersedes_id=second)
+        self.assertTrue(self.store.delete_memory("alice", second))
+        history = self.store.memory_history("alice", third)
+        self.assertEqual([row["id"] for row in history], [first, third])
+        self.assertEqual(
+            next(row for row in history if row["id"] == third)["supersedes_id"],
+            first,
+        )
+        self.assertEqual(
+            [row["id"] for row in self.store.active_memories("alice")],
+            [third],
+        )
+
+    def test_delete_memory_is_user_scoped_and_does_not_rewire_other_users(self):
+        first = self.store.add_memory("alice", "Alice original")
+        second = self.store.add_memory("alice", "Alice corrected", supersedes_id=first)
+        bob = self.store.add_memory("bob", "Bob independent")
+        self.assertFalse(self.store.delete_memory("bob", second))
+        self.assertEqual(
+            [row["id"] for row in self.store.memory_history("alice", second)],
+            [first, second],
+        )
+        self.assertEqual(self.store.active_memories("bob")[0]["id"], bob)
+
+    def test_memory_source_turn_must_belong_to_same_user(self):
+        alice_turn = self.store.add_turn("alice", "Alice private source")
+        with self.assertRaisesRegex(ValueError, "source turn does not exist for this user"):
+            self.store.add_memory("bob", "Cross-user derived fact", source_turn_id=alice_turn)
+        with self.assertRaisesRegex(ValueError, "source turn does not exist for this user"):
+            self.store.add_memory("alice", "Unknown source", source_turn_id=999999)
+        self.assertEqual(self.store.active_memories("bob"), [])
+        self.assertEqual(self.store.active_memories("alice"), [])
+
+    def test_delete_memory_does_not_delete_source_turn(self):
+        turn_id = self.store.add_turn("alice", "A source conversation")
+        memory_id = self.store.add_memory("alice", "A derived fact", source_turn_id=turn_id)
+        self.assertTrue(self.store.delete_memory("alice", memory_id))
+        self.assertEqual(len(self.store.search_turns("alice", "source")), 1)
+
+    def test_delete_turn_erases_derived_memory_and_raw_turn(self):
+        turn_id = self.store.add_turn("alice", "I use TensorFlow")
+        first = self.store.add_memory("alice", "Uses TensorFlow", source_turn_id=turn_id)
+        second_turn = self.store.add_turn("alice", "Correction to PyTorch")
+        second = self.store.add_memory(
+            "alice", "Uses PyTorch", source_turn_id=second_turn,
+            supersedes_id=first,
+        )
+        self.assertTrue(self.store.delete_turn("alice", turn_id))
+        self.assertEqual(self.store.active_memories("alice"), [])
+        self.assertEqual(self.store.memory_history("alice", second), [])
+        self.assertEqual(self.store.search_turns("alice", "TensorFlow"), [])
+        # The unrelated raw correction turn remains, but its dependent memory
+        # was removed as part of the same supersession lineage.
+        self.assertEqual(len(self.store.search_turns("alice", "Correction")), 1)
+
+    def test_delete_user_data_erases_all_local_turns_and_memories_only_for_user(self):
+        alice_turn = self.store.add_turn("alice", "Alice raw private conversation")
+        self.store.add_memory("alice", "Alice active fact", source_turn_id=alice_turn)
+        old = self.store.add_memory("alice", "Alice older fact")
+        self.store.add_memory("alice", "Alice replacement", supersedes_id=old)
+        bob_turn = self.store.add_turn("bob", "Bob raw conversation")
+        self.store.add_memory("bob", "Bob private fact", source_turn_id=bob_turn)
+
+        result = self.store.delete_user_data("alice")
+
+        self.assertEqual(result, {"memories_deleted": 3, "turns_deleted": 1})
+        self.assertEqual(self.store.all_memories("alice"), [])
+        self.assertEqual(self.store.search_turns("alice", "private"), [])
+        self.assertEqual(len(self.store.active_memories("bob")), 1)
+        self.assertEqual(len(self.store.search_turns("bob", "conversation")), 1)
+
+    def test_delete_user_data_is_idempotent_for_empty_user(self):
+        self.assertEqual(
+            self.store.delete_user_data("missing-user"),
+            {"memories_deleted": 0, "turns_deleted": 0},
+        )
+
+    def test_delete_turn_is_user_scoped(self):
+        turn_id = self.store.add_turn("alice", "Alice private source")
+        self.assertFalse(self.store.delete_turn("bob", turn_id))
+        self.assertEqual(len(self.store.search_turns("alice", "private")), 1)
+
+    def test_backup_and_restore_preserve_consistent_database_snapshot(self):
+        turn_id = self.store.add_turn("alice", "I use SQLite")
+        memory_id = self.store.add_memory(
+            "alice", "Uses SQLite", source_turn_id=turn_id
+        )
+        backup_path = Path(self.tmp.name) / "backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "restored.sqlite3"
+        self.store.backup(backup_path)
+        self.store.add_memory("alice", "Later change after backup")
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        restored = MemoryStore(str(restored_path))
+        self.assertEqual(
+            [row["content"] for row in restored.active_memories("alice")],
+            ["Uses SQLite"],
+        )
+        self.assertEqual(
+            [row["text"] for row in restored.search_turns("alice", "SQLite")],
+            ["I use SQLite"],
+        )
+        self.assertEqual(
+            [row["id"] for row in restored.all_memories("alice")],
+            [memory_id],
+        )
+
+    def test_backup_and_restore_require_explicit_overwrite(self):
+        backup_path = Path(self.tmp.name) / "backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "restored.sqlite3"
+        self.store.add_memory("alice", "Original")
+        self.store.backup(backup_path)
+        with self.assertRaises(FileExistsError):
+            self.store.backup(backup_path)
+        self.store.backup(backup_path, overwrite=True)
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        with self.assertRaises(FileExistsError):
+            MemoryStore.restore_from_backup(backup_path, restored_path)
+        MemoryStore.restore_from_backup(backup_path, restored_path, overwrite=True)
+        self.assertEqual(
+            MemoryStore(str(restored_path)).active_memories("alice")[0]["content"],
+            "Original",
+        )
+
+    def test_restore_rejects_invalid_sqlite_snapshot_without_replacing_destination(self):
+        invalid_path = Path(self.tmp.name) / "invalid.sqlite3"
+        destination = Path(self.tmp.name) / "destination.sqlite3"
+        with sqlite3.connect(invalid_path) as db:
+            db.execute("CREATE TABLE unrelated (value TEXT)")
+        destination_store = MemoryStore(str(destination))
+        destination_store.add_memory("alice", "Keep existing database")
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            MemoryStore.restore_from_backup(
+                invalid_path, destination, overwrite=True
+            )
+        self.assertEqual(
+            MemoryStore(str(destination)).active_memories("alice")[0]["content"],
+            "Keep existing database",
+        )
+
+    def test_backup_and_restore_reject_same_source_and_destination(self):
+        with self.assertRaisesRegex(ValueError, "must differ"):
+            self.store.backup(self.store.path)
+        with self.assertRaisesRegex(ValueError, "must differ"):
+            MemoryStore.restore_from_backup(self.store.path, self.store.path)
+
+    def test_cosine(self):
+        self.assertAlmostEqual(cosine([1,0], [1,0]), 1.0)
+        self.assertAlmostEqual(cosine([1,0], [0,1]), 0.0)
+    def test_supersede_preserves_history(self):
+        old = self.store.add_memory("alice", "Uses TensorFlow", category="project")
+        new = self.store.add_memory("alice", "Uses PyTorch", category="project", supersedes_id=old)
+        active = self.store.active_memories("alice")
+        self.assertEqual([m["id"] for m in active], [new])
+        self.assertEqual(active[0]["supersedes_id"], old)
+        history = self.store.memory_history("alice", old)
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["status"], "superseded")
+    def test_invalid_supersede_cannot_cross_users(self):
+        old = self.store.add_memory("bob", "Private fact")
+        with self.assertRaises(ValueError):
+            self.store.add_memory("alice", "Replacement", supersedes_id=old)
+    def test_search_includes_superseded_versions_only_when_requested(self):
+        old = self.store.add_memory("alice", "Uses TensorFlow framework")
+        current = self.store.add_memory(
+            "alice", "Uses PyTorch framework", supersedes_id=old
+        )
+        current_results = self.store.search(
+            "alice", "Which framework do I use?", mode="lexical"
+        )
+        historical_results = self.store.search(
+            "alice", "Which framework did I use before?",
+            mode="lexical", include_superseded=True,
+        )
+        self.assertEqual([row["id"] for row in current_results], [current])
+        self.assertEqual(
+            {row["id"] for row in historical_results}, {old, current}
+        )
+        self.assertEqual(
+            {row["id"] for row in self.store.all_memories("alice")}, {old, current}
+        )
+        self.assertEqual(self.store.all_memories("bob"), [])
+
+    def test_memory_history_follows_entire_supersession_chain(self):
+        first = self.store.add_memory("alice", "Uses TensorFlow")
+        second = self.store.add_memory("alice", "Uses PyTorch", supersedes_id=first)
+        third = self.store.add_memory("alice", "Uses JAX", supersedes_id=second)
+        history = self.store.memory_history("alice", first)
+        self.assertEqual([row["id"] for row in history], [first, second, third])
+        self.assertEqual(self.store.memory_history("alice", third), history)
+    def test_memory_history_is_user_scoped(self):
+        first = self.store.add_memory("alice", "Alice original")
+        second = self.store.add_memory("alice", "Alice corrected", supersedes_id=first)
+        self.store.add_memory("bob", "Bob independent")
+        self.assertEqual(
+            [row["id"] for row in self.store.memory_history("bob", first)], []
+        )
+        self.assertEqual(
+            [row["id"] for row in self.store.memory_history("alice", second)],
+            [first, second],
+        )
+    def test_temporal_filter(self):
+        self.store.add_memory("alice", "Old project status", valid_from="2020-01-01T00:00:00+00:00",
+                              valid_until="2021-01-01T00:00:00+00:00")
+        self.assertEqual(self.store.search("alice", "project", as_of="2022-01-01T00:00:00+00:00"), [])
+    def test_raw_turn_search_scoped(self):
+        self.store.add_turn("alice", "The training uses PyTorch")
+        self.store.add_turn("bob", "The training uses JAX")
+        self.assertEqual(len(self.store.search_turns("alice", "PyTorch")), 1)
+        self.assertEqual(self.store.search_turns("alice", "JAX"), [])
+    def test_paraphrase_data_store_finds_sqlite_database(self):
+        self.store.add_memory("alice", "Long-term memories are stored in a SQLite database.")
+        results = self.store.search("alice", "Which local data store persists user facts?", mode="lexical")
+        self.assertTrue(results)
+        self.assertIn("SQLite database", results[0]["content"])
+    def test_paraphrase_persistent_layer_finds_sqlite_database(self):
+        self.store.add_memory("alice", "Long-term memories are stored in a SQLite database.")
+        results = self.store.search("alice", "What technology backs the persistent memory layer?", mode="lexical")
+        self.assertTrue(results)
+        self.assertIn("SQLite database", results[0]["content"])
+    def test_paraphrase_forecast_finds_next_byte_prediction(self):
+        self.store.add_memory("alice", "The model is trained with causal next-byte prediction.")
+        results = self.store.search("alice", "What does each training position try to forecast?", mode="lexical")
+        self.assertTrue(results)
+        self.assertIn("next-byte prediction", results[0]["content"])
+
+if __name__ == "__main__":
+    unittest.main()

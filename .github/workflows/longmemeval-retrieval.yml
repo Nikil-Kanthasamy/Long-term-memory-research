@@ -1,0 +1,98 @@
+name: LongMemEval retrieval benchmark
+
+on:
+  push:
+    branches:
+      - research/long-term-memory-starter
+    paths:
+      - .github/workflows/longmemeval-retrieval.yml
+      - src/ltm/cli.py
+      - src/ltm/longmemeval.py
+      - src/ltm/store.py
+      - scripts/download_longmemeval.py
+      - scripts/build_longmemeval_retrieval_eval.py
+      - scripts/sanitize_retrieval_report.py
+      - scripts/build_longmemeval_turn_retrieval_eval.py
+      - tests/test_longmemeval_retrieval_eval.py
+      - tests/test_longmemeval_turn_retrieval_eval.py
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Questions to evaluate (50 is a quick pilot; leave blank for full S split)"
+        required: false
+        default: "50"
+        type: string
+      k:
+        description: "Number of retrieved sessions"
+        required: true
+        default: "5"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out research branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: research/long-term-memory-starter
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Download LongMemEval S cleaned dataset
+        run: python scripts/download_longmemeval.py --variant s
+
+      - name: Run lexical and BM25 retrieval benchmarks
+        env:
+          QUESTION_LIMIT: ${{ inputs.limit || '' }}
+          TOP_K: ${{ inputs.k || '5' }}
+        run: |
+          mkdir -p results
+          LIMIT_ARGS=()
+          if [ -n "$QUESTION_LIMIT" ]; then
+            LIMIT_ARGS=(--limit "$QUESTION_LIMIT")
+          fi
+          for MODE in lexical bm25; do
+            python -m src.ltm.cli longmemeval \
+              --dataset data/longmemeval_s_cleaned.json \
+              --k "$TOP_K" \
+              --retrieval-mode "$MODE" \
+              "${LIMIT_ARGS[@]}" \
+              --output "results/longmemeval_s_${MODE}.json"
+          done
+
+      - name: Build and evaluate turn-level evidence retrieval
+        run: |
+          mkdir -p results
+          python scripts/build_longmemeval_turn_retrieval_eval.py \
+            --input data/longmemeval_s_cleaned.json \
+            --output-cases results/longmemeval_s_turn_cases.jsonl \
+            --output-summary results/longmemeval_s_turn_retrieval.json \
+            --k 10
+
+      - name: Sanitize retrieval reports for artifact publication
+        run: |
+          mkdir -p results/aggregate
+          for MODE in lexical bm25; do
+            python scripts/sanitize_retrieval_report.py \
+              --input "results/longmemeval_s_${MODE}.json" \
+              --output "results/aggregate/longmemeval_s_${MODE}.json"
+          done
+          python scripts/sanitize_retrieval_report.py \
+            --input results/longmemeval_s_turn_retrieval.json \
+            --output results/aggregate/longmemeval_s_turn_retrieval.json
+
+      - name: Upload aggregate retrieval metrics only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: longmemeval-s-aggregate-retrieval-${{ github.run_id }}
+          path: results/aggregate/*.json
+          if-no-files-found: error
+          retention-days: 30
