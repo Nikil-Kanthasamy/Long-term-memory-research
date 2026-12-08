@@ -719,3 +719,14 @@ A follow-up review found that `--resume` could encounter an existing completed e
 - Exact-head push CI [47738809822](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47738809822) passed Python 3.11, 3.12, and 3.13. Each job ran 386 tests, with 56 optional PyTorch tests skipped and zero failures.
 
 The guard prevents an inconsistent resume from progressing to provider execution. It does not relax the separate owner-authorization and budget gates for benchmark generation.
+
+
+## Extraction checkpoint schema hardening — 8 December 2026
+
+A recovery-path audit found that Python boolean values could compare equal to integer chunk indexes, and malformed completed-index collections could raise incidental `TypeError` exceptions rather than a controlled validation failure. Added shared strict validators for completed chunk indexes and pending journal indexes. They reject booleans, non-integers, negative/out-of-range indexes, duplicate completed indexes, and malformed event collections. Both durable extraction replay and no-call preflight use the same index validation, so preflight cannot approve a checkpoint that execution interprets differently. Added two regression tests for malformed index and pending-journal values.
+
+- Validator implementation commit: `71202808cb09414cacb07a3c261f6aae0ec0bedd`.
+- Regression test commit/current code head: `b1d78003b19496c43f5943eae64b84b4affe37c1`.
+- Exact-head push CI [47961456516](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47961456516) and PR CI [47961464970](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47961464970) both passed Python 3.11, 3.12, and 3.13. Each job built and installed the wheel, ran the CLI help smoke test, then ran 388 unit tests with 56 optional PyTorch skips and zero failures.
+
+This hardening validates checkpoint structure; it does not resolve ambiguous provider-call outcomes. Those continue to require explicit journal inspection rather than automatic retry, to avoid duplicate paid calls.
