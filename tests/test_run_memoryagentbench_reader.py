@@ -20,6 +20,7 @@ from run_memoryagentbench_reader import (
     validate_resume_artifact_pair,
     validate_extraction_chunk_indices,
     validate_extraction_pending_index,
+    replay_chunks_with_durable_extraction,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
@@ -1471,6 +1472,52 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertIn("MySQL", observed_prompts[1])
         self.assertIn("PostgreSQL", observed_prompts[1])
         self.assertIn("SQLite", observed_prompts[1])
+
+
+    def test_durable_extraction_rejects_event_count_mismatch_before_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = MemoryStore(str(root / "memory.sqlite3"))
+            turn_id = store.add_turn("alice", "first fact")
+            store.add_memory("alice", "first fact", source_turn_id=turn_id)
+            chunks = ["first fact", "second fact"]
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(chunks, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state_dir = root / "state"
+            state_dir.mkdir()
+            (state_dir / "progress.json").write_text(json.dumps({
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "store_sha256": reader.sha256_file(store.path),
+                "completed_chunks": [0], "events": [],
+            }), encoding="utf-8")
+            with patch("run_memoryagentbench_reader.remember") as remember:
+                with self.assertRaisesRegex(ValueError, "events do not match completed chunks"):
+                    replay_chunks_with_durable_extraction(store, "alice", chunks, state_dir)
+            remember.assert_not_called()
+
+    def test_durable_extraction_rejects_event_turn_for_wrong_chunk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = MemoryStore(str(root / "memory.sqlite3"))
+            turn_id = store.add_turn("alice", "not the recorded chunk")
+            store.add_memory("alice", "not the recorded chunk", source_turn_id=turn_id)
+            chunks = ["first fact"]
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(chunks, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state_dir = root / "state"
+            state_dir.mkdir()
+            (state_dir / "progress.json").write_text(json.dumps({
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "store_sha256": reader.sha256_file(store.path),
+                "completed_chunks": [0],
+                "events": [{"chunk_index": 0, "turn_id": turn_id, "memories_saved": 1}],
+            }), encoding="utf-8")
+            with patch("run_memoryagentbench_reader.remember") as remember:
+                with self.assertRaisesRegex(ValueError, "does not match its source chunk"):
+                    replay_chunks_with_durable_extraction(store, "alice", chunks, state_dir)
+            remember.assert_not_called()
 
 
 if __name__ == "__main__":
