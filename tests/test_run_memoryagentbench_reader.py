@@ -18,6 +18,8 @@ from run_memoryagentbench_reader import (
     ensure_fresh_output_paths,
     validate_experiment_paths,
     validate_resume_artifact_pair,
+    validate_extraction_chunk_indices,
+    validate_extraction_pending_index,
 )
 import run_memoryagentbench_reader as reader
 from src.ltm.store import MemoryStore
@@ -688,6 +690,20 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             )
         self.assertEqual(plan["extraction"]["requests"], 1)
         self.assertEqual(plan["remaining_requests"], 2)
+
+    def test_extraction_checkpoint_indices_reject_bool_unhashable_and_duplicates(self):
+        for values in ([True], [[0]], [0, 0], [-1], [2]):
+            with self.subTest(values=values):
+                with self.assertRaises(ValueError):
+                    validate_extraction_chunk_indices(values, 2, "progress.json")
+        self.assertEqual(validate_extraction_chunk_indices([0, 1], 2, "progress.json"), {0, 1})
+
+    def test_extraction_pending_journal_rejects_bool_and_out_of_range_index(self):
+        for pending in ({"chunk_index": True}, {"chunk_index": 2}, {"chunk_index": -1}, {}):
+            with self.subTest(pending=pending):
+                with self.assertRaises(ValueError):
+                    validate_extraction_pending_index(pending, 2, "pending.json")
+        self.assertEqual(validate_extraction_pending_index({"chunk_index": 1}, 2, "pending.json"), 1)
 
     def test_extraction_checkpoint_skips_durably_completed_chunks(self):
         chunks = ["first fact", "correction fact"]
