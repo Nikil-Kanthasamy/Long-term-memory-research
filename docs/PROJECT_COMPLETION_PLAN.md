@@ -730,3 +730,17 @@ A recovery-path audit found that Python boolean values could compare equal to in
 - Exact-head push CI [47961456516](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47961456516) and PR CI [47961464970](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47961464970) both passed Python 3.11, 3.12, and 3.13. Each job built and installed the wheel, ran the CLI help smoke test, then ran 388 unit tests with 56 optional PyTorch skips and zero failures.
 
 This hardening validates checkpoint structure; it does not resolve ambiguous provider-call outcomes. Those continue to require explicit journal inspection rather than automatic retry, to avoid duplicate paid calls.
+
+## Extraction checkpoint event-to-SQLite consistency — 8 December 2026
+
+A further recovery audit found that the live resume path validated completed chunk indexes and the SQLite file hash, but did not verify that the progress journal contained exactly one chronological event per completed chunk or that each event's turn actually existed in the same user's SQLite history with text matching the original prepared chunk. The final checkpoint-summary path already enforced event structure/order, so runtime recovery and final validation could disagree.
+
+Added validate_extraction_events to the live replay path. It now rejects missing/extra events, invalid event fields, duplicate turn IDs, missing or foreign-user turns, chunk-index mismatches, and turn text that differs from the corresponding prepared chunk. Pending-journal uncertainty is checked first, preserving the existing fail-closed behavior and leaving ambiguous paid extraction calls for explicit manual resolution. The pending journal is removed only after the completed event history validates.
+
+- Runtime validation commit: bbc954b4860ac7769decf8a98dec3de7f0e1e77c.
+- Regression tests commit: 16df534711632ad30b8503eb8e099dc8149872de.
+- Final recovery-order correction: 44f86097a8adcf8887053a9afd4b62ddd094ff09.
+- Exact-head push CI [47962680997](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47962680997) and PR CI [47962687900](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47962687900) passed Python 3.11, 3.12, and 3.13. Each job ran 390 tests, with 56 optional PyTorch tests skipped and zero failures.
+
+This closes the event-journal/SQLite provenance consistency check for the extraction replay path. It does not prove that every possible operating-system crash or storage-device failure is recoverable, and it does not resolve uncertain provider submissions automatically.
+
