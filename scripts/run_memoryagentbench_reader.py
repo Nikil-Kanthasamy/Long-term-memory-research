@@ -180,6 +180,30 @@ def extraction_context_directory(root, context):
     return Path(root) / digest
 
 
+def validate_extraction_chunk_indices(values, chunk_count, path_label):
+    """Validate persisted chunk indexes without Python bool/int coercion."""
+    if not isinstance(values, list):
+        raise ValueError(f"extraction progress has invalid chunk indices: {path_label}")
+    if any(
+        isinstance(index, bool) or not isinstance(index, int)
+        or index < 0 or index >= chunk_count
+        for index in values
+    ):
+        raise ValueError(f"extraction progress has invalid chunk indices: {path_label}")
+    if len(values) != len(set(values)):
+        raise ValueError(f"extraction progress has duplicate chunk indices: {path_label}")
+    return set(values)
+
+
+def validate_extraction_pending_index(pending, chunk_count, path_label):
+    """Validate an interrupted extraction journal before interpreting its index."""
+    index = pending.get("chunk_index") if isinstance(pending, dict) else None
+    if (isinstance(index, bool) or not isinstance(index, int)
+            or index < 0 or index >= chunk_count):
+        raise ValueError(f"extraction pending journal has an invalid chunk index: {path_label}")
+    return index
+
+
 def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
                                           max_input_tokens=None, encoding=None):
     """Resume chronological extraction from a durable SQLite store and chunk journal."""
@@ -209,15 +233,17 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
             raise ValueError(
                 f"extraction SQLite store hash differs from its progress checkpoint: {store.path}"
             )
-    completed = set(state["completed_chunks"])
-    if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(chunks) for index in completed):
-        raise ValueError(f"extraction progress contains an invalid chunk index: {state_path}")
+    completed = validate_extraction_chunk_indices(
+        state["completed_chunks"], len(chunks), state_path
+    )
+    if not isinstance(state.get("events", []), list):
+        raise ValueError(f"extraction progress has invalid events: {state_path}")
     if pending_path.exists():
         try:
             pending = json.loads(pending_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
-        index = pending.get("chunk_index") if isinstance(pending, dict) else None
+        index = validate_extraction_pending_index(pending, len(chunks), pending_path)
         if index in completed:
             pending_path.unlink()
         else:
@@ -584,15 +610,19 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                         store_path = context_dir / "extracted.sqlite3"
                         if not store_path.exists() or sha256_file(store_path) != state["store_sha256"]:
                             raise ValueError(f"extraction SQLite store hash differs from progress checkpoint: {store_path}")
-                    completed_chunks = set(state.get("completed_chunks", []))
-                    if any(isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= len(context["chunks"]) for index in completed_chunks):
-                        raise ValueError(f"extraction progress has invalid chunk indices: {state_path}")
+                    completed_chunks = validate_extraction_chunk_indices(
+                        state.get("completed_chunks", []), len(context["chunks"]), state_path
+                    )
+                    if not isinstance(state.get("events", []), list):
+                        raise ValueError(f"extraction progress has invalid events: {state_path}")
                 if pending_path.exists():
                     try:
                         pending = json.loads(pending_path.read_text(encoding="utf-8"))
                     except (OSError, json.JSONDecodeError) as exc:
                         raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
-                    pending_index = pending.get("chunk_index") if isinstance(pending, dict) else None
+                    pending_index = validate_extraction_pending_index(
+                        pending, len(context["chunks"]), pending_path
+                    )
                     if pending_index not in completed_chunks:
                         raise ValueError(
                             f"extraction chunk {pending_index!r} has an unresolved pending journal: {pending_path}"
