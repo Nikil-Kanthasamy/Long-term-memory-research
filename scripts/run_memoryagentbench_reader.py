@@ -275,23 +275,26 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     completed = validate_extraction_chunk_indices(
         state["completed_chunks"], len(chunks), state_path
     )
-    events = validate_extraction_events(
-        state.get("events", []), completed, chunks, store, user_id, state_path
-    )
+    pending_completed_index = None
     if pending_path.exists():
         try:
             pending = json.loads(pending_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
         index = validate_extraction_pending_index(pending, len(chunks), pending_path)
-        if index in completed:
-            pending_path.unlink()
-        else:
+        if index not in completed:
             raise ValueError(
                 f"extraction chunk {index!r} may have completed without a durable progress marker "
                 f"({pending_path}); inspect the SQLite store and resolve this journal explicitly "
                 "before retrying to avoid a duplicate paid extraction call"
             )
+        pending_completed_index = index
+
+    events = validate_extraction_events(
+        state.get("events", []), completed, chunks, store, user_id, state_path
+    )
+    if pending_completed_index is not None:
+        pending_path.unlink()
 
     events = list(events)
     for index, chunk in enumerate(chunks):
