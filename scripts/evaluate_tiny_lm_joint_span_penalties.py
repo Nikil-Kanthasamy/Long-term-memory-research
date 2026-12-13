@@ -16,7 +16,7 @@ from src.ltm.secure_io import write_private_json
 
 from scripts.train_tiny_lm_joint_span import JointSpanHead, evaluate
 from scripts.train_tiny_lm_span_copy import load_jsonl
-from src.ltm.tiny_lm import TinyLanguageModel
+from src.ltm.tiny_lm import TinyLanguageModel, load_checkpoint
 
 
 def main():
@@ -32,7 +32,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
 
-    checkpoint = torch.load(args.checkpoint, map_location=args.device, weights_only=False)
+    checkpoint = load_checkpoint(\1)
     model = TinyLanguageModel.from_checkpoint(checkpoint["model"], map_location=args.device)
     head = JointSpanHead(model.config.d_model).to(args.device)
     head.load_state_dict(checkpoint["joint_span_head"])
