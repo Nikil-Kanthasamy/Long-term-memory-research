@@ -75,6 +75,21 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertNotIn("irrelevant_memories", safe)
         self.assertNotIn("memory", safe["raw"])
 
+    def test_drops_unknown_scalar_and_container_fields_by_default(self):
+        report = {
+            "metrics": {"recall_at_5": 0.75, "private_numeric_id": 1234},
+            "protocol": {"retrieval_unit": "turn", "operator_note": "private free text"},
+            "unknown_container": {
+                "display_name": "private name",
+                "age": 41,
+                "nested": {"body": "private"},
+            },
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(safe["metrics"], {"recall_at_5": 0.75})
+        self.assertEqual(safe["protocol"], {"retrieval_unit": "turn"})
+        self.assertNotIn("unknown_container", safe)
+
     def test_top_level_record_array_is_redacted_wholesale(self):
         safe = sanitize_document([
             {"case_id": "private-case", "question": "private question"},
@@ -95,7 +110,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         safe = aggregate_only(report)
         self.assertEqual(safe["metrics_by_type"]["single_hop"]["recall"], 0.5)
         self.assertNotIn("example_cases", safe["metrics_by_type"]["single_hop"])
-        self.assertEqual(safe["metrics_by_type"]["multi_hop"]["notes"], [{}])
+        self.assertNotIn("notes", safe["metrics_by_type"]["multi_hop"])
 
 
 if __name__ == "__main__":
