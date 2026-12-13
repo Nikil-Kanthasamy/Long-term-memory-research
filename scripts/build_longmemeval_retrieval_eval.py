@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json, write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json, write_private_text
 
 
 def terms(text):
@@ -203,11 +203,16 @@ def main():
     parser.add_argument("--input", required=True)
     parser.add_argument("--output-cases", required=True)
     parser.add_argument("--output-summary", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace existing output artifacts")
     args = parser.parse_args()
-    _reject_path_aliases(parser, [
-        ("input", args.input), ("output-cases", args.output_cases),
-        ("output-summary", args.output_summary),
-    ])
+    try:
+        validate_distinct_output_paths(
+            {"input": args.input},
+            {"output-cases": args.output_cases, "output-summary": args.output_summary},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     data = json.loads(Path(args.input).read_text(encoding="utf-8"))
     if not isinstance(data, list):
         parser.error("input dataset must be a JSON array")
