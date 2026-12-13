@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from compare_memoryagentbench_reports import (
     IncompatibleReportsError, compatibility_signature, compare_reports,
-    compare_paired_score_artifacts, main,
+    compare_paired_score_artifacts, main, write_json_atomic,
 )
 
 
@@ -80,6 +80,14 @@ def make_report():
 
 
 class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
+    def test_atomic_comparison_writer_refuses_existing_output_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "comparison.json"
+            path.write_text('{"keep": true}', encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_json_atomic(path, {"replace": True}, overwrite=False)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"keep": True})
+
     def test_comparison_output_cannot_overwrite_report_or_paired_sidecar(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
