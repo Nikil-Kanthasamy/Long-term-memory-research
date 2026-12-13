@@ -31,7 +31,7 @@ def write_private_text(path, text):
     return str(destination)
 
 
-def write_private_torch_checkpoint(path, value):
+def write_private_torch_checkpoint(value, path):
     """Atomically save a PyTorch checkpoint with owner-only POSIX permissions."""
     import torch
 
