@@ -663,6 +663,28 @@ class MemoryStoreTests(unittest.TestCase):
     def test_cosine(self):
         self.assertAlmostEqual(cosine([1,0], [1,0]), 1.0)
         self.assertAlmostEqual(cosine([1,0], [0,1]), 0.0)
+
+    def test_cosine_is_stable_for_extreme_finite_values(self):
+        self.assertAlmostEqual(
+            cosine([1e308, 1e308], [1e308, 1e308]), 1.0
+        )
+        self.assertAlmostEqual(
+            cosine([1e-308, 1e-308], [1e-308, 1e-308]), 1.0
+        )
+        self.assertAlmostEqual(
+            cosine([1e308, 0.0], [0.0, 1e308]), 0.0
+        )
+
+    def test_embedding_rejects_integer_values_outside_float_range(self):
+        with self.assertRaisesRegex(ValueError, "embedding"):
+            self.store.add_memory(
+                "alice", "Unrepresentable vector", embedding=[10 ** 1000]
+            )
+        with self.assertRaisesRegex(ValueError, "query_embedding"):
+            self.store.search(
+                "alice", "query", query_embedding=[10 ** 1000],
+                query_embedding_model="model-a",
+            )
     def test_supersede_preserves_history(self):
         old = self.store.add_memory("alice", "Uses TensorFlow", category="project")
         new = self.store.add_memory("alice", "Uses PyTorch", category="project", supersedes_id=old)
