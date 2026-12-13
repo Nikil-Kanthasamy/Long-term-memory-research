@@ -67,7 +67,7 @@ See [MemoryAgentBench Reproducibility](MEMORYAGENTBENCH_REPRODUCIBILITY.md).
 
 LongMemEval S, LoCoMo, and PRAGMA retrieval-only evaluations have completed. The main findings are:
 
-- **LongMemEval S:** session BM25 hit@1 0.870 and recall@5 0.914 on 470 answerable questions; turn BM25 hit@10 0.849 on 470 answerable questions over 231,595 turns.
+- **LongMemEval S:** session BM25 hit@1 0.870 and hit@5 0.914 on 470 answerable questions; turn BM25 hit@10 0.849 on 470 answerable questions over 231,595 turns.
 - **LoCoMo:** turn BM25 hit@10 0.536 across 1,531 eligible questions and 10 conversation clusters. Broad stopword removal improved hit@10 by 4.18 percentage points, but the evidence is based on only 10 independent clusters.
 - **PRAGMA:** session BM25 hit@10 0.995 across 400 questions/100 users. BM25+Jaccard RRF improved paired recall@10 by 9.05 percentage points and MRR by 4.66 points in user-cluster bootstrap analysis.
 
