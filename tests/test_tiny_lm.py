@@ -111,6 +111,30 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIn(memory, tokenizer.decode(inputs))
         self.assertTrue(any(label >= 0 for label in labels))
 
+    def test_explicit_validation_corpus_must_be_distinct_from_training(self):
+        import tempfile
+        from pathlib import Path
+        from scripts.train_tiny_lm import validate_explicit_validation_source
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            training = root / "train.txt"
+            validation = root / "validation.txt"
+            training.write_text("same corpus", encoding="utf-8")
+            validation.write_text("same corpus", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "byte-identical"):
+                validate_explicit_validation_source(
+                    training, validation, b"same corpus", b"same corpus"
+                )
+            with self.assertRaisesRegex(ValueError, "different files"):
+                validate_explicit_validation_source(
+                    training, training, b"train", b"validation"
+                )
+            validation.write_text("independent holdout", encoding="utf-8")
+            validate_explicit_validation_source(
+                training, validation, b"training", b"independent holdout"
+            )
+
     def test_byte_tokenizer_round_trip(self):
         from src.ltm.tiny_lm import ByteTokenizer
         sample = "Memory works: café 🧠"
