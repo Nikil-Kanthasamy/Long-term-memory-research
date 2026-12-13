@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from src.ltm.secure_io import (
-    validate_distinct_output_paths, write_private_json, write_private_text,
+    open_private_log, validate_distinct_output_paths, write_private_json, write_private_text,
     write_private_torch_checkpoint,
 )
 
@@ -91,6 +91,39 @@ class PrivateOutputTests(unittest.TestCase):
             self.assertFalse(destination.is_symlink())
             self.assertEqual(destination.read_text(encoding="utf-8"), "new private output")
             self.assertEqual(target.read_text(encoding="utf-8"), "keep this target")
+
+
+    def test_private_log_writer_rejects_symlink_and_hardlink_targets(self):
+        if os.name != "posix":
+            self.skipTest("POSIX no-follow and link-count guarantees required")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "important.txt"
+            target.write_text("preserve", encoding="utf-8")
+            symlink_log = root / "symlink.log"
+            symlink_log.symlink_to(target)
+            with self.assertRaises(OSError):
+                open_private_log(symlink_log, overwrite=True)
+            self.assertEqual(target.read_text(encoding="utf-8"), "preserve")
+
+            hardlink_log = root / "hardlink.log"
+            os.link(target, hardlink_log)
+            with self.assertRaisesRegex(ValueError, "multiply-linked"):
+                open_private_log(hardlink_log, overwrite=True)
+            self.assertEqual(target.read_text(encoding="utf-8"), "preserve")
+
+    def test_private_log_writer_creates_owner_only_and_supports_explicit_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "run.log"
+            with open_private_log(path) as handle:
+                handle.write("first")
+            with self.assertRaises(FileExistsError):
+                open_private_log(path)
+            with open_private_log(path, overwrite=True) as handle:
+                handle.write("second")
+            self.assertEqual(path.read_text(encoding="utf-8"), "second")
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":
