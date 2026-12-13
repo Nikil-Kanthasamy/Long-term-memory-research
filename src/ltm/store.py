@@ -152,6 +152,29 @@ class MemoryStore:
             BEGIN
                 SELECT RAISE(ABORT, 'memory source links must reference same-user rows');
             END;
+            CREATE TRIGGER IF NOT EXISTS turns_prevent_provenance_orphans
+            BEFORE DELETE ON turns
+            WHEN
+                EXISTS (
+                    SELECT 1 FROM memory_sources
+                    WHERE source_turn_id=OLD.id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE source_turn_id=OLD.id
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'cannot delete a turn while memories reference it');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_prevent_provenance_orphans
+            BEFORE DELETE ON memories
+            WHEN EXISTS (
+                SELECT 1 FROM memory_sources WHERE memory_id=OLD.id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'cannot delete a memory while source links remain');
+            END;
             """)
         # SQLite database files contain personal memory and conversation data.
         # Tighten existing and newly-created database permissions on POSIX.
