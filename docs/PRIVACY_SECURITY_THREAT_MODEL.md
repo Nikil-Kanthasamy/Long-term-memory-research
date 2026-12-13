@@ -122,6 +122,12 @@ typical locations, sensitivity, and operator deletion boundaries.
 The shared `write_private_json` helper now serializes JSON and delegates to the atomic owner-only text writer. Sensitive content-rating, benchmark-evidence, retrieval-case, and TinyLM evaluation outputs use the private writers rather than direct `Path.write_text()` calls. `tests/test_secure_io.py` checks atomic JSON output and POSIX mode `0600`; `tests/test_private_artifact_outputs.py` adds an AST guard over the sensitive evaluation scripts. This protects local output files against accidental access by other local users and partial writes. It does not encrypt data, protect against the owning account/root, or change provider-side retention.
 
 
+## Output and sanitizer follow-up — 13 Dec 2026
+
+A further CLI audit narrowed several stdout disclosures: when `ltm evaluate` writes a private report, stdout now contains only a case-count/mode summary; content creation no longer prints memory IDs; and the local artifact inventory prints only a completion summary when its private JSON output is requested. The retrieval-report sanitizer now uses explicit allowlists for aggregate containers, metric names, and safe metadata, writes through the owner-only private writer, and rejects input/output path aliases. Content revision and rating commands no longer initialize SQLite when they do not use memory.
+
+These are command-specific controls, not a blanket guarantee that CLI output is safe for log capture. Commands that intentionally print generated content, answers, search results, history, or timelines can still disclose private user data when their stdout is captured. Local files created outside the private writers, third-party provider copies, backups, logs, and host-level snapshots require separate retention and access controls. The inventory remains limited to the roots explicitly supplied by the operator.
+
 ## SQLite connection lifecycle verification — 5 Dec 2026
 
 A Python 3.13 test run surfaced unclosed SQLite connection warnings because sqlite3's connection context manager does not close connections on exit. The store now wraps connections so context exit commits/rolls back and then closes, including backup/restore connections. Tests verify closure on normal and exceptional exits. This reduces descriptor/resource leakage; it does not change the threat model's limits around file permissions, backups, provider retention, or secure erasure.
