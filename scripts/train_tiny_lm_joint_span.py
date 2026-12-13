@@ -256,7 +256,7 @@ def main():
     write_private_json(args.output, {
         "baseline_before_supervision": baseline,
         "after_joint_span_supervision": trained,
-    })
+    }, overwrite=args.overwrite)
     print("After joint-span training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved joint-span checkpoint to {output}")
 
