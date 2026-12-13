@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 PRIMARY_PREFIXES = ("eventqa_", "factconsolidation_")
 QUESTION_METADATA_FIELDS = (
@@ -270,29 +270,20 @@ def main():
     parser.add_argument("--chunk-size", type=int, default=4096)
     parser.add_argument("--export-manifest", help="source export manifest; defaults to <jsonl>.manifest.json")
     parser.add_argument("--manifest-output", help="prepared manifest; defaults to <output>.manifest.json")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing prepared JSONL and manifest files",
+    )
     args = parser.parse_args()
     source_path = Path(args.jsonl)
     export_manifest_path = Path(args.export_manifest) if args.export_manifest else Path(str(source_path) + ".manifest.json")
     destination = Path(args.output)
     manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
-    named_paths = [
-        ("source JSONL", source_path),
-        ("export manifest", export_manifest_path),
-        ("prepared output", destination),
-        ("prepared manifest output", manifest_output),
-    ]
-    resolved = []
-    for label, original in named_paths:
-        path = original.expanduser().resolve()
-        for previous_label, previous_original, previous_path in resolved:
-            same_path = path == previous_path
-            same_file = (
-                original.exists() and previous_original.exists()
-                and original.samefile(previous_original)
-            )
-            if same_path or same_file:
-                parser.error(f"{label} must refer to a different file than {previous_label}")
-        resolved.append((label, original, path))
+    validate_distinct_output_paths(
+        {"source JSONL": source_path, "export manifest": export_manifest_path},
+        {"prepared output": destination, "prepared manifest output": manifest_output},
+        overwrite=args.overwrite,
+    )
     export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
     source_rows = read_jsonl(source_path)
     if len(source_rows) != export_manifest["exported_rows"]:
