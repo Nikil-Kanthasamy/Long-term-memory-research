@@ -23,7 +23,10 @@ from evaluate_memoryagentbench_evidence import (  # noqa: E402
     validate_annotations,
     build_prepared_index,
 )
-from src.ltm.secure_io import write_private_json  # noqa: E402
+from src.ltm.secure_io import (  # noqa: E402
+    validate_distinct_output_paths,
+    write_private_json,
+)
 
 
 def _reviewer_metadata(rows, label):
@@ -282,10 +285,26 @@ def main():
     parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
     parser.add_argument("--output", required=True, help="aggregate JSON report")
     parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing output report",
+    )
+    parser.add_argument(
         "--allow-partial-coverage", action="store_true",
         help="explicitly allow pilot agreement on a subset of prepared QA identities",
     )
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {
+                "prepared": args.prepared,
+                "annotator_a": args.annotator_a,
+                "annotator_b": args.annotator_b,
+            },
+            {"report": args.output},
+            overwrite=args.overwrite,
+        )
+    except (FileExistsError, ValueError) as exc:
+        parser.error(str(exc))
 
     prepared = read_jsonl(args.prepared)
     annotations_a = read_jsonl(args.annotator_a)
@@ -295,7 +314,7 @@ def main():
     )
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(destination, report)
+    write_private_json(destination, report, overwrite=args.overwrite)
     print(json.dumps(report, indent=2))
 
 
