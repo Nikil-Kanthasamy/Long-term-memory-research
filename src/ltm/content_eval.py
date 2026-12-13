@@ -4,6 +4,7 @@ import datetime
 import io
 import json
 import random
+import shutil
 from pathlib import Path
 
 from .content import create_content, editorial_review, revise_content
@@ -71,7 +72,7 @@ def load_content_cases(path):
 
 def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                            include_review=True, generator=None, retriever=None,
-                           random_seed=2026):
+                           random_seed=2026, overwrite=False):
     """Generate matched drafts, a private provenance manifest, and blinded rating rows.
 
     Draft filenames contain only blind IDs. Keep manifest.jsonl private: it maps
@@ -85,6 +86,23 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     drafts_dir = output / "drafts"
     reviewer_packet = output / "reviewer_packet"
     reviewer_drafts_dir = reviewer_packet / "drafts"
+    owned_outputs = [
+        output / "manifest.jsonl", output / "ratings_template.csv",
+        output / "adjudications_template.csv", output / "summary.json",
+        drafts_dir, reviewer_packet, output / "intermediate",
+    ]
+    existing_outputs = [path for path in owned_outputs if path.exists()]
+    if existing_outputs and not overwrite:
+        raise FileExistsError(
+            "content-evaluation output already contains artifacts; choose a fresh "
+            "output directory or explicitly set overwrite=True"
+        )
+    if overwrite:
+        for path in owned_outputs:
+            if path.is_dir():
+                shutil.rmtree(path)
+            elif path.exists():
+                path.unlink()
     drafts_dir.mkdir(parents=True, exist_ok=True)
     reviewer_drafts_dir.mkdir(parents=True, exist_ok=True)
     records = []
