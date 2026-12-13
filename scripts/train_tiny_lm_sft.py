@@ -159,7 +159,7 @@ def main():
     })
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    write_private_torch_checkpoint(payload, output)
+    write_private_torch_checkpoint(payload, output, overwrite=args.overwrite)
     print(f"Saved instruction-tuned checkpoint to {output}")
 
 
