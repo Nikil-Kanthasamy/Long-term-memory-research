@@ -151,6 +151,36 @@ class MemoryStoreTests(unittest.TestCase):
         self.store.add_memory("bob", "Uses TensorFlow for experiments")
         self.assertEqual(len(self.store.search("alice", "PyTorch")), 1)
         self.assertEqual(self.store.search("alice", "TensorFlow"), [])
+    def test_embedding_vectors_reject_empty_nonfinite_and_non_numeric_values(self):
+        invalid_vectors = ([], [float("nan")], [float("inf")], [True], ["1.0"])
+        for vector in invalid_vectors:
+            with self.subTest(vector=vector):
+                with self.assertRaisesRegex(ValueError, "embedding"):
+                    self.store.add_memory("alice", "Invalid vector", embedding=vector)
+                with self.assertRaisesRegex(ValueError, "query_embedding"):
+                    self.store.search(
+                        "alice", "query", query_embedding=vector,
+                        query_embedding_model="model-a",
+                    )
+
+    def test_duplicate_memory_refreshes_embedding_when_model_changes(self):
+        memory_id = self.store.add_memory(
+            "alice", "Stable fact", embedding=[1.0, 0.0],
+            embedding_model="model-a",
+        )
+        duplicate_id = self.store.add_memory(
+            "alice", "Stable fact", embedding=[0.0, 1.0],
+            embedding_model="model-b",
+        )
+        self.assertEqual(memory_id, duplicate_id)
+        with self.store.connect() as db:
+            row = db.execute(
+                "SELECT embedding, embedding_model FROM memories WHERE id=?",
+                (memory_id,),
+            ).fetchone()
+        self.assertEqual(row["embedding_model"], "model-b")
+        self.assertEqual(json.loads(row["embedding"]), [0.0, 1.0])
+
     def test_semantic_retrieval_never_compares_different_embedding_models(self):
         self.store.add_memory(
             "alice", "Vector fact from model A", embedding=[1.0, 0.0],
