@@ -394,7 +394,7 @@ class MemoryStore:
                 db.execute("""INSERT OR IGNORE INTO memory_sources
                     (memory_id, user_id, source_turn_id, created_at)
                     VALUES(?,?,?,?)""",
-                    (memory_id, user_id, int(source_turn_id), timestamp))
+                    (memory_id, user_id, source_turn_id, timestamp))
             return memory_id
 
     def add_memories_batch(self, user_id, records):
@@ -491,7 +491,7 @@ class MemoryStore:
             )
             db.execute(
                 "DELETE FROM memories WHERE user_id=? AND id=?",
-                (user_id, int(memory_id)),
+                (user_id, memory_id),
             )
             return True
 
@@ -564,7 +564,7 @@ class MemoryStore:
                     )""", (user_id, memory_id, user_id, user_id))
 
             db.execute("DELETE FROM turns WHERE user_id=? AND id=?",
-                       (user_id, int(turn_id)))
+                       (user_id, turn_id))
             return True
 
     def delete_user_data(self, user_id):
