@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
-    iter_requests, replay_chunks_with_extraction, enforce_request_budg, is_historical_questionet,
+    iter_requests, replay_chunks_with_extraction, enforce_request_budget, is_historical_question,
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
     ensure_fresh_output_paths,
     validate_experiment_paths,
