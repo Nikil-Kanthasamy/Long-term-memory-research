@@ -53,8 +53,10 @@ def encode_example(prompt, response, block_size, tokenizer=None):
         )
     prompt_ids = tokenizer.encode(prompt)
     if len(response_ids) >= block_size:
-        response_ids = response_ids[-(block_size - 1):]
-        prompt_ids = []
+        raise ValueError(
+            "SFT response exceeds the model context window; filter or shorten the example "
+            "instead of silently training on an answer suffix"
+        )
     else:
         prompt_ids = prompt_ids[-(block_size - len(response_ids)):]
     tokens = prompt_ids + response_ids
