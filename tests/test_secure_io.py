@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import stat
@@ -5,7 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.ltm.secure_io import write_private_json, write_private_text
+from src.ltm.secure_io import (
+    write_private_json, write_private_text, write_private_torch_checkpoint,
+)
 
 
 class PrivateOutputTests(unittest.TestCase):
@@ -24,6 +27,20 @@ class PrivateOutputTests(unittest.TestCase):
             payload = {"question": "private question", "answer": "private answer"}
             self.assertEqual(write_private_json(path, payload), str(path))
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), payload)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(list(path.parent.glob(".*.tmp")), [])
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
+    def test_private_torch_checkpoint_writer_is_atomic_and_restricts_permissions(self):
+        import torch
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nested" / "checkpoint.pt"
+            payload = {"step": 3, "state_dict": {"weight": torch.ones(2)}}
+            self.assertEqual(write_private_torch_checkpoint(path, payload), str(path))
+            restored = torch.load(path, map_location="cpu", weights_only=True)
+            self.assertEqual(restored["step"], 3)
+            self.assertTrue(torch.equal(restored["state_dict"]["weight"], torch.ones(2)))
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(list(path.parent.glob(".*.tmp")), [])
