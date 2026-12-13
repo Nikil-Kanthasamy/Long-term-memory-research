@@ -99,6 +99,88 @@ class MemoryStoreTests(unittest.TestCase):
         b = self.store.add_memory("alice", "Prefers concise answers")
         self.assertEqual(a, b)
         self.assertEqual(len(self.store.active_memories("alice")), 1)
+
+    def test_duplicate_memory_preserves_all_source_turns(self):
+        first_turn = self.store.add_turn("alice", "I prefer concise answers")
+        second_turn = self.store.add_turn("alice", "I still prefer concise answers")
+        first = self.store.add_memory(
+            "alice", "Prefers concise answers", source_turn_id=first_turn
+        )
+        second = self.store.add_memory(
+            "alice", "Prefers concise answers", source_turn_id=second_turn
+        )
+        self.assertEqual(first, second)
+        with self.store.connect() as db:
+            sources = db.execute(
+                "SELECT source_turn_id FROM memory_sources "
+                "WHERE user_id=? AND memory_id=? ORDER BY source_turn_id",
+                ("alice", first),
+            ).fetchall()
+        self.assertEqual(
+            [row["source_turn_id"] for row in sources],
+            [first_turn, second_turn],
+        )
+
+    def test_deleting_one_duplicate_source_preserves_fact_until_last_source_is_deleted(self):
+        first_turn = self.store.add_turn("alice", "I prefer concise answers")
+        second_turn = self.store.add_turn("alice", "I still prefer concise answers")
+        memory_id = self.store.add_memory(
+            "alice", "Prefers concise answers", source_turn_id=first_turn
+        )
+        self.assertEqual(
+            self.store.add_memory(
+                "alice", "Prefers concise answers", source_turn_id=second_turn
+            ),
+            memory_id,
+        )
+
+        self.assertTrue(self.store.delete_turn("alice", first_turn))
+        remaining = self.store.active_memories("alice")
+        self.assertEqual([row["id"] for row in remaining], [memory_id])
+        self.assertEqual(remaining[0]["source_turn_id"], second_turn)
+        with self.store.connect() as db:
+            sources = db.execute(
+                "SELECT source_turn_id FROM memory_sources WHERE memory_id=?",
+                (memory_id,),
+            ).fetchall()
+        self.assertEqual([row["source_turn_id"] for row in sources], [second_turn])
+
+        self.assertTrue(self.store.delete_turn("alice", second_turn))
+        self.assertEqual(self.store.active_memories("alice"), [])
+
+    def test_startup_migration_backfills_legacy_memory_source(self):
+        legacy_path = Path(self.tmp.name) / "legacy_sources.sqlite3"
+        with sqlite3.connect(legacy_path) as db:
+            db.executescript("""
+                CREATE TABLE turns (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE memories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL, content TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'fact',
+                    importance REAL NOT NULL DEFAULT 0.5,
+                    confidence REAL NOT NULL DEFAULT 0.7,
+                    embedding TEXT, source_turn_id INTEGER,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                INSERT INTO turns(user_id, text, created_at)
+                    VALUES ('alice', 'Legacy source', '2020-01-01T00:00:00+00:00');
+                INSERT INTO memories(user_id, content, source_turn_id, created_at, updated_at)
+                    VALUES ('alice', 'Legacy fact', 1, '2020-01-01T00:00:00+00:00',
+                            '2020-01-01T00:00:00+00:00');
+            """)
+        migrated = MemoryStore(str(legacy_path))
+        with migrated.connect() as db:
+            sources = db.execute(
+                "SELECT memory_id, user_id, source_turn_id FROM memory_sources"
+            ).fetchall()
+        self.assertEqual(
+            [(row["memory_id"], row["user_id"], row["source_turn_id"]) for row in sources],
+            [(1, "alice", 1)],
+        )
     def test_delete(self):
         mid = self.store.add_memory("alice", "Temporary fact")
         self.assertTrue(self.store.delete_memory("alice", mid))
