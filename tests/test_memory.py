@@ -61,6 +61,15 @@ class RememberFailureTests(unittest.TestCase):
             current = retrieve(self.store, "alice", "What is my job now?")
         self.assertIn("My job was analyst", [row["content"] for row in historical])
         self.assertNotIn("My job was analyst", [row["content"] for row in current])
+        with patch("src.ltm.memory.embed", return_value=None), patch(
+            "src.ltm.memory.generate", return_value="You were an analyst."
+        ) as generate_mock:
+            answer(
+                self.store, "alice", "What was my job before the promotion?"
+            )
+        prompt = generate_mock.call_args.args[0]
+        self.assertIn('"status": "superseded"', prompt)
+        self.assertIn('"valid_until"', prompt)
 
     def test_core_historical_query_detection_avoids_generic_what_was_false_positive(self):
         self.assertTrue(is_historical_question("What was my job before the promotion?"))
