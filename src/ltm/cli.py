@@ -1,6 +1,5 @@
 """Command-line interface for the memory research baseline."""
 import argparse
-from pathlib import Path
 from .config import db_path, load_env_file, top_k
 from .llm import generate
 from .memory import answer, remember, retrieve
@@ -161,11 +160,9 @@ def main():
         report = evaluate_cases(store, load_cases(args.dataset), args.user, args.mode, args.k, embed)
         rendered = __import__("json").dumps(report, indent=2)
         if args.output:
-            from pathlib import Path
             write_private_text(args.output, rendered + "\n")
         print(rendered)
     elif args.command == "content":
-        from pathlib import Path
         import json
         from .content import create_content, revise_content, editorial_review, write_content
         if args.content_action == "create":
@@ -200,7 +197,6 @@ def main():
                 "adjudication_records": report["adjudications"]["records"]}, indent=2))
     elif args.command == "longmemeval":
         import json
-        from pathlib import Path
         from .longmemeval import run_longmemeval, write_hypotheses_jsonl
         report = run_longmemeval(args.dataset, k=args.k, limit=args.limit, generate_answers=args.generate_answers, retrieval_mode=args.retrieval_mode)
         hypotheses = report.pop("hypotheses")
