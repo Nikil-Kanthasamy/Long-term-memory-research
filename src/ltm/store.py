@@ -160,7 +160,8 @@ class MemoryStore:
                 SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
             END;
 
-            CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_update
+            DROP TRIGGER IF EXISTS memories_validate_temporal_update;
+            CREATE TRIGGER memories_validate_temporal_update
             BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
             WHEN
                 (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
