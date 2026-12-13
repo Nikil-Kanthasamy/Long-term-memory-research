@@ -81,6 +81,10 @@ def main():
     content_eval.add_argument("--user", required=True); content_eval.add_argument("--dataset", required=True)
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=int, default=5)
     content_eval.add_argument("--no-review", action="store_true", help="Skip the memory-plus-review condition")
+    content_eval.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace prior content-evaluation artifacts in the output directory",
+    )
     content_rate = content_sub.add_parser("rate", help="Validate blinded ratings and create a redacted aggregate report")
     content_rate.add_argument("--ratings", required=True); content_rate.add_argument("--manifest", required=True)
     content_rate.add_argument("--output", default="results/content-ratings-summary.json")
