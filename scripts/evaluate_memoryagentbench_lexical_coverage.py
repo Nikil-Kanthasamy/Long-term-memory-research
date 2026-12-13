@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -192,6 +192,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the aggregate report")
     parser.add_argument(
         "--eventqa-query-mode",
         choices=("previous_event_only_candidate_blind", "full_question"),
@@ -199,10 +200,13 @@ def main():
         help="EventQA query arm; full_question may include answer choices and is not candidate-blind.",
     )
     args = parser.parse_args()
-    _reject_path_aliases(parser, [
-        ("prepared input", Path(args.prepared)),
-        ("report output", Path(args.output)),
-    ])
+    try:
+        validate_distinct_output_paths(
+            {"prepared input": args.prepared}, {"report output": args.output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     rows = []
     with Path(args.prepared).open(encoding="utf-8") as handle:
         for line_no, line in enumerate(handle, start=1):
