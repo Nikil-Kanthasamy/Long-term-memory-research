@@ -33,6 +33,20 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         self.assertFalse(cases[0]["turns"][0]["relevant"])
         self.assertEqual(cases[0]["turns"][1]["session_id"], "s1")
 
+    def test_turn_builder_rejects_invalid_nested_session_and_turn_shapes(self):
+        item = self.fixture()[0]
+        item["haystack_sessions"] = ["not-a-session"]
+        with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
+            build_turn_cases([item])
+        item = self.fixture()[0]
+        item["haystack_sessions"] = [["not-a-turn"]]
+        with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
+            build_turn_cases([item])
+        item = self.fixture()[0]
+        item["haystack_dates"] = "not-a-list"
+        with self.assertRaisesRegex(ValueError, "haystack_dates must be a list"):
+            build_turn_cases([item])
+
     def test_turn_builder_rejects_invalid_and_duplicate_question_ids(self):
         valid = self.fixture()[0]
         with self.assertRaisesRegex(ValueError, "expected an object"):
