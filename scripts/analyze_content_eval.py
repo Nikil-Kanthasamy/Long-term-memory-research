@@ -225,7 +225,7 @@ def main():
     if args.output:
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
-        write_private_text(output, rendered + "\n")
+        write_private_text(output, rendered + "\n", overwrite=args.overwrite)
     print(rendered)
 
 
