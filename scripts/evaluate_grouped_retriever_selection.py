@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 METRICS = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
 
@@ -114,12 +114,22 @@ def main():
     parser.add_argument("--pragma-artifact", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--folds", type=int, default=5)
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing report",
+    )
     args = parser.parse_args()
-    _reject_path_aliases(parser, [
-        ("LoCoMo artifact input", Path(args.locomo_artifact)),
-        ("PRAGMA artifact input", Path(args.pragma_artifact)),
-        ("report output", Path(args.output)),
-    ])
+    try:
+        validate_distinct_output_paths(
+            {
+                "LoCoMo artifact": args.locomo_artifact,
+                "PRAGMA artifact": args.pragma_artifact,
+            },
+            {"report": args.output},
+            overwrite=args.overwrite,
+        )
+    except (FileExistsError, ValueError) as exc:
+        parser.error(str(exc))
     if args.folds < 2:
         parser.error("--folds must be at least 2")
     result = {
@@ -128,7 +138,7 @@ def main():
         "pragma": evaluate(args.pragma_artifact, "pragma", args.folds),
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(args.output, result)
+    write_private_json(args.output, result, overwrite=args.overwrite)
     print(json.dumps(result, indent=2))
 
 
