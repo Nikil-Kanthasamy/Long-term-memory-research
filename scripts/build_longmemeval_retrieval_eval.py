@@ -37,9 +37,20 @@ def _session_text(session):
 
 
 def build_retrieval_cases(dataset):
+    if not isinstance(dataset, list):
+        raise ValueError("LongMemEval dataset must be a JSON array")
     cases, skipped = [], Counter()
-    for item in dataset:
-        qid = str(item.get("question_id", ""))
+    seen_question_ids = set()
+    for row_number, item in enumerate(dataset, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"dataset row {row_number}: expected an object")
+        raw_qid = item.get("question_id")
+        if not isinstance(raw_qid, str) or not raw_qid.strip():
+            raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string")
+        qid = raw_qid.strip()
+        if qid in seen_question_ids:
+            raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
+        seen_question_ids.add(qid)
         question = item.get("question")
         sessions = item.get("haystack_sessions")
         session_ids = item.get("haystack_session_ids")
@@ -50,21 +61,35 @@ def build_retrieval_cases(dataset):
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
             skipped["invalid_session_alignment"] += 1
             continue
+        if (
+            any(not isinstance(sid, str) or not sid.strip() for sid in session_ids)
+            or len({sid.strip() for sid in session_ids}) != len(session_ids)
+        ):
+            raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
         if not isinstance(evidence, list) or not evidence:
             skipped["missing_evidence_ids"] += 1
             continue
+        if (
+            any(not isinstance(sid, str) or not sid.strip() for sid in evidence)
+            or len({sid.strip() for sid in evidence}) != len(evidence)
+        ):
+            skipped["invalid_evidence_ids"] += 1
+            continue
+        evidence_ids = {sid.strip() for sid in evidence}
         docs = []
         for sid, session in zip(session_ids, sessions):
             text = _session_text(session)
             if text:
-                docs.append({"session_id": str(sid), "text": text, "relevant": str(sid) in {str(x) for x in evidence}})
+                normalized_sid = sid.strip()
+                docs.append({"session_id": normalized_sid, "text": text, "relevant": normalized_sid in evidence_ids})
         if not docs:
             skipped["no_nonempty_sessions"] += 1
             continue
-        if not any(doc["relevant"] for doc in docs):
+        available_ids = {doc["session_id"] for doc in docs}
+        if not evidence_ids.issubset(available_ids):
             skipped["evidence_not_in_haystack"] += 1
             continue
-        cases.append({"id": qid, "question": question, "evidence_session_ids": [str(x) for x in evidence], "sessions": docs,
+        cases.append({"id": qid, "question": question, "evidence_session_ids": sorted(evidence_ids), "sessions": docs,
                       "question_type": str(item.get("question_type", "unknown"))})
     return cases, {"total_questions": len(dataset), "eligible_questions": len(cases),
                    "skipped_questions": sum(skipped.values()), "skipped_by_reason": dict(sorted(skipped.items())),
