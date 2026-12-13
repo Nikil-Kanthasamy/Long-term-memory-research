@@ -183,6 +183,7 @@ def main():
         "corpus_sha256": hashlib.sha256(raw).hexdigest(),
         "validation_sha256": validation_sha256,
     }, indent=2))
+    best_checkpoint_written = False
     for step in range(1, args.steps + 1):
         model.train()
         x, y = batches(train_data, args.batch_size, args.block_size, device)
@@ -197,15 +198,20 @@ def main():
             print(f"step={step} train_loss={train_loss:.4f} val_loss={val_loss:.4f}")
             if val_loss < best_val:
                 best_val = val_loss
-                write_private_torch_checkpoint({**model.checkpoint(), "step": step,
-                            "best_val_loss": best_val,
-                            "corpus_sha256": hashlib.sha256(raw).hexdigest(),
-                            "validation_sha256": validation_sha256,
-                            "tokenizer": tokenizer_metadata}, output_dir / "best.pt")
+                write_private_torch_checkpoint(
+                    {**model.checkpoint(), "step": step,
+                     "best_val_loss": best_val,
+                     "corpus_sha256": hashlib.sha256(raw).hexdigest(),
+                     "validation_sha256": validation_sha256,
+                     "tokenizer": tokenizer_metadata},
+                    output_dir / "best.pt",
+                    overwrite=args.overwrite or best_checkpoint_written,
+                )
+                best_checkpoint_written = True
     write_private_torch_checkpoint({**model.checkpoint(), "step": args.steps, "best_val_loss": best_val,
                 "corpus_sha256": hashlib.sha256(raw).hexdigest(),
                 "validation_sha256": validation_sha256,
-                "tokenizer": tokenizer_metadata}, output_dir / "final.pt")
+                "tokenizer": tokenizer_metadata}, output_dir / "final.pt",\n                overwrite=args.overwrite)
     print(f"Saved checkpoints to {output_dir}")
 
 
