@@ -45,6 +45,14 @@ class LongMemEvalDownloadTests(unittest.TestCase):
             self.assertFalse(manifest.exists())
             self.assertEqual(list(Path(directory).glob(".*.download")), [])
 
+    def test_dangling_dataset_symlink_is_treated_as_existing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "longmemeval_s_cleaned.json"
+            destination.symlink_to(Path(directory) / "missing-target.json")
+            with self.assertRaises(FileExistsError):
+                download_dataset_file("s", directory, downloader=lambda *_: self.fail())
+            self.assertTrue(destination.is_symlink())
+
     def test_existing_dataset_or_manifest_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "longmemeval_s_cleaned.json"
