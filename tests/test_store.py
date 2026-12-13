@@ -196,7 +196,7 @@ class MemoryStoreTests(unittest.TestCase):
             query_embedding_model="model-a", mode="semantic",
         )
         model_b = self.store.search(
-            "alice", "unrelated query", query_embedding=[1.0, 0.0],
+            "alice", "unrelated query", query_embedding=[0.0, 1.0],
             query_embedding_model="model-b", mode="semantic",
         )
         self.assertEqual([row["content"] for row in model_a], ["Vector fact from model A"])
