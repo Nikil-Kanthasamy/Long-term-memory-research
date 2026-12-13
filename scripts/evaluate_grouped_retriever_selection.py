@@ -95,6 +95,19 @@ def evaluate(path, dataset, folds=5):
     }
 
 
+def _reject_path_aliases(parser, named_paths):
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            if path == previous_path or (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            ):
+                parser.error(f"{label} must refer to a different file than {previous_label}")
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--locomo-artifact", required=True)
@@ -102,6 +115,11 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--folds", type=int, default=5)
     args = parser.parse_args()
+    _reject_path_aliases(parser, [
+        ("LoCoMo artifact input", Path(args.locomo_artifact)),
+        ("PRAGMA artifact input", Path(args.pragma_artifact)),
+        ("report output", Path(args.output)),
+    ])
     if args.folds < 2:
         parser.error("--folds must be at least 2")
     result = {
