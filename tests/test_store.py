@@ -202,6 +202,20 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["content"] for row in model_a], ["Vector fact from model A"])
         self.assertEqual([row["content"] for row in model_b], ["Vector fact from model B"])
 
+    def test_hybrid_retrieval_uses_full_lexical_score_without_compatible_vector(self):
+        memory_id = self.store.add_memory(
+            "alice", "Gardening facts and tomato plants", importance=0.4
+        )
+        lexical = self.store.search(
+            "alice", "tomato plants", mode="lexical"
+        )
+        hybrid = self.store.search(
+            "alice", "tomato plants", query_embedding=[1.0, 0.0],
+            query_embedding_model="model-a", mode="hybrid",
+        )
+        self.assertEqual([row["id"] for row in hybrid], [memory_id])
+        self.assertEqual(hybrid[0]["score"], lexical[0]["score"])
+
     def test_legacy_embedding_without_model_identity_is_not_used_with_named_model(self):
         memory_id = self.store.add_memory(
             "alice", "Legacy vector fact", embedding=[1.0, 0.0]
