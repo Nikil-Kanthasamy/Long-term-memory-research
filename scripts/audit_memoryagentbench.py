@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 PRIMARY_SOURCE_PREFIXES = ("eventqa_", "factconsolidation_")
 
@@ -181,13 +181,25 @@ def main():
     parser.add_argument("jsonl", help="JSONL exported from one MemoryAgentBench split")
     parser.add_argument("--split", default="unspecified", help="split name for report metadata")
     parser.add_argument("--output", help="optional path for aggregate JSON report")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing output report",
+    )
     args = parser.parse_args()
+    if args.output:
+        try:
+            validate_distinct_output_paths(
+                {"input": args.jsonl}, {"report": args.output},
+                overwrite=args.overwrite,
+            )
+        except (FileExistsError, ValueError) as exc:
+            parser.error(str(exc))
     result = {"dataset": "ai-hyz/MemoryAgentBench", "split": args.split}
     result.update(audit_rows(read_jsonl(args.jsonl)))
     rendered = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        write_private_text(args.output, rendered)
+        write_private_text(args.output, rendered, overwrite=args.overwrite)
     print(rendered, end="")
 
 
