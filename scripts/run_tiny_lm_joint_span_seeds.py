@@ -1,10 +1,20 @@
 """Run a reproducible multi-seed sweep for answer-length-free joint span selection."""
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+
+def _input_fingerprint(path):
+    source = Path(path).expanduser()
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"sha256": digest.hexdigest(), "size_bytes": source.stat().st_size}
 
 
 def main():
@@ -94,6 +104,12 @@ def main():
     summary = {
         "protocol": "same copy-enabled base checkpoint initialization per seed; language model and joint-span head both fine-tuned; independent head initialization; no gold answer length",
         "seeds": args.seeds,
+        "inputs": {
+            "training_data": _input_fingerprint(args.input),
+            "base_checkpoint": _input_fingerprint(args.checkpoint),
+            "evaluation_cases": _input_fingerprint(args.eval_cases),
+        },
+        "source_revision": os.getenv("GITHUB_SHA"),
         "runs": rows,
         "joint_exact_span_accuracy_mean": sum(accuracies) / len(accuracies),
         "joint_exact_span_accuracy_min": min(accuracies),
