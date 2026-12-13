@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, load_checkpoint
 from scripts.train_tiny_lm_boundary_span import prepare_examples
 from scripts.train_tiny_lm_span_copy import load_jsonl, fit_memory_prompt, locate_answer_span
@@ -227,7 +228,7 @@ def main():
     }
     output = Path(args.output_checkpoint)
     output.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output)
+    write_private_torch_checkpoint(payload, output)
     Path(args.output).write_text(json.dumps({
         "baseline_before_supervision": baseline,
         "after_joint_span_supervision": trained,
