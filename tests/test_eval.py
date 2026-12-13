@@ -60,7 +60,7 @@ class RetrievalEvaluationTests(unittest.TestCase):
         report = evaluate_cases(
             self.store,
             [
-                {"query": "Which framework is used?", "relevant_memory_ids": [1]},
+                {"query": "Which framework is used for vision training?", "relevant_memory_ids": [1]},
                 {"query": "Unannotated question", "relevant_memory_ids": []},
             ],
             user_id="alice", mode="lexical", k=1,
