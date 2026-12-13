@@ -23,6 +23,17 @@ dependencies, checks the installed CLI from outside the repository, and then
 runs the full test suite. Tests that require unavailable optional model libraries
 are reported as skips.
 
+### Local API secrets
+
+If you use a local `.env` file for provider credentials, keep it owned by your
+user and restrict it to owner-only permissions before running the CLI:
+
+    chmod 600 .env
+
+On POSIX systems the configuration loader refuses to read a `.env` file that
+is owned by another user or readable/writable by group or other users. Prefer
+environment variables or a dedicated secret manager in deployed environments.
+
 ### Optional research dependencies
 
 - MemoryAgentBench export, preparation, and token estimation:
