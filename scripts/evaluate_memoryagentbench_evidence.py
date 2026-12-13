@@ -198,7 +198,9 @@ def score_evidence(
     dataset_revision=PINNED_DATASET_REVISION,
 ):
     """Score top-K rankings against annotated sufficient evidence sets."""
-    validate_annotations(prepared_rows, annotations, dataset_revision=dataset_revision)
+    annotation_coverage = validate_annotations(
+        prepared_rows, annotations, dataset_revision=dataset_revision
+    )
     if (not isinstance(ks, (list, tuple)) or not ks
             or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks)):
         raise ValueError("ks must be a non-empty list or tuple of positive integers")
@@ -291,6 +293,7 @@ def score_evidence(
 
     report = {
         "dataset_revision": dataset_revision,
+        "annotation_coverage": annotation_coverage,
         "metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
         "temporal_role_analysis": (
             {
