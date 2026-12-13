@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import tempfile
 import unittest
@@ -11,6 +12,21 @@ from scripts.run_tiny_lm_joint_span_key_ablation import main as run_key_ablation
 
 
 class TinyLMSweepOutputSafetyTests(unittest.TestCase):
+    def test_tiny_lm_training_scripts_parse_after_output_safety_changes(self):
+        root = Path(__file__).resolve().parents[1]
+        paths = [
+            "scripts/train_tiny_lm.py",
+            "scripts/train_tiny_lm_sft.py",
+            "scripts/train_tiny_lm_joint_span.py",
+            "scripts/train_tiny_lm_boundary_span.py",
+            "scripts/train_tiny_lm_span_copy.py",
+            "scripts/run_tiny_lm_joint_span_seeds.py",
+            "scripts/run_tiny_lm_joint_span_key_ablation.py",
+        ]
+        for relative in paths:
+            with self.subTest(path=relative):
+                ast.parse((root / relative).read_text(encoding="utf-8"), filename=relative)
+
     def test_input_fingerprint_records_hash_and_size_without_copying_content(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "train.txt"
