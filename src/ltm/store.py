@@ -703,7 +703,11 @@ class MemoryStore:
             )
             if semantic_available:
                 try:
-                    semantic = cosine(query_embedding, json.loads(row["embedding"]))
+                    stored_vector = json.loads(row["embedding"])
+                    if len(stored_vector) != len(query_embedding):
+                        semantic_available = False
+                    else:
+                        semantic = cosine(query_embedding, stored_vector)
                 except (ValueError, TypeError):
                     semantic_available = False
             if mode == "semantic":
