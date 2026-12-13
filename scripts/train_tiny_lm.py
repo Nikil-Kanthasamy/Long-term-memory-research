@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
 from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
@@ -120,12 +121,12 @@ def main():
             print(f"step={step} train_loss={train_loss:.4f} val_loss={val_loss:.4f}")
             if val_loss < best_val:
                 best_val = val_loss
-                torch.save({**model.checkpoint(), "step": step,
+                write_private_torch_checkpoint({**model.checkpoint(), "step": step,
                             "best_val_loss": best_val,
                             "corpus_sha256": hashlib.sha256(raw).hexdigest(),
                             "validation_sha256": validation_sha256,
                             "tokenizer": tokenizer_metadata}, output_dir / "best.pt")
-    torch.save({**model.checkpoint(), "step": args.steps, "best_val_loss": best_val,
+    write_private_torch_checkpoint({**model.checkpoint(), "step": args.steps, "best_val_loss": best_val,
                 "corpus_sha256": hashlib.sha256(raw).hexdigest(),
                 "validation_sha256": validation_sha256,
                 "tokenizer": tokenizer_metadata}, output_dir / "final.pt")
