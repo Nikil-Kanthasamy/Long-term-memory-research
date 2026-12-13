@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.secure_io import write_private_json
 from src.ltm.store import MemoryStore
-from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint
+from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
 def normalize(text):
@@ -266,7 +266,7 @@ def main():
         parser.error("max-new-tokens must be positive")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(\1)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint)
     temporary = tempfile.TemporaryDirectory() if not args.database else None
