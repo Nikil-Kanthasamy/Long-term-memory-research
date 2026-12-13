@@ -37,7 +37,7 @@ class PrivateOutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nested" / "checkpoint.pt"
             payload = {"step": 3, "state_dict": {"weight": torch.ones(2)}}
-            self.assertEqual(write_private_torch_checkpoint(path, payload), str(path))
+            self.assertEqual(write_private_torch_checkpoint(payload, path), str(path))
             restored = torch.load(path, map_location="cpu", weights_only=True)
             self.assertEqual(restored["step"], 3)
             self.assertTrue(torch.equal(restored["state_dict"]["weight"], torch.ones(2)))
