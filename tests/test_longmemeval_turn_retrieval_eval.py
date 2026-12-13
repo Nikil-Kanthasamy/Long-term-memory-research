@@ -33,6 +33,21 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         self.assertFalse(cases[0]["turns"][0]["relevant"])
         self.assertEqual(cases[0]["turns"][1]["session_id"], "s1")
 
+    def test_turn_builder_rejects_invalid_and_duplicate_question_ids(self):
+        valid = self.fixture()[0]
+        with self.assertRaisesRegex(ValueError, "expected an object"):
+            build_turn_cases(["bad-row"])
+        with self.assertRaisesRegex(ValueError, "question_id must be a non-empty"):
+            build_turn_cases([{**valid, "question_id": " "}])
+        with self.assertRaisesRegex(ValueError, "duplicate question_id"):
+            build_turn_cases([valid, dict(valid)])
+
+    def test_turn_builder_rejects_duplicate_session_ids(self):
+        item = self.fixture()[0]
+        item["haystack_session_ids"] = ["s1", "s1"]
+        with self.assertRaisesRegex(ValueError, "session IDs must be non-empty and unique"):
+            build_turn_cases([item])
+
     def test_abstentions_and_unlabeled_questions_are_accounted_for(self):
         data = self.fixture() + [{
             "question_id": "q2_abs", "question": "Unknown?", "haystack_sessions": [],
