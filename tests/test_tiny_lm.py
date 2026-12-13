@@ -209,6 +209,17 @@ class TinyLanguageModelTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
 class TinyLMSupervisedTuningTests(unittest.TestCase):
+    def test_sft_loader_rejects_non_object_jsonl_rows(self):
+        import tempfile
+        from pathlib import Path
+        from scripts.train_tiny_lm_sft import load_examples
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.jsonl"
+            path.write_text('"scalar"\\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "line 1: expected a JSON object"):
+                load_examples(path)
+
     def test_prompt_labels_are_masked_and_answer_labels_remain(self):
         from scripts.train_tiny_lm_sft import encode_example
         prompt = "Q:"
