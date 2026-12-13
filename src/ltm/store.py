@@ -449,6 +449,7 @@ class MemoryStore:
         scoped to the requesting user. UNION (rather than UNION ALL) prevents
         accidental cycles from causing unbounded recursion.
         """
+        memory_id = _validate_positive_id(memory_id, "memory_id")
         with self.connect() as db:
             rows = db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
                     SELECT id, supersedes_id FROM memories WHERE user_id=? AND id=?
