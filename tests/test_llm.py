@@ -4,7 +4,7 @@ import urllib.error
 import unittest
 from unittest.mock import patch
 
-from src.ltm.llm import GeminiError, generate
+from src.ltm.llm import GeminiError, embed, generate
 
 
 class GeminiGenerationTests(unittest.TestCase):
@@ -22,6 +22,25 @@ class GeminiGenerationTests(unittest.TestCase):
         payload = post.call_args.args[1]
         self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 3000)
         self.assertEqual(payload["generationConfig"]["temperature"], 0.7)
+
+    def test_embedding_rejects_oversized_input_instead_of_truncating(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch("src.ltm.llm._post") as post:
+                with self.assertRaisesRegex(ValueError, "exceeds the 8000-character"):
+                    embed("x" * 8001)
+        post.assert_not_called()
+
+    def test_embedding_sends_complete_input_at_supported_limit(self):
+        response = {"embedding": {"values": [0.1, 0.2]}}
+        text_value = "x" * 8000
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch("src.ltm.llm.setting", return_value="gemini-test"):
+                with patch("src.ltm.llm._post", return_value=response) as post:
+                    self.assertEqual(embed(text_value), [0.1, 0.2])
+        self.assertEqual(
+            post.call_args.args[1]["content"]["parts"][0]["text"],
+            text_value,
+        )
 
     def test_http_error_body_is_not_exposed_in_exception(self):
         secret_key = "test-secret-key"
