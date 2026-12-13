@@ -86,6 +86,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     drafts_dir = output / "drafts"
     reviewer_packet = output / "reviewer_packet"
     reviewer_drafts_dir = reviewer_packet / "drafts"
+    reviewer_briefs_dir = reviewer_packet / "briefs"
     owned_outputs = [
         output / "manifest.jsonl", output / "ratings_template.csv",
         output / "adjudications_template.csv", output / "summary.json",
@@ -105,6 +106,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 path.unlink()
     drafts_dir.mkdir(parents=True, exist_ok=True)
     reviewer_drafts_dir.mkdir(parents=True, exist_ok=True)
+    reviewer_briefs_dir.mkdir(parents=True, exist_ok=True)
     records = []
     total_conditions = 3 if include_review else 2
     blind_ids = [f"D{number:04d}" for number in range(1, len(cases) * total_conditions + 1)]
@@ -124,6 +126,16 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             result = create_content(store, user_id, use_memory=use_memory, **common)
             blind_id = next(blind_id_iter)
             filename = f"{blind_id}.md"
+            brief = {
+                key: common[key] for key in (
+                    "topic", "content_type", "audience", "tone", "length",
+                    "keywords", "instructions",
+                )
+            }
+            write_private_text(
+                reviewer_briefs_dir / f"{blind_id}.json",
+                json.dumps(brief, ensure_ascii=False, indent=2) + "\\n",
+            )
             final_content = result["content"]
             record = {
                 "blind_draft_id": blind_id,
@@ -197,6 +209,9 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     write_private_text(
         reviewer_packet / "README.txt",
         "BLINDED CONTENT REVIEW PACKET\n\n"
+        "Each file in briefs/ contains the topic, audience, tone, length, keywords, "
+        "and instructions for the matching opaque draft ID. These briefs provide "
+        "review context and do not identify the experimental condition. "
         "Rate each draft using only its opaque draft ID. Do not attempt to infer "
         "or discuss experimental conditions. Enter your reviewer ID and ratings "
         "in ratings_template.csv; duplicate a draft row if multiple ratings are "
@@ -213,6 +228,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         "manifest_is_private": True,
         "reviewer_packet": "reviewer_packet/",
         "reviewer_packet_excludes_manifest": True,
+        "reviewer_packet_includes_blinded_briefs": True,
         "note": (
             "No quality scores are inferred. Complete ratings_template.csv with "
             "blinded human ratings; duplicate rows for additional reviewers."
