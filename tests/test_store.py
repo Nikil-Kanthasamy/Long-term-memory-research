@@ -107,6 +107,33 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(by_id[predecessor]["valid_from"], "2020-01-01T00:00:00+00:00")
         self.assertEqual(by_id[successor]["supersedes_id"], predecessor)
 
+    def test_sqlite_rejects_direct_branching_supersession_lineage(self):
+        predecessor = self.store.add_memory(
+            "alice", "Original fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        first_successor = self.store.add_memory(
+            "alice", "First correction",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=predecessor,
+        )
+        created = "2026-01-01T00:00:00+00:00"
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "lineage must remain linear"):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memories(user_id,content,category,importance,"
+                    "confidence,status,created_at,updated_at,valid_from,supersedes_id) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    ("alice", "Second conflicting correction", "fact", 0.5, 0.7,
+                     "active", created, created, "2022-01-01T00:00:00+00:00",
+                     predecessor),
+                )
+        history = self.store.memory_history("alice", first_successor)
+        self.assertEqual(
+            [row["content"] for row in history],
+            ["Original fact", "First correction"],
+        )
+
     def test_store_recreates_temporal_update_trigger_on_existing_database(self):
         with self.store.connect() as db:
             db.execute("DROP TRIGGER memories_validate_temporal_update")
