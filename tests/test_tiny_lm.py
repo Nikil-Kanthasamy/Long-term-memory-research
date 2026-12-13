@@ -10,6 +10,51 @@ except ImportError:
 
 @unittest.skipUnless(TORCH_AVAILABLE, "optional PyTorch dependency is not installed")
 class TinyLanguageModelTests(unittest.TestCase):
+    def test_tiny_lm_checkpoint_loads_with_weights_only_mode(self):
+        import tempfile
+        import torch
+        from pathlib import Path
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig, load_checkpoint
+
+        model = TinyLanguageModel(TinyLMConfig(
+            vocab_size=256, block_size=16, d_model=16,
+            n_heads=4, n_layers=1, dropout=0.0, copy_enabled=True,
+        ))
+        payload = {
+            **model.checkpoint(),
+            "step": 7,
+            "best_val_loss": 1.25,
+            "tokenizer": {
+                "type": "byte-bpe-v1",
+                "vocab_size": 256,
+                "merges": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "safe.pt"
+            torch.save(payload, path)
+            restored = load_checkpoint(path)
+        self.assertEqual(restored["step"], 7)
+        self.assertEqual(restored["tokenizer"]["type"], "byte-bpe-v1")
+        rebuilt = TinyLanguageModel.from_checkpoint(restored)
+        self.assertEqual(rebuilt.config, model.config)
+
+    def test_tiny_lm_checkpoint_loader_does_not_fallback_to_pickle(self):
+        import tempfile
+        import torch
+        from pathlib import Path
+        from unittest.mock import patch
+        from src.ltm.tiny_lm import load_checkpoint
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unsafe.pt"
+            path.write_bytes(b"not a checkpoint")
+            with patch("src.ltm.tiny_lm.torch.load", side_effect=RuntimeError("unsafe global")) as load:
+                with self.assertRaisesRegex(RuntimeError, "unsafe global"):
+                    load_checkpoint(path)
+            self.assertEqual(load.call_count, 1)
+            self.assertTrue(load.call_args.kwargs["weights_only"])
+
     def test_byte_bpe_tokenizer_round_trip_and_compression(self):
         from src.ltm.bpe_tokenizer import ByteBPETokenizer
         sample = "memory memory memory stores persistent facts. café 🧠"
