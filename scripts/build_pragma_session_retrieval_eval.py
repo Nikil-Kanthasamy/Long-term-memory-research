@@ -349,7 +349,7 @@ def main():
         },
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(args.output, summary)
+    write_private_json(args.output, summary, overwrite=args.overwrite)
     print(json.dumps({
         "build": build,
         "bm25": baseline["metrics"],
