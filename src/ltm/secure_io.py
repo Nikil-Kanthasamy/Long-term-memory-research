@@ -71,8 +71,8 @@ def write_private_text(path, text, overwrite=True):
     return str(destination)
 
 
-def write_private_torch_checkpoint(value, path):
-    """Atomically save a PyTorch checkpoint with owner-only POSIX permissions."""
+def write_private_torch_checkpoint(value, path, overwrite=True):
+    """Atomically save a checkpoint; use overwrite=False for race-safe no-clobber."""
     import torch
 
     destination = Path(path)
@@ -88,7 +88,11 @@ def write_private_torch_checkpoint(value, path):
         torch.save(value, temporary)
         with temporary.open("rb") as handle:
             os.fsync(handle.fileno())
-        os.replace(temporary, destination)
+        if overwrite:
+            os.replace(temporary, destination)
+        else:
+            os.link(temporary, destination)
+            os.unlink(temporary)
         if os.name == "posix":
             directory_fd = os.open(str(destination.parent), os.O_RDONLY)
             try:
