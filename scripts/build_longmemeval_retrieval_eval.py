@@ -167,12 +167,36 @@ def evaluate(cases, ks=(1, 3, 5, 10), ranker=rank_sessions):
     return metrics
 
 
+def _reject_path_aliases(parser, named_paths):
+    """Reject input/output paths that resolve to the same file."""
+    resolved = []
+    for label, value in named_paths:
+        original = Path(value).expanduser()
+        path = original.resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists()
+                and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(
+                    f"--{label} must refer to a different file than --{previous_label}"
+                )
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True)
     parser.add_argument("--output-cases", required=True)
     parser.add_argument("--output-summary", required=True)
     args = parser.parse_args()
+    _reject_path_aliases(parser, [
+        ("input", args.input), ("output-cases", args.output_cases),
+        ("output-summary", args.output_summary),
+    ])
     data = json.loads(Path(args.input).read_text(encoding="utf-8"))
     if not isinstance(data, list):
         parser.error("input dataset must be a JSON array")
