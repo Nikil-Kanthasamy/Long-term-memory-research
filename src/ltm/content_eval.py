@@ -130,6 +130,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 "case_id": case.get("id", f"case-{index:03d}"),
                 "condition": condition,
                 "draft_file": f"drafts/{filename}",
+                "reviewer_draft_file": f"reviewer_packet/drafts/{filename}",
                 "content_type": result["content_type"],
                 "topic": result["topic"],
                 "memory_count": result["memory_count"],
@@ -379,19 +380,28 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         expected_hash = record.get("draft_sha256") if isinstance(record, dict) else None
         if expected_hash is None:
             continue  # Legacy manifests predate draft-integrity metadata.
-        draft_file = record.get("draft_file")
-        if not isinstance(draft_file, str) or not draft_file.strip():
-            raise ValueError("Manifest draft integrity metadata requires draft_file")
-        draft_path = (manifest_root / draft_file).resolve()
-        try:
-            draft_path.relative_to(manifest_root)
-        except ValueError:
-            raise ValueError("Manifest draft_file escapes the evaluation output directory") from None
-        if not draft_path.is_file():
-            raise ValueError("Manifest draft file is missing; draft integrity cannot be verified")
-        actual_hash = hashlib.sha256(draft_path.read_bytes()).hexdigest()
-        if actual_hash != expected_hash:
-            raise ValueError("Manifest draft integrity check failed; draft content has changed")
+        for path_field in ("draft_file", "reviewer_draft_file"):
+            draft_file = record.get(path_field)
+            if not isinstance(draft_file, str) or not draft_file.strip():
+                raise ValueError(
+                    f"Manifest draft integrity metadata requires {path_field}"
+                )
+            draft_path = (manifest_root / draft_file).resolve()
+            try:
+                draft_path.relative_to(manifest_root)
+            except ValueError:
+                raise ValueError(
+                    f"Manifest {path_field} escapes the evaluation output directory"
+                ) from None
+            if not draft_path.is_file():
+                raise ValueError(
+                    "Manifest draft file is missing; draft integrity cannot be verified"
+                )
+            actual_hash = hashlib.sha256(draft_path.read_bytes()).hexdigest()
+            if actual_hash != expected_hash:
+                raise ValueError(
+                    "Manifest draft integrity check failed; draft content has changed"
+                )
     mapping = {}
     case_conditions = {}
     for record in manifest:
