@@ -85,6 +85,8 @@ class MemoryStore:
             CREATE TABLE IF NOT EXISTS turns (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
                 text TEXT NOT NULL, created_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_turns_user_id_id
+                ON turns(user_id, id);
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
                 content TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'fact',
