@@ -107,6 +107,25 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(by_id[predecessor]["valid_from"], "2020-01-01T00:00:00+00:00")
         self.assertEqual(by_id[successor]["supersedes_id"], predecessor)
 
+    def test_store_recreates_temporal_update_trigger_on_existing_database(self):
+        with self.store.connect() as db:
+            db.execute("DROP TRIGGER memories_validate_temporal_update")
+            db.execute("""
+                CREATE TRIGGER memories_validate_temporal_update
+                BEFORE UPDATE OF valid_from ON memories
+                BEGIN
+                    SELECT RAISE(ABORT, 'stale trigger definition');
+                END
+            """)
+        MemoryStore(self.store.path)
+        with self.store.connect() as db:
+            trigger_sql = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' "
+                "AND name='memories_validate_temporal_update'"
+            ).fetchone()["sql"]
+        self.assertIn("successor", trigger_sql)
+        self.assertNotIn("stale trigger definition", trigger_sql)
+
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
         turn_id = self.store.add_turn("alice", "Source turn")
         memory_id = self.store.add_memory(
