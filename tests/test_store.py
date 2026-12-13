@@ -515,6 +515,21 @@ class MemoryStoreTests(unittest.TestCase):
             ["Keep destination intact"],
         )
 
+    def test_backup_and_restore_artifacts_are_owner_only_on_posix(self):
+        if os.name != "posix":
+            self.skipTest("POSIX file permissions are unavailable")
+        self.store.add_memory("alice", "Private backup fact")
+        backup = Path(self.tmp.name) / "private-backup.sqlite3"
+        restored = Path(self.tmp.name) / "private-restored.sqlite3"
+        self.store.backup(backup)
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+        MemoryStore.restore_from_backup(backup, restored)
+        self.assertEqual(stat.S_IMODE(restored.stat().st_mode), 0o600)
+        self.assertEqual(
+            [row["content"] for row in MemoryStore(str(restored)).active_memories("alice")],
+            ["Private backup fact"],
+        )
+
     def test_backup_and_restore_reject_same_source_and_destination(self):
         with self.assertRaisesRegex(ValueError, "must differ"):
             self.store.backup(self.store.path)
