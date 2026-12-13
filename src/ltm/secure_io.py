@@ -40,8 +40,8 @@ def validate_distinct_output_paths(inputs, outputs, overwrite=False):
             )
 
 
-def write_private_text(path, text):
-    """Atomically write UTF-8 text with owner-only permissions on POSIX."""
+def write_private_text(path, text, overwrite=True):
+    """Atomically write UTF-8 text; use overwrite=False for race-safe no-clobber."""
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
@@ -55,7 +55,12 @@ def write_private_text(path, text):
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, destination)
+        if overwrite:
+            os.replace(temporary, destination)
+        else:
+            # Atomic no-clobber publication also rejects dangling symlinks.
+            os.link(temporary, destination)
+            temporary.unlink()
     except BaseException:
         try:
             os.close(descriptor)
