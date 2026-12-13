@@ -38,6 +38,43 @@ class CliPathSafetyTests(unittest.TestCase):
             self.assertNotIn("987654", rendered)
             self.assertEqual(json.loads(writer.call_args.args[1]), report)
 
+    def test_content_revise_does_not_initialize_memory_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "draft.md"
+            source.write_text("Original draft", encoding="utf-8")
+            database = Path(directory) / "not-created.sqlite3"
+            with patch("sys.argv", [
+                "ltm", "content", "revise", "--input", str(source),
+                "--instructions", "polish", "--output", str(Path(directory) / "out.md"),
+            ]), patch("src.ltm.cli.load_env_file"), \
+                 patch("src.ltm.cli.db_path", return_value=str(database)), \
+                 patch("src.ltm.cli.MemoryStore") as store_class, \
+                 patch("src.ltm.content.revise_content", return_value="Revised"), \
+                 patch("src.ltm.content.write_content", return_value=str(Path(directory) / "out.md")):
+                main()
+            store_class.assert_not_called()
+            self.assertFalse(database.exists())
+
+    def test_content_rate_does_not_initialize_memory_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "not-created.sqlite3"
+            output = Path(directory) / "ratings-summary.json"
+            report = {
+                "ratings_rows": 2, "reviewer_count": 2, "missing_rating_cells": 0,
+                "adjudications": {"records": 0},
+            }
+            with patch("sys.argv", [
+                "ltm", "content", "rate", "--ratings", str(Path(directory) / "ratings.csv"),
+                "--manifest", str(Path(directory) / "manifest.json"),
+                "--output", str(output),
+            ]), patch("src.ltm.cli.load_env_file"), \
+                 patch("src.ltm.cli.db_path", return_value=str(database)), \
+                 patch("src.ltm.cli.MemoryStore") as store_class, \
+                 patch("src.ltm.content_eval.validate_content_ratings", return_value=report):
+                main()
+            store_class.assert_not_called()
+            self.assertFalse(database.exists())
+
     def test_evaluate_rejects_output_aliasing_dataset_before_store_creation(self):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "cases.json"
