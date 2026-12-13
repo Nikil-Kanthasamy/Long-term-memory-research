@@ -180,7 +180,7 @@ def main():
     report = json.loads(source.read_text(encoding="utf-8"))
     safe = sanitize_document(report)
     from src.ltm.secure_io import write_private_text
-    write_private_text(destination, json.dumps(safe, indent=2, sort_keys=True) + "\n")
+    write_private_text(destination, json.dumps(safe, indent=2, sort_keys=True, overwrite=args.overwrite) + "\n")
     print("Sanitized aggregate-only report written.")
 
 
