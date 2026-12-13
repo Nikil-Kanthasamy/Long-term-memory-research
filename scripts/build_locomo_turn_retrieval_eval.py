@@ -244,6 +244,12 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
     args = parser.parse_args()
+    source = Path(args.input).expanduser()
+    destination = Path(args.output).expanduser()
+    same_path = source.resolve() == destination.resolve()
+    same_file = source.exists() and destination.exists() and source.samefile(destination)
+    if same_path or same_file:
+        parser.error("--output must refer to a different file than --input")
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
