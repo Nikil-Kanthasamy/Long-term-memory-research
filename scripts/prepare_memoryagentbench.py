@@ -171,9 +171,17 @@ def _metadata_value(metadata, field, index):
 def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                  token_counter=None):
     """Return one ordered record per primary source context row."""
+    if not isinstance(rows, list):
+        raise ValueError("MemoryAgentBench export rows must be a JSON array")
     prepared = []
     for row_index, row in enumerate(rows):
-        metadata = row.get("metadata") or {}
+        if not isinstance(row, dict):
+            raise ValueError(f"row {row_index + 1}: expected an object")
+        metadata = row.get("metadata")
+        if metadata is None:
+            metadata = {}
+        if not isinstance(metadata, dict):
+            raise ValueError(f"row {row_index + 1}: metadata must be an object")
         source = str(metadata.get("source", "")).strip().lower()
         if not source.startswith(PRIMARY_PREFIXES):
             continue
