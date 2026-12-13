@@ -189,7 +189,13 @@ def answer(store, user_id, question, limit=5):
     )
     excerpts = store.search_turns(user_id, question, limit=3)
     memory_context = _untrusted_json([
-        {"category": item["category"], "content": item["content"]}
+        {
+            "category": item["category"],
+            "content": item["content"],
+            "status": item["status"],
+            "valid_from": item["valid_from"],
+            "valid_until": item["valid_until"],
+        }
         for item in memories
     ])
     raw_context = _untrusted_json([
