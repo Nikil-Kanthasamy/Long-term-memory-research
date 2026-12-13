@@ -22,15 +22,15 @@ def _validate_embedding(value, field="embedding"):
         raise ValueError(f"{field} must be a non-empty list of finite numbers")
     normalized = []
     for index, component in enumerate(value):
-        if (
-            isinstance(component, bool)
-            or not isinstance(component, (int, float))
-            or not math.isfinite(component)
-        ):
-            raise ValueError(
-                f"{field}[{index}] must be a finite number"
-            )
-        normalized.append(float(component))
+        if isinstance(component, bool) or not isinstance(component, (int, float)):
+            raise ValueError(f"{field}[{index}] must be a finite number")
+        try:
+            converted = float(component)
+        except (OverflowError, ValueError):
+            raise ValueError(f"{field}[{index}] must be a finite number") from None
+        if not math.isfinite(converted):
+            raise ValueError(f"{field}[{index}] must be a finite number")
+        normalized.append(converted)
     return normalized
 
 
@@ -862,9 +862,22 @@ def _terms(text):
     return terms
 
 def cosine(a, b):
+    """Compute cosine similarity without overflow/underflow on finite vectors."""
     if len(a) != len(b) or not a:
         return 0.0
-    dot = sum(x*y for x, y in zip(a,b))
-    na = math.sqrt(sum(x*x for x in a))
-    nb = math.sqrt(sum(y*y for y in b))
-    return dot / (na*nb) if na and nb else 0.0
+    a = _validate_embedding(a, "left vector")
+    b = _validate_embedding(b, "right vector")
+    scale_a = max(abs(value) for value in a)
+    scale_b = max(abs(value) for value in b)
+    if scale_a == 0.0 or scale_b == 0.0:
+        return 0.0
+    scaled_a = [value / scale_a for value in a]
+    scaled_b = [value / scale_b for value in b]
+    norm_a = math.sqrt(math.fsum(value * value for value in scaled_a))
+    norm_b = math.sqrt(math.fsum(value * value for value in scaled_b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return math.fsum(
+        (left / norm_a) * (right / norm_b)
+        for left, right in zip(scaled_a, scaled_b)
+    )
