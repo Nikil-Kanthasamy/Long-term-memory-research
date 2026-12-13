@@ -211,7 +211,8 @@ def main():
         elif args.content_action == "evaluate":
             from .content_eval import load_content_cases, run_content_evaluation
             summary = run_content_evaluation(store, args.user, load_content_cases(args.dataset),
-                args.output_dir, top_k=args.k, include_review=not args.no_review)
+                args.output_dir, top_k=args.k, include_review=not args.no_review,
+                overwrite=args.overwrite)
             print(json.dumps(summary, indent=2))
         elif args.content_action == "rate":
             from .content_eval import validate_content_ratings
