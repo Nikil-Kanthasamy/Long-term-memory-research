@@ -23,6 +23,18 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         self.assertEqual(summary["eligible_questions"], 1)
         self.assertEqual([x["session_id"] for x in cases[0]["sessions"] if x["relevant"]], ["s2", "s3"])
 
+    def test_rejects_invalid_nested_session_and_turn_shapes(self):
+        base = {
+            "question_id": "q1", "question": "Where did I move?",
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [["not-a-turn"]],
+        }
+        with self.assertRaisesRegex(ValueError, "session 1 turn 1 must be an object"):
+            build_retrieval_cases([base])
+        base["haystack_sessions"] = ["not-a-session"]
+        with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
+            build_retrieval_cases([base])
+
     def test_skips_missing_or_unmatched_evidence(self):
         data = [{
             "question_id": "q", "question": "Where?", "answer_session_ids": ["missing"],
