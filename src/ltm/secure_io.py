@@ -114,6 +114,8 @@ def open_private_log(path, overwrite=False):
     existed = os.path.lexists(destination)
     if existed and not overwrite:
         raise FileExistsError(f"log already exists: {destination}")
+    if existed and not getattr(os, "O_NOFOLLOW", 0):
+        raise OSError("safe log overwrite is unavailable on this platform")
     flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
     if not existed:
         flags |= os.O_EXCL
