@@ -1,6 +1,7 @@
 """Paired seed-matched ablation of joint-span memory-key representations."""
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,10 @@ def main():
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace artifacts from a prior ablation in the output directory",
+    )
     args = parser.parse_args()
 
     if args.steps < 1 or args.batch_size < 1:
@@ -27,7 +32,30 @@ def main():
     if not args.seeds or len(set(args.seeds)) != len(args.seeds):
         parser.error("seeds must be non-empty and unique")
 
-    output_dir = Path(args.output_dir)
+    output_dir = Path(args.output_dir).expanduser()
+    output_names = [
+        name for seed in args.seeds for mode in MODES for name in (
+            f"seed-{seed}-{mode}.pt",
+            f"seed-{seed}-{mode}.json",
+            f"seed-{seed}-{mode}.log",
+        )
+    ] + ["paired-key-ablation-summary.json"]
+    inputs = [Path(args.input), Path(args.checkpoint), Path(args.eval_cases)]
+    outputs = [output_dir / name for name in output_names]
+    resolved_outputs = [path.resolve() for path in outputs]
+    if len(set(resolved_outputs)) != len(resolved_outputs):
+        parser.error("seed values produce colliding output paths")
+    for output in outputs:
+        for source in inputs:
+            if output.resolve() == source.expanduser().resolve() or (
+                output.exists() and source.exists() and output.samefile(source)
+            ):
+                parser.error(f"output path aliases input file: {source}")
+    existing = [path for path in outputs if path.exists()]
+    if existing and not args.overwrite:
+        parser.error(
+            "output artifacts already exist; choose a fresh --output-dir or pass --overwrite"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
     paired = []
     for seed in args.seeds:
@@ -51,7 +79,11 @@ def main():
                 "--device", args.device,
                 "--memory-key-mode", mode,
             ]
-            with log.open("w", encoding="utf-8") as stream:
+            descriptor = os.open(
+                log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                0o600 if os.name == "posix" else 0o666,
+            )
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                 subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
             payload = json.loads(result.read_text(encoding="utf-8"))
             metrics[mode] = payload["after_joint_span_supervision"]
@@ -99,7 +131,8 @@ def main():
         "token_embedding_wins": sum(delta < 0 for delta in deltas),
     }
     path = output_dir / "paired-key-ablation-summary.json"
-    path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    from src.ltm.secure_io import write_private_text
+    write_private_text(path, json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 
 
