@@ -116,6 +116,12 @@ def main():
     args = parser.parse_args()
     prepared = Path(args.prepared)
     manifest = Path(args.manifest) if args.manifest else Path(str(prepared) + ".manifest.json")
+    output = Path(args.output)
+    for label, candidate in (("prepared input", prepared), ("reader manifest", manifest)):
+        same_path = output.expanduser().resolve() == candidate.expanduser().resolve()
+        same_file = output.exists() and candidate.exists() and output.samefile(candidate)
+        if same_path or same_file:
+            parser.error(f"--output must refer to a different file than {label}")
     report = load_and_audit(prepared, manifest)
     write_private_json(args.output, report)
     print(json.dumps({
