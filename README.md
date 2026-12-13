@@ -23,6 +23,17 @@ dependencies, checks the installed CLI from outside the repository, and then
 runs the full test suite. Tests that require unavailable optional model libraries
 are reported as skips.
 
+### Embedding model compatibility
+
+Stored vectors are tagged with the configured `GEMINI_EMBEDDING_MODEL` identity.
+Semantic and hybrid retrieval compare vectors only when the stored and query
+model identifiers match. Changing the configured embedding model therefore
+causes older untagged or differently tagged vectors to be ignored for semantic
+scoring until their memories are re-embedded; lexical matching remains available.
+The store validates vectors as non-empty finite numeric arrays. Existing vectors
+from databases created before model-identity tracking are left untagged rather
+than being guessed to belong to the current model.
+
 ### Local API secrets
 
 If you use a local `.env` file for provider credentials, keep it owned by your
