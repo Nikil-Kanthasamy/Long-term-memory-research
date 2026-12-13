@@ -180,7 +180,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = load_checkpoint(\1)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
