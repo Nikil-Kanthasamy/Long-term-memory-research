@@ -7,23 +7,40 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import write_private_text
 
 DATASET_ID = "Salesforce/wikitext"
 DATASET_CONFIG = "wikitext-2-raw-v1"
 DATASET_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
 
 
-def write_dataset_outputs(dataset, output_dir, datasets_version):
+def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False):
     """Write text splits and immutable source/output fingerprints."""
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
+    output_paths = [output / name for name in (
+        "train.txt", "validation.txt", "test.txt", "PROVENANCE.json", "PROVENANCE.txt"
+    )]
+    existing = [path for path in output_paths if os.path.lexists(path)]
+    if existing and not overwrite:
+        raise FileExistsError(
+            "WikiText output artifacts already exist; choose a fresh output directory "
+            "or pass overwrite=True"
+        )
     split_files = {}
     for split in ("train", "validation", "test"):
         lines = [row["text"] for row in dataset[split] if row["text"].strip()]
         content = "\n".join(lines) + "\n"
         path = output / f"{split}.txt"
-        path.write_text(content, encoding="utf-8")
+        write_private_text(path, content)
         raw = content.encode("utf-8")
         split_files[split] = {
             "file": path.name,
@@ -67,13 +84,17 @@ def write_dataset_outputs(dataset, output_dir, datasets_version):
             f"{split}.txt SHA-256: {record['sha256']} "
             f"({record['bytes']} bytes; {record['non_empty_lines']} non-empty lines)\n"
         )
-    (output / "PROVENANCE.txt").write_text(text, encoding="utf-8")
+    write_private_text(output / "PROVENANCE.txt", text)
     return provenance
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default="data/wikitext-2")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing split and provenance files",
+    )
     args = parser.parse_args()
     try:
         from datasets import load_dataset
@@ -86,7 +107,8 @@ def main():
         DATASET_ID, DATASET_CONFIG, revision=DATASET_REVISION
     )
     write_dataset_outputs(
-        dataset, args.output_dir, importlib.metadata.version("datasets")
+        dataset, args.output_dir, importlib.metadata.version("datasets"),
+        overwrite=args.overwrite,
     )
 
 
