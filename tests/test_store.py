@@ -64,6 +64,9 @@ class MemoryStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
             with self.store.connect() as db:
                 db.execute(
+                    "UPDATE memories SET status='superseded' WHERE id=?", (old,)
+                )
+                db.execute(
                     "INSERT INTO memories(user_id,content,category,importance,"
                     "confidence,status,created_at,updated_at,valid_from,supersedes_id) "
                     "VALUES(?,?,?,?,?,?,?,?,?,?)",
