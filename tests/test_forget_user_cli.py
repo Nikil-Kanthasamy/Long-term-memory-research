@@ -35,6 +35,38 @@ class ForgetUserCliTests(unittest.TestCase):
                     main()
             self.assertFalse(database.exists())
 
+    def test_forget_memory_command_removes_memory_but_retains_source_turn(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "memory.sqlite3"
+            store = MemoryStore(str(database))
+            turn_id = store.add_turn("alice", "source conversation")
+            memory_id = store.add_memory(
+                "alice", "derived fact", source_turn_id=turn_id
+            )
+            with patch("sys.argv", [
+                "ltm", "forget", "--user", "alice", "--memory-id", str(memory_id),
+            ]), patch("src.ltm.cli.db_path", return_value=str(database)):
+                main()
+            self.assertEqual(store.active_memories("alice"), [])
+            self.assertEqual(
+                len(store.search_turns("alice", "source conversation")), 1
+            )
+
+    def test_forget_turn_command_removes_turn_and_derived_memory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "memory.sqlite3"
+            store = MemoryStore(str(database))
+            turn_id = store.add_turn("alice", "source conversation")
+            store.add_memory(
+                "alice", "derived fact", source_turn_id=turn_id
+            )
+            with patch("sys.argv", [
+                "ltm", "forget-turn", "--user", "alice", "--turn-id", str(turn_id),
+            ]), patch("src.ltm.cli.db_path", return_value=str(database)):
+                main()
+            self.assertEqual(store.active_memories("alice"), [])
+            self.assertEqual(store.search_turns("alice", "source conversation"), [])
+
     def test_forget_user_reports_deleted_counts_after_confirmation(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "memory.sqlite3"
