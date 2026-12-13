@@ -1,0 +1,21 @@
+"""Pure helpers for TinyLM text-evaluation windowing and metric validity."""
+
+
+def iter_next_token_windows(token_count, block_size):
+    """Yield (start, end) input slices that cover every next-token target once."""
+    if isinstance(token_count, bool) or not isinstance(token_count, int) or token_count < 2:
+        raise ValueError("token_count must be an integer of at least two")
+    if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1:
+        raise ValueError("block_size must be a positive integer")
+    for start in range(0, token_count - 1, block_size):
+        yield start, min(start + block_size, token_count - 1)
+
+
+def byte_cross_entropy_metric(mean_loss, token_count, byte_count, tokenizer_metadata):
+    """Return a valid per-byte estimate only for the UTF-8 byte tokenizer."""
+    is_byte_tokenizer = tokenizer_metadata in (None, "utf8-byte-v1")
+    if not is_byte_tokenizer:
+        return None
+    if byte_count < 1 or token_count != byte_count:
+        return None
+    return float(mean_loss)
