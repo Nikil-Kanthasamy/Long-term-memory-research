@@ -30,3 +30,16 @@ def training_window_count(token_count, block_size):
     if count < 1:
         raise ValueError("training corpus must contain at least block_size + 1 tokens")
     return count
+
+def deterministic_window_starts(token_count, block_size, max_windows):
+    """Choose evenly spaced, deterministic starts across a validation corpus."""
+    available = training_window_count(token_count, block_size)
+    if isinstance(max_windows, bool) or not isinstance(max_windows, int) or max_windows < 1:
+        raise ValueError("max_windows must be a positive integer")
+    count = min(available, max_windows)
+    if count == 1:
+        return [0]
+    return sorted({
+        round(index * (available - 1) / (count - 1))
+        for index in range(count)
+    })
