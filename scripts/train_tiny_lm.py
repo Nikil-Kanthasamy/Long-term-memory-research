@@ -17,6 +17,18 @@ from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
 
+def validate_explicit_validation_source(training_path, validation_path, training_bytes, validation_bytes):
+    """Reject a validation file that aliases or duplicates the training corpus."""
+    training = Path(training_path).expanduser()
+    validation = Path(validation_path).expanduser()
+    if training.resolve() == validation.resolve() or (
+        training.exists() and validation.exists() and training.samefile(validation)
+    ):
+        raise ValueError("training and validation inputs must be different files")
+    if hashlib.sha256(training_bytes).digest() == hashlib.sha256(validation_bytes).digest():
+        raise ValueError("training and validation corpora are byte-identical")
+
+
 def batches(data, batch_size, block_size, device):
     starts = torch.randint(0, len(data) - block_size - 1, (batch_size,))
     x = torch.stack([data[i:i + block_size] for i in starts]).to(device)
@@ -57,6 +69,12 @@ def main():
     raw = Path(args.input).read_bytes()
     if args.validation_input:
         validation_raw = Path(args.validation_input).read_bytes()
+        try:
+            validate_explicit_validation_source(
+                args.input, args.validation_input, raw, validation_raw
+            )
+        except ValueError as error:
+            parser.error(str(error))
     else:
         split = int(len(raw) * 0.9)
         validation_raw, raw = raw[split:], raw[:split]
