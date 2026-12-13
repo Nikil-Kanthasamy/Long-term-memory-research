@@ -133,8 +133,8 @@ def remember(store, user_id, text, embedding_fn=embed):
         records.append({
             "content": content,
             "category": item["category"],
-            "importance": item["importance"],
-            "confidence": item["confidence"],
+            "importance": item.get("importance", 0.5),
+            "confidence": item.get("confidence", 0.7),
             "embedding": vector,
             "embedding_model": embedding_model,
             "source_turn_id": turn_id,
