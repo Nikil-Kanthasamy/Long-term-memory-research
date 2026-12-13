@@ -4,15 +4,54 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from score_memoryagentbench import (
     normalize_answer, parse_output, score_prediction, score,
     build_scoring_provenance, validate_reader_manifest, apply_reader_scope, write_json_atomic,
+    main,
 )
 
 
 class MemoryAgentBenchScoringTests(unittest.TestCase):
+    def test_report_output_cannot_overwrite_reader_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            manifest = root / "reader-manifest.json"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            predictions.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "score_memoryagentbench", "--prepared", str(prepared),
+                "--predictions", str(predictions), "--manifest", str(manifest),
+                "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "{}\\n")
+
+    def test_paired_scores_cannot_overwrite_reader_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            manifest = root / "reader-manifest.json"
+            report = root / "report.json"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            predictions.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "score_memoryagentbench", "--prepared", str(prepared),
+                "--predictions", str(predictions), "--manifest", str(manifest),
+                "--output", str(report), "--paired-scores-output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "{}\\n")
+
     def test_normalization_matches_official_article_punctuation_rule(self):
         self.assertEqual(normalize_answer("The cat, is here!"), "cat is here")
 
