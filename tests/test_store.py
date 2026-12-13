@@ -33,6 +33,59 @@ class MemoryStoreTests(unittest.TestCase):
                 )
         self.assertEqual(self.store.active_memories("alice")[0]["content"], "Known fact")
 
+    def test_sqlite_rejects_invalid_temporal_intervals_from_direct_writes(self):
+        created = "2026-01-01T00:00:00+00:00"
+        invalid_rows = [
+            ("bad interval", "2025-01-02T00:00:00+00:00",
+             "2025-01-01T00:00:00+00:00", None),
+            ("bad timestamp", "not-a-date", None, None),
+            ("expiry without start", None, "2025-01-01T00:00:00+00:00", None),
+        ]
+        for content, valid_from, valid_until, supersedes_id in invalid_rows:
+            with self.subTest(content=content):
+                with self.assertRaisesRegex(
+                    sqlite3.IntegrityError, "temporal interval"
+                ):
+                    with self.store.connect() as db:
+                        db.execute(
+                            "INSERT INTO memories(user_id,content,category,importance,"
+                            "confidence,status,created_at,updated_at,valid_from,"
+                            "valid_until,supersedes_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                            ("alice", content, "fact", 0.5, 0.7, "active",
+                             created, created, valid_from, valid_until, supersedes_id),
+                        )
+
+    def test_sqlite_rejects_direct_supersession_before_predecessor_start(self):
+        old = self.store.add_memory(
+            "alice", "Dated predecessor",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        created = "2026-01-01T00:00:00+00:00"
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memories(user_id,content,category,importance,"
+                    "confidence,status,created_at,updated_at,valid_from,supersedes_id) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    ("alice", "Invalid direct replacement", "fact", 0.5, 0.7,
+                     "active", created, created, "2019-12-31T23:59:59+00:00", old),
+                )
+
+    def test_sqlite_rejects_direct_update_that_inverts_temporal_interval(self):
+        memory_id = self.store.add_memory(
+            "alice", "Initially valid",
+            valid_from="2020-01-01T00:00:00+00:00",
+            valid_until="2021-01-01T00:00:00+00:00",
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET valid_until=? WHERE id=?",
+                    ("2019-12-31T00:00:00+00:00", memory_id),
+                )
+        row = self.store.memory_history("alice", memory_id)[0]
+        self.assertEqual(row["valid_until"], "2021-01-01T00:00:00+00:00")
+
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
         turn_id = self.store.add_turn("alice", "Source turn")
         memory_id = self.store.add_memory(
