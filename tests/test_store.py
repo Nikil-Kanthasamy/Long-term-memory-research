@@ -162,6 +162,18 @@ class MemoryStoreTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
                     self.store.search("alice", "anything", limit=limit)
 
+    def test_turn_retrieval_has_user_id_ordering_index(self):
+        with self.store.connect() as db:
+            indexes = {
+                row[1] for row in db.execute("PRAGMA index_list(turns)")
+            }
+            self.assertIn("idx_turns_user_id_id", indexes)
+            plan = db.execute(
+                "EXPLAIN QUERY PLAN SELECT * FROM turns WHERE user_id=? ORDER BY id DESC",
+                ("alice",),
+            ).fetchall()
+        self.assertTrue(any("idx_turns_user_id_id" in row[3] for row in plan))
+
     def test_search_turns_rejects_non_positive_or_non_integer_limits(self):
         for limit in (0, -1, True, 1.5, "2"):
             with self.subTest(limit=limit):
