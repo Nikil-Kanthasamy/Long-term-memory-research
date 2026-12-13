@@ -55,6 +55,22 @@ class RetrievalEvaluationTests(unittest.TestCase):
         self.store.add_memory("alice", "A completely unrelated gardening fact", importance=1.0)
         self.assertEqual(self.store.search("alice", "quantum computing", mode="lexical"), [])
 
+    def test_evaluation_aggregates_exclude_cases_without_gold_evidence(self):
+        self.store.add_memory("alice", "Uses PyTorch for vision training")
+        report = evaluate_cases(
+            self.store,
+            [
+                {"query": "Which framework is used?", "relevant_memory_ids": [1]},
+                {"query": "Unannotated question", "relevant_memory_ids": []},
+            ],
+            user_id="alice", mode="lexical", k=1,
+        )
+        self.assertEqual(report["cases"], 2)
+        self.assertEqual(report["cases_with_gold_evidence"], 1)
+        self.assertEqual(report["no_gold_evidence_cases"], 1)
+        self.assertEqual(report["metrics"]["recall_at_k"], 1.0)
+        self.assertIsNone(report["results"][1]["recall_at_k"])
+
     def test_semantic_mode_requires_embedding(self):
         self.store.add_memory("alice", "Uses PyTorch")
         with self.assertRaises(ValueError):
@@ -62,8 +78,10 @@ class RetrievalEvaluationTests(unittest.TestCase):
 
     def test_empty_relevant_set_is_abstention_safe(self):
         scores = score_ranking([1, 2], [], k=2)
-        self.assertEqual(scores["recall_at_k"], 1.0)
-        self.assertEqual(scores["reciprocal_rank"], 0.0)
+        self.assertIsNone(scores["precision_at_k"])
+        self.assertIsNone(scores["recall_at_k"])
+        self.assertIsNone(scores["reciprocal_rank"])
+        self.assertTrue(scores["no_gold_evidence"])
 
 
 if __name__ == "__main__":
