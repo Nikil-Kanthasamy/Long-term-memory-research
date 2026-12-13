@@ -327,6 +327,43 @@ class MemoryStoreTests(unittest.TestCase):
             "Keep existing database",
         )
 
+    def test_restore_migrates_compatible_legacy_snapshot(self):
+        legacy_path = Path(self.tmp.name) / "legacy-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "legacy-restored.sqlite3"
+        with sqlite3.connect(legacy_path) as db:
+            db.executescript("""
+                CREATE TABLE turns (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE memories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL, content TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'fact',
+                    importance REAL NOT NULL DEFAULT 0.5,
+                    confidence REAL NOT NULL DEFAULT 0.7,
+                    embedding TEXT, source_turn_id INTEGER,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                INSERT INTO turns(user_id, text, created_at)
+                    VALUES ('alice', 'Legacy source', '2020-01-01T00:00:00+00:00');
+                INSERT INTO memories(user_id, content, source_turn_id, created_at, updated_at)
+                    VALUES ('alice', 'Legacy fact', 1, '2020-01-01T00:00:00+00:00',
+                            '2020-01-01T00:00:00+00:00');
+            """)
+        MemoryStore.restore_from_backup(legacy_path, restored_path)
+        restored = MemoryStore(str(restored_path))
+        self.assertEqual(
+            [row["content"] for row in restored.active_memories("alice")],
+            ["Legacy fact"],
+        )
+        with restored.connect() as db:
+            source = db.execute(
+                "SELECT source_turn_id FROM memory_sources WHERE memory_id=1"
+            ).fetchone()
+        self.assertEqual(source["source_turn_id"], 1)
+
     def test_restore_rejects_incomplete_application_schema_without_replacing_destination(self):
         incomplete_path = Path(self.tmp.name) / "incomplete.sqlite3"
         destination = Path(self.tmp.name) / "existing.sqlite3"
