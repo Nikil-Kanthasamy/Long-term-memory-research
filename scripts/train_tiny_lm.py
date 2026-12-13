@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json
 from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
@@ -56,7 +56,26 @@ def main():
                         help="Target BPE vocabulary size; base byte IDs are always retained")
     parser.add_argument("--copy-mechanism", action="store_true",
                         help="Enable a causal pointer distribution over prior input tokens")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace best.pt and final.pt in the output directory",
+    )
     args = parser.parse_args()
+    output_dir = Path(args.output_dir).expanduser()
+    input_paths = {"training data": args.input}
+    if args.validation_input:
+        input_paths["validation data"] = args.validation_input
+    try:
+        validate_distinct_output_paths(
+            input_paths,
+            {
+                "best checkpoint": output_dir / "best.pt",
+                "final checkpoint": output_dir / "final.pt",
+            },
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
 
     if args.steps < 1 or args.batch_size < 1 or args.block_size < 8:
         parser.error("steps and batch-size must be positive; block-size must be >= 8")
@@ -101,7 +120,6 @@ def main():
                           copy_enabled=args.copy_mechanism)
     model = TinyLanguageModel(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
-    output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     best_val = float("inf")
 
