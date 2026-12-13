@@ -3,12 +3,29 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from evaluate_grouped_retriever_selection import evaluate, fold_for, group_id
+from evaluate_grouped_retriever_selection import evaluate, fold_for, group_id, main
 
 
 class GroupedRetrieverSelectionTests(unittest.TestCase):
+    def test_report_output_cannot_overwrite_input_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            locomo = Path(directory) / "locomo.json"
+            pragma = Path(directory) / "pragma.json"
+            locomo.write_text("keep\\n", encoding="utf-8")
+            pragma.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_grouped_retriever_selection",
+                "--locomo-artifact", str(locomo),
+                "--pragma-artifact", str(pragma), "--output", str(locomo),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(locomo.read_text(encoding="utf-8"), "keep\\n")
+
+
     def test_group_id_keeps_all_queries_for_one_cluster_together(self):
         self.assertEqual(group_id("conv-26:0", "locomo"), "conv-26")
         self.assertEqual(
