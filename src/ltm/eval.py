@@ -13,7 +13,8 @@ def score_ranking(ranked_ids, relevant_ids, k=5):
     return {"precision_at_k": precision, "recall_at_k": recall,
             "reciprocal_rank": reciprocal_rank, "hits": hit_count}
 
-def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None):
+def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None,
+                   embedding_model="legacy-unspecified"):
     if mode not in {"lexical", "semantic", "hybrid"}:
         raise ValueError("mode must be lexical, semantic, or hybrid")
     rows = []
@@ -26,7 +27,10 @@ def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None):
                 vector = embed_fn(query)
             except Exception:
                 vector = None
-        results = store.search(case_user, query, query_embedding=vector, limit=k, mode=mode)
+        results = store.search(
+            case_user, query, query_embedding=vector, limit=k, mode=mode,
+            query_embedding_model=embedding_model if vector is not None else None,
+        )
         scores = score_ranking([int(item["id"]) for item in results],
                                [int(x) for x in case.get("relevant_memory_ids", [])], k)
         rows.append({"query": query, "user_id": case_user, **scores,
