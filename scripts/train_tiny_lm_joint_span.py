@@ -252,7 +252,7 @@ def main():
     }
     output = Path(args.output_checkpoint)
     output.parent.mkdir(parents=True, exist_ok=True)
-    write_private_torch_checkpoint(payload, output)
+    write_private_torch_checkpoint(payload, output, overwrite=args.overwrite)
     write_private_json(args.output, {
         "baseline_before_supervision": baseline,
         "after_joint_span_supervision": trained,
