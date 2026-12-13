@@ -86,6 +86,27 @@ class MemoryStoreTests(unittest.TestCase):
         row = self.store.memory_history("alice", memory_id)[0]
         self.assertEqual(row["valid_until"], "2021-01-01T00:00:00+00:00")
 
+    def test_sqlite_rejects_predecessor_update_that_invalidates_successor(self):
+        predecessor = self.store.add_memory(
+            "alice", "Dated predecessor",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        successor = self.store.add_memory(
+            "alice", "Dated successor",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=predecessor,
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET valid_from=?, valid_until=NULL WHERE id=?",
+                    ("2022-01-01T00:00:00+00:00", predecessor),
+                )
+        history = self.store.memory_history("alice", predecessor)
+        by_id = {row["id"]: row for row in history}
+        self.assertEqual(by_id[predecessor]["valid_from"], "2020-01-01T00:00:00+00:00")
+        self.assertEqual(by_id[successor]["supersedes_id"], predecessor)
+
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
         turn_id = self.store.add_turn("alice", "Source turn")
         memory_id = self.store.add_memory(
