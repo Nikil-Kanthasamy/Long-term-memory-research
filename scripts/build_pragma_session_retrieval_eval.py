@@ -82,6 +82,7 @@ def build_pragma_cases(full_sessions, metadata):
         users[uid] = user
 
     cases = []
+    seen_case_ids = set()
     excluded = {
         "unknown_user": 0,
         "missing_or_invalid_query": 0,
@@ -107,11 +108,16 @@ def build_pragma_cases(full_sessions, metadata):
         if not isinstance(evidence, list) or not evidence:
             excluded["missing_evidence"] += 1
             continue
-        try:
-            gold = {int(index) for index in evidence}
-        except (TypeError, ValueError):
+        if (
+            any(
+                isinstance(index, bool) or not isinstance(index, int) or index < 0
+                for index in evidence
+            )
+            or len(set(evidence)) != len(evidence)
+        ):
             excluded["invalid_session_index"] += 1
             continue
+        gold = set(evidence)
 
         sessions = user.get("sessions")
         timestamps = user.get("timestamps")
@@ -149,8 +155,12 @@ def build_pragma_cases(full_sessions, metadata):
             excluded["future_evidence"] += 1
             continue
         qtype = str(item.get("query_type", "unknown"))
+        case_id = f"{uid}:{qtype}"
+        if case_id in seen_case_ids:
+            raise ValueError(f"Duplicate PRAGMA question identity: {case_id}")
+        seen_case_ids.add(case_id)
         cases.append({
-            "id": f"{uid}:{qtype}",
+            "id": case_id,
             "question": query.strip(),
             "question_type": QUERY_TYPES.get(qtype, qtype),
             "gold_turn_count": len(gold),
