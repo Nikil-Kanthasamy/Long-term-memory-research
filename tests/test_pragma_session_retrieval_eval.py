@@ -1,8 +1,12 @@
+from unittest.mock import patch
+from pathlib import Path
+import tempfile
 import unittest
 
 from scripts.build_pragma_session_retrieval_eval import (
     build_pragma_cases,
     paired_user_bootstrap,
+    main,
 )
 from scripts.build_longmemeval_turn_retrieval_eval import (
     BM25_ABLATION_STOPWORDS,
@@ -85,6 +89,21 @@ class PragmaSessionRetrievalTests(unittest.TestCase):
         duplicate = [metadata[0], dict(metadata[0])]
         with self.assertRaisesRegex(ValueError, "Duplicate PRAGMA question identity"):
             build_pragma_cases(self.histories(), duplicate)
+
+    def test_builder_rejects_output_aliasing_history_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            histories = Path(directory) / "histories.json"
+            metadata = Path(directory) / "metadata.json"
+            histories.write_text("[]", encoding="utf-8")
+            metadata.write_text("[]", encoding="utf-8")
+            with patch("sys.argv", [
+                "build_pragma_session_retrieval_eval",
+                "--histories", str(histories), "--metadata", str(metadata),
+                "--output", str(histories),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(histories.read_text(encoding="utf-8"), "[]")
 
     def test_rejects_gold_evidence_after_query_time(self):
         metadata = [{
