@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
@@ -129,7 +130,7 @@ def main():
     })
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output)
+    write_private_torch_checkpoint(payload, output)
     print(f"Saved instruction-tuned checkpoint to {output}")
 
 
