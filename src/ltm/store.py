@@ -414,7 +414,7 @@ class MemoryStore:
                 if old is None:
                     raise ValueError("The memory to supersede does not exist or is not active for this user")
                 db.execute("UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
-                           (timestamp, timestamp, supersedes_id))
+                           (valid_from, timestamp, supersedes_id))
             else:
                 old = db.execute("""SELECT id FROM memories WHERE user_id=? AND status='active'
                     AND lower(content)=lower(?)""", (user_id, content)).fetchone()
