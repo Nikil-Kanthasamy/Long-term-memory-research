@@ -50,7 +50,7 @@ class LocalArtifactInventoryTests(unittest.TestCase):
             with patch("sys.argv", [
                 "inventory_local_artifacts", "--root", str(root),
                 "--output", str(output),
-            ]), patch("src.ltm.secure_io.write_private_text") as writer:
+            ]), patch("scripts.inventory_local_artifacts.write_private_text") as writer:
                 with redirect_stdout(stdout):
                     main()
             rendered = stdout.getvalue()
