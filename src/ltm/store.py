@@ -260,6 +260,11 @@ class MemoryStore:
                 content = str(record.get("content", "")).strip()
                 if not content:
                     continue
+                record_valid_from = record.get("valid_from")
+                if record_valid_from is not None:
+                    record_valid_from = _parse_aware_timestamp(
+                        record_valid_from, "valid_from"
+                    ).isoformat()
                 cur = db.execute("""INSERT INTO memories
                     (user_id,content,category,importance,confidence,embedding,source_turn_id,
                      status,created_at,updated_at,valid_from,valid_until,supersedes_id)
@@ -267,7 +272,7 @@ class MemoryStore:
                     (user_id, content, str(record.get("category", "session")),
                      float(record.get("importance", 0.5)),
                      float(record.get("confidence", 1.0)), None,
-                     timestamp, timestamp, record.get("valid_from")))
+                     timestamp, timestamp, record_valid_from))
                 ids.append(int(cur.lastrowid))
         return ids
 
