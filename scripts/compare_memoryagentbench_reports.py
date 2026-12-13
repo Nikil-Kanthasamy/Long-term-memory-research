@@ -412,7 +412,11 @@ def write_json_atomic(destination, payload, overwrite=True):
             handle.write(json.dumps(payload, indent=2) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary_name, destination)
+        if overwrite:
+            os.replace(temporary_name, destination)
+        else:
+            os.link(temporary_name, destination)
+            os.unlink(temporary_name)
     except BaseException:
         try:
             os.unlink(temporary_name)
