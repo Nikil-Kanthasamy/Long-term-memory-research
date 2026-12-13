@@ -285,7 +285,7 @@ def main():
             {"prepared output": destination, "prepared manifest output": manifest_output},
             overwrite=args.overwrite,
         )
-    except ValueError as exc:
+    except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
     export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
     source_rows = read_jsonl(source_path)
