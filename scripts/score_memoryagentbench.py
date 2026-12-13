@@ -12,8 +12,15 @@ import random
 import re
 import string
 import tempfile
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import validate_distinct_output_paths
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -560,6 +567,7 @@ def main():
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--predictions", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace report and optional paired-score sidecar")
     parser.add_argument("--seed", type=int, default=20261129)
     parser.add_argument("--allow-partial", action="store_true", help="score only QA keys present in predictions; report coverage")
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
@@ -572,28 +580,18 @@ def main():
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     manifest_path = Path(args.manifest) if args.manifest else Path(str(args.predictions) + ".manifest.json")
-    named_paths = [
-        ("prepared input", Path(args.prepared)),
-        ("prediction input", Path(args.predictions)),
-        ("reader manifest", manifest_path),
-        ("report output", Path(args.output)),
-    ]
+    input_paths = {
+        "prepared input": Path(args.prepared),
+        "prediction input": Path(args.predictions),
+        "reader manifest": manifest_path,
+    }
+    output_paths = {"report output": Path(args.output)}
     if args.paired_scores_output:
-        named_paths.append(("paired-score output", Path(args.paired_scores_output)))
-    resolved = []
-    for label, original in named_paths:
-        path = original.expanduser().resolve()
-        for previous_label, previous_original, previous_path in resolved:
-            same_path = path == previous_path
-            same_file = (
-                original.exists() and previous_original.exists()
-                and original.samefile(previous_original)
-            )
-            if same_path or same_file:
-                parser.error(
-                    f"{label} must refer to a different file than {previous_label}"
-                )
-        resolved.append((label, original, path))
+        output_paths["paired-score output"] = Path(args.paired_scores_output)
+    try:
+        validate_distinct_output_paths(input_paths, output_paths, overwrite=args.overwrite)
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     reader_manifest = None
     if args.manifest or manifest_path.exists():
         reader_manifest = validate_reader_manifest(manifest_path, args.prepared, args.predictions)
