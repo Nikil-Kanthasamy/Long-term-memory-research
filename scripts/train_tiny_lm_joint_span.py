@@ -229,10 +229,10 @@ def main():
     output = Path(args.output_checkpoint)
     output.parent.mkdir(parents=True, exist_ok=True)
     write_private_torch_checkpoint(payload, output)
-    Path(args.output).write_text(json.dumps({
+    write_private_json(args.output, {
         "baseline_before_supervision": baseline,
         "after_joint_span_supervision": trained,
-    }, indent=2) + "\n", encoding="utf-8")
+    })
     print("After joint-span training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved joint-span checkpoint to {output}")
 
