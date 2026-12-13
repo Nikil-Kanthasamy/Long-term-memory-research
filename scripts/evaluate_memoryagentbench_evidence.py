@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
 VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
@@ -364,12 +364,17 @@ def main():
     parser.add_argument("--rankings", help="local ranking JSONL; omit for validation only")
     parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
     parser.add_argument("--output", required=True, help="aggregate JSON report")
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the aggregate report")
     args = parser.parse_args()
-    named_paths = [("prepared input", Path(args.prepared)), ("annotation input", Path(args.annotations))]
+    input_paths = {"prepared input": args.prepared, "annotation input": args.annotations}
     if args.rankings:
-        named_paths.append(("ranking input", Path(args.rankings)))
-    named_paths.append(("report output", Path(args.output)))
-    _reject_path_aliases(parser, named_paths)
+        input_paths["ranking input"] = args.rankings
+    try:
+        validate_distinct_output_paths(
+            input_paths, {"report output": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     prepared = read_jsonl(args.prepared)
     annotations = read_jsonl(args.annotations)
     if args.rankings:
