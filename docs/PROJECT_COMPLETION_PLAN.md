@@ -2,7 +2,7 @@
 
 **Project:** Long-Term Memory Model with content-creation integration  
 **Working branch:** `integration/research-audit-2026-12-05`  
-**Status reviewed:** 7 December 2026  
+**Status reviewed:** 13 December 2026  
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
@@ -744,3 +744,14 @@ Added validate_extraction_events to the live replay path. It now rejects missing
 
 This closes the event-journal/SQLite provenance consistency check for the extraction replay path. It does not prove that every possible operating-system crash or storage-device failure is recoverable, and it does not resolve uncertain provider submissions automatically.
 
+
+
+## Repository assessment checkpoint — 13 December 2026
+
+The active remediation branch is `fix/repository-assessment-remediation`, targeting `integration/research-audit-2026-12-05` through [draft PR #4](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/pull/4). The current head at this checkpoint is `e3f81be14d6d587956384d7a836fe519302c678d`. PR #4 remains open and draft; it has not been merged, and no change to `main` is authorized by this work.
+
+Recent remediation includes temporal and linear-supersession SQLite guards, safe conditional trigger migration, memory deletion/reparenting regression coverage, private no-follow TinyLM sweep log handling, and explicit overwrite authorization for WikiText, MemoryAgentBench, LongMemEval, LoCoMo, and PRAGMA preparation/evaluation artifacts. The standard exact-head workflow [49069478675](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49069478675) passed on Python 3.11, 3.12, and 3.13: **532 tests per version, zero failures, and 64 optional PyTorch-dependent skips per version**. This does not validate the skipped runtime paths; the dedicated CPU/PyTorch training workflow was not run in this checkpoint.
+
+The project is not release-approved or research-complete. The repository still has no `LICENSE` or `COPYING` file and `pyproject.toml` does not declare a project license. The owner/legal reviewer must select the project license and review third-party dataset/source-passage rights. Human content ratings and independent MemoryAgentBench evidence annotation/adjudication remain outstanding. Provider-backed MemoryAgentBench generation remains blocked pending explicit budget/model approval; no paid provider calls were made. Deployment-specific security/privacy review, clean external installation/deployment walkthrough, verified branch protection/ruleset settings, independent review, and owner approval before merge remain open. The GitHub integration connection could not read the `main` branch-protection endpoint (HTTP 403), so this checkpoint does not claim that required protections are configured.
+
+TinyLM remains an experimental research prototype, not an approved default generator. Green standard CI establishes regression-suite health only; it does not establish benchmark quality, human validity, legal rights, or production readiness.
