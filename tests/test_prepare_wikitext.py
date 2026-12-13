@@ -11,6 +11,21 @@ from scripts.prepare_wikitext import (
 
 
 class WikiTextPreparationTests(unittest.TestCase):
+    def test_existing_outputs_require_explicit_overwrite(self):
+        dataset = {
+            "train": [{"text": "replacement"}],
+            "validation": [{"text": "validation"}],
+            "test": [{"text": "test"}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            existing = Path(directory) / "train.txt"
+            existing.write_text("preserve", encoding="utf-8")
+            with self.assertRaisesRegex(FileExistsError, "overwrite=True"):
+                write_dataset_outputs(dataset, directory, "3.3.2")
+            self.assertEqual(existing.read_text(encoding="utf-8"), "preserve")
+            write_dataset_outputs(dataset, directory, "3.3.2", overwrite=True)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "replacement\\n")
+
     def test_pins_dataset_revision_and_fingerprints_each_output_split(self):
         dataset = {
             "train": [{"text": "train one"}, {"text": " "}, {"text": "train two"}],
