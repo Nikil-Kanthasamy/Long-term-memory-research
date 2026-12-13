@@ -106,14 +106,21 @@ def replay_chunks_with_extraction(store, user_id, chunks, remember_fn=None, on_c
 
 
 def is_historical_question(question):
-    """Opt in to superseded versions only when the query asks about prior state."""
+    """Detect explicit prior-state wording without treating every 'what was' as historical."""
     normalized = " " + " ".join(re.findall(r"[a-z0-9]+", str(question).lower())) + " "
     cues = (
-        " before ", " previously ", " prior ", " originally ",
-        " earlier ", " used to ", " history ", " changed from ",
-        " what was ", " what were ", " old value ",
+        " before ", " previously ", " prior ", " prior to ", " originally ",
+        " earlier ", " used to ", " history ", " historical ", " changed from ",
+        " old value ", " back then ", " at the time ", " at that time ",
+        " formerly ", " in the past ", " previous version ", " last time ",
+        " no longer ", " used previously ",
     )
-    return any(cue in normalized for cue in cues)
+    if any(cue in normalized for cue in cues):
+        return True
+    return bool(re.search(
+        r"\\b(?:what did|what had|when did|who was|where was)\\b.{0,80}\\b(?:before|previously|earlier|formerly|at the time)\\b",
+        normalized,
+    ))
 
 
 def select_condition_context(condition, question, chunks, top_k=5,
