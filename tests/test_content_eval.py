@@ -23,6 +23,42 @@ class ContentEvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_content_cases(path)
 
+    def test_content_eval_refuses_existing_artifacts_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "drafts").mkdir()
+            (output / "drafts" / "D0001.md").write_text("stale draft", encoding="utf-8")
+            (output / "manifest.jsonl").write_text('{"blind_draft_id":"OLD"}\\n', encoding="utf-8")
+            generator = Mock()
+            with self.assertRaisesRegex(FileExistsError, "output already contains artifacts"):
+                run_content_evaluation(
+                    object(), "alice", [{"topic": "A topic"}], tmp,
+                    generator=generator, retriever=Mock(return_value=[]),
+                    include_review=False,
+                )
+            generator.assert_not_called()
+            self.assertIn("OLD", (output / "manifest.jsonl").read_text(encoding="utf-8"))
+
+    def test_content_eval_overwrite_clears_old_manifest_before_new_drafts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "drafts").mkdir()
+            (output / "drafts" / "STALE.md").write_text("stale", encoding="utf-8")
+            (output / "manifest.jsonl").write_text('{"blind_draft_id":"OLD"}\\n', encoding="utf-8")
+            generator = Mock(side_effect=["New no-memory draft", "New memory draft"])
+            summary = run_content_evaluation(
+                object(), "alice", [{"topic": "A topic"}], tmp,
+                generator=generator, retriever=Mock(return_value=[]),
+                include_review=False, overwrite=True,
+            )
+            manifest = [
+                json.loads(line) for line in (output / "manifest.jsonl").read_text().splitlines()
+            ]
+            self.assertEqual(summary["drafts"], 2)
+            self.assertEqual(len(manifest), 2)
+            self.assertTrue(all(row["blind_draft_id"] != "OLD" for row in manifest))
+            self.assertFalse((output / "drafts" / "STALE.md").exists())
+
     def test_three_conditions_use_blind_filenames_and_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             generator = Mock(side_effect=[
