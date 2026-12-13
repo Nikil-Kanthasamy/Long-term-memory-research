@@ -4,14 +4,21 @@ from pathlib import Path
 
 def score_ranking(ranked_ids, relevant_ids, k=5):
     relevant = set(relevant_ids)
+    if not relevant:
+        return {
+            "precision_at_k": None, "recall_at_k": None,
+            "reciprocal_rank": None, "hits": 0,
+            "no_gold_evidence": True,
+        }
     ranked = list(ranked_ids[:k])
     hits = [1 if item in relevant else 0 for item in ranked]
     hit_count = sum(hits)
     precision = hit_count / max(1, k)
-    recall = hit_count / len(relevant) if relevant else 1.0
+    recall = hit_count / len(relevant)
     reciprocal_rank = next((1.0 / (i + 1) for i, hit in enumerate(hits) if hit), 0.0)
     return {"precision_at_k": precision, "recall_at_k": recall,
-            "reciprocal_rank": reciprocal_rank, "hits": hit_count}
+            "reciprocal_rank": reciprocal_rank, "hits": hit_count,
+            "no_gold_evidence": False}
 
 def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None,
                    embedding_model="legacy-unspecified"):
@@ -36,9 +43,18 @@ def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None,
         rows.append({"query": query, "user_id": case_user, **scores,
                      "retrieved_ids": [int(item["id"]) for item in results]})
     n = len(rows)
-    metrics = {key: (sum(row[key] for row in rows) / n if n else 0.0)
-               for key in ("precision_at_k", "recall_at_k", "reciprocal_rank")}
-    return {"mode": mode, "k": k, "cases": n, "metrics": metrics, "results": rows}
+    metric_keys = ("precision_at_k", "recall_at_k", "reciprocal_rank")
+    metrics = {}
+    for key in metric_keys:
+        values = [row[key] for row in rows if row[key] is not None]
+        metrics[key] = sum(values) / len(values) if values else None
+    no_gold = sum(1 for row in rows if row["no_gold_evidence"])
+    return {
+        "mode": mode, "k": k, "cases": n,
+        "cases_with_gold_evidence": n - no_gold,
+        "no_gold_evidence_cases": no_gold,
+        "metrics": metrics, "results": rows,
+    }
 
 def load_cases(path):
     path = Path(path)
