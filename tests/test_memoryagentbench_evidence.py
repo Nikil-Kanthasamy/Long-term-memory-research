@@ -235,6 +235,24 @@ class EvidenceAnnotationTests(unittest.TestCase):
 
 
 
+    def test_report_includes_annotation_coverage_denominator(self):
+        prepared, annotation = fixture()
+        prepared.append({
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 1, "chunks": ["unannotated context"],
+            "qa_pairs": [{"qa_pair_ids": "q-2", "question": "what?", "answers": ["y"]}],
+        })
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+            "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "bm25", "ranked_chunk_indices": [0, 2],
+        }
+        report = score_evidence(prepared, [annotation], [ranking], ks=(1,))
+        self.assertEqual(
+            report["annotation_coverage"],
+            {"prepared_questions": 2, "annotations": 1, "unannotated_questions": 1},
+        )
+
     def test_rejects_duplicate_scoring_cutoffs(self):
         prepared, annotation = fixture()
         with self.assertRaisesRegex(ValueError, "duplicate cutoffs"):
