@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from run_memoryagentbench_reader import (
     rank_chunks, select_condition_context, build_reader_prompt, run, estimate_run,
-    iter_requests, replay_chunks_with_extraction, enforce_request_budget,
+    iter_requests, replay_chunks_with_extraction, enforce_request_budg, is_historical_questionet,
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
     ensure_fresh_output_paths,
     validate_experiment_paths,
@@ -1491,6 +1491,26 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         self.assertEqual(plan["extraction"]["requests"], 2)
         self.assertEqual(plan["remaining_requests"], 3)
 
+
+    def test_historical_question_detection_covers_temporal_language_without_generic_false_positives(self):
+        historical = (
+            "Which database did we use previously?",
+            "What was the database before the migration?",
+            "What did the team use at the time?",
+            "Who was the project lead back then?",
+            "Which version did we use in the past?",
+        )
+        current = (
+            "What was the current project database?",
+            "What is the project database now?",
+            "Which database does the project use?",
+        )
+        for question in historical:
+            with self.subTest(question=question):
+                self.assertTrue(is_historical_question(question))
+        for question in current:
+            with self.subTest(question=question):
+                self.assertFalse(is_historical_question(question))
 
     def test_extracted_reader_answers_current_and_historical_queries_after_three_conflicts(self):
         prepared = [{
