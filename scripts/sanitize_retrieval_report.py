@@ -48,8 +48,8 @@ SAFE_NUMERIC_KEYS = {
 }
 METRIC_KEY_PATTERN = re.compile(
     r"^(?:mean_|median_|std_|min_|max_|total_|count_|coverage_|"
-    r"precision(?:_at_\\d+|_at_k)?|recall(?:_at_\\d+|_at_k)?|"
-    r"f1(?:_at_\\d+|_at_k)?|mrr|map|ndcg(?:_at_\\d+|_at_k)?|"
+    r"precision(?:_at_\d+|_at_k)?|recall(?:_at_\d+|_at_k)?|"
+    r"f1(?:_at_\d+|_at_k)?|mrr|map|ndcg(?:_at_\d+|_at_k)?|"
     r"hit_rate|exact_match(?:_accuracy)?|accuracy|perplexity|nll|score)$"
 )
 
