@@ -1,0 +1,46 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.prepare_wikitext import (
+    DATASET_REVISION,
+    write_dataset_outputs,
+)
+
+
+class WikiTextPreparationTests(unittest.TestCase):
+    def test_pins_dataset_revision_and_fingerprints_each_output_split(self):
+        dataset = {
+            "train": [{"text": "train one"}, {"text": " "}, {"text": "train two"}],
+            "validation": [{"text": "validation"}],
+            "test": [{"text": "test"}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            provenance = write_dataset_outputs(dataset, directory, "3.3.2")
+            self.assertEqual(provenance["revision"], DATASET_REVISION)
+            self.assertEqual(
+                provenance["revision"],
+                "b08601e04326c79dfdd32d625aee71d232d685c3",
+            )
+            self.assertEqual(provenance["datasets_library_version"], "3.3.2")
+            for split in ("train", "validation", "test"):
+                path = Path(directory) / f"{split}.txt"
+                raw = path.read_bytes()
+                record = provenance["split_files"][split]
+                self.assertEqual(record["sha256"], hashlib.sha256(raw).hexdigest())
+                self.assertEqual(record["bytes"], len(raw))
+                self.assertEqual(
+                    record["non_empty_lines"],
+                    len([line for line in raw.decode("utf-8").splitlines() if line.strip()]),
+                )
+            manifest = json.loads(
+                (Path(directory) / "PROVENANCE.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest, provenance)
+            self.assertIn(DATASET_REVISION, (Path(directory) / "PROVENANCE.txt").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
