@@ -32,7 +32,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
 
-    checkpoint = load_checkpoint(\1)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=args.device)
     model = TinyLanguageModel.from_checkpoint(checkpoint["model"], map_location=args.device)
     head = JointSpanHead(model.config.d_model).to(args.device)
     head.load_state_dict(checkpoint["joint_span_head"])
