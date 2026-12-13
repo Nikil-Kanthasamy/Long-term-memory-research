@@ -106,7 +106,7 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         ranked = rank_sessions("Where did I move to Oslo?", sessions)
         self.assertEqual(ranked[0][1], "b")
         metrics = evaluate([{"question": "Where did I move to Oslo?", "sessions": sessions, "question_type": "multi-session"}])
-        self.assertEqual(metrics["recall_at_1"], 1.0)
+        self.assertEqual(metrics["hit_rate_at_1"], 1.0)
         self.assertEqual(metrics["mrr"], 1.0)
         bm25 = rank_sessions_bm25("Where did I move to Oslo?", sessions)
         self.assertEqual(bm25[0][1], "b")
