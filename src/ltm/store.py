@@ -147,14 +147,20 @@ class MemoryStore:
                 OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
                 OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
                 OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
-                    AND julianday(NEW.valid_from) >= julianday(NEW.valid_until))
+                    AND (
+                        julianday(NEW.valid_from) > julianday(NEW.valid_until)
+                        OR NEW.valid_from = NEW.valid_until
+                    ))
                 OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
                     SELECT 1 FROM memories AS previous
                     WHERE previous.id=NEW.supersedes_id
                       AND previous.user_id=NEW.user_id
                       AND previous.valid_from IS NOT NULL
                       AND NEW.valid_from IS NOT NULL
-                      AND julianday(NEW.valid_from) <= julianday(previous.valid_from)
+                      AND (
+                          julianday(NEW.valid_from) < julianday(previous.valid_from)
+                          OR NEW.valid_from = previous.valid_from
+                      )
                 ))
             BEGIN
                 SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
@@ -168,14 +174,20 @@ class MemoryStore:
                 OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
                 OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
                 OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
-                    AND julianday(NEW.valid_from) >= julianday(NEW.valid_until))
+                    AND (
+                        julianday(NEW.valid_from) > julianday(NEW.valid_until)
+                        OR NEW.valid_from = NEW.valid_until
+                    ))
                 OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
                     SELECT 1 FROM memories AS previous
                     WHERE previous.id=NEW.supersedes_id
                       AND previous.user_id=NEW.user_id
                       AND previous.valid_from IS NOT NULL
                       AND NEW.valid_from IS NOT NULL
-                      AND julianday(NEW.valid_from) <= julianday(previous.valid_from)
+                      AND (
+                          julianday(NEW.valid_from) < julianday(previous.valid_from)
+                          OR NEW.valid_from = previous.valid_from
+                      )
                 ))
                 OR EXISTS (
                     SELECT 1 FROM memories AS successor
