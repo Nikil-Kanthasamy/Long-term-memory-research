@@ -203,10 +203,21 @@ def load_checkpoint(path, map_location="cpu"):
         ) from error
 
 
-def tokenizer_from_checkpoint(checkpoint):
-    """Restore the tokenizer recorded with a model checkpoint."""
-    metadata = checkpoint.get("tokenizer", "utf8-byte-v1")
+def tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=False):
+    """Restore an explicitly recorded tokenizer; require opt-in for legacy byte checkpoints."""
+    if not isinstance(checkpoint, dict):
+        raise ValueError("model checkpoint must be an object")
+    if "tokenizer" not in checkpoint:
+        if allow_legacy_missing:
+            return ByteTokenizer()
+        raise ValueError(
+            "checkpoint is missing tokenizer metadata; pass "
+            "--legacy-byte-tokenizer only for a known legacy byte-tokenizer checkpoint"
+        )
+    metadata = checkpoint["tokenizer"]
+    if metadata == "utf8-byte-v1":
+        return ByteTokenizer()
     if isinstance(metadata, dict) and metadata.get("type") == "byte-bpe-v1":
         from src.ltm.bpe_tokenizer import ByteBPETokenizer
         return ByteBPETokenizer.from_dict(metadata)
-    return ByteTokenizer()
+    raise ValueError("checkpoint contains unsupported or malformed tokenizer metadata")
