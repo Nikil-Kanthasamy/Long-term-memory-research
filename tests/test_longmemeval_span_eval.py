@@ -7,6 +7,19 @@ from scripts.build_longmemeval_span_eval import build_cases, main
 
 
 class LongMemEvalSpanBuilderTests(unittest.TestCase):
+    def test_builder_rejects_invalid_session_and_turn_shapes(self):
+        base = {
+            "question_id": "q1", "question_type": "single-session-user",
+            "question": "Which city?", "answer": "Oslo",
+            "haystack_sessions": [],
+        }
+        with self.assertRaisesRegex(ValueError, "haystack_sessions must be a list"):
+            build_cases([{**base, "haystack_sessions": "not-a-list"}])
+        with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
+            build_cases([{**base, "haystack_sessions": ["not-a-session"]}])
+        with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
+            build_cases([{**base, "haystack_sessions": [["not-a-turn"]]}])
+
     def test_builder_rejects_non_object_rows_and_duplicate_question_ids(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
             build_cases(["bad row"])
