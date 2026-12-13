@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, load_checkpoint
 from scripts.train_tiny_lm_span_copy import PROMPT_RE, fit_memory_prompt, load_jsonl, locate_answer_span
 
@@ -212,9 +213,9 @@ def main():
     }
     output_checkpoint = Path(args.output_checkpoint)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output_checkpoint)
+    write_private_torch_checkpoint(payload, output_checkpoint)
     report = {"baseline_before_supervision": baseline, "after_boundary_supervision": trained}
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_json(args.output, report)
     print("After boundary training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved boundary-supervised checkpoint to {output_checkpoint}")
 
