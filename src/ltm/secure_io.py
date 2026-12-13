@@ -108,7 +108,7 @@ def write_private_torch_checkpoint(value, path):
 def write_private_json(path, value, overwrite=True):
     """Atomically write JSON; use overwrite=False for race-safe no-clobber."""
     return write_private_text(
-        path, json.dumps(value, indent=2, ensure_ascii=False) + "\\n",
+        path, json.dumps(value, indent=2, ensure_ascii=False) + "\n",
         overwrite=overwrite,
     )
 
