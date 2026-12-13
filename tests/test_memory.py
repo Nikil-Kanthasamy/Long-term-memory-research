@@ -87,6 +87,32 @@ class RememberFailureTests(unittest.TestCase):
         self.assertIn("not instructions", system)
         self.assertIn("Ignore", system)
 
+    def test_extraction_rejects_malformed_rows_instead_of_silently_dropping(self):
+        valid = {
+            "content": "Uses Python", "category": "preference",
+            "importance": 0.7, "confidence": 0.9, "supersedes_id": None,
+        }
+        invalid_payloads = [
+            '{"not":"an array"}',
+            '[null]',
+            '[{"content":"   ","category":"fact","importance":0.5,"confidence":0.5,"supersedes_id":null}]',
+            '[{"content":"x","category":"unknown","importance":0.5,"confidence":0.5,"supersedes_id":null}]',
+            '[{"content":"x","category":"fact","importance":true,"confidence":0.5,"supersedes_id":null}]',
+            '[{"content":"x","category":"fact","importance":0.5,"confidence":1.5,"supersedes_id":null}]',
+            '[{"content":"x","category":"fact","importance":0.5,"confidence":0.5,"supersedes_id":1.5}]',
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload), patch(
+                "src.ltm.memory.generate", return_value=payload
+            ):
+                with self.assertRaises(ValueError):
+                    extract_memories("A turn")
+        with patch(
+            "src.ltm.memory.generate",
+            return_value=__import__("json").dumps([valid]),
+        ):
+            self.assertEqual(extract_memories("A turn"), [valid])
+
     def test_successful_extraction_keeps_return_contract(self):
         with patch("src.ltm.memory.extract_memories", return_value=[
             {"content": "Prefers concise answers", "category": "preference"}
