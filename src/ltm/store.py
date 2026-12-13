@@ -41,8 +41,23 @@ class MemoryStore:
                 embedding TEXT, source_turn_id INTEGER, status TEXT NOT NULL DEFAULT 'active',
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS idx_mem_user_status ON memories(user_id,status);
+            CREATE TABLE IF NOT EXISTS memory_sources (
+                memory_id INTEGER NOT NULL,
+                user_id TEXT NOT NULL,
+                source_turn_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(memory_id, source_turn_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_memory_sources_user_turn
+                ON memory_sources(user_id, source_turn_id);
             """)
             # Additive migrations preserve databases created by Phase 1.
+            # Backfill the many-to-many provenance table from the legacy
+            # source_turn_id column. INSERT OR IGNORE makes startup idempotent.
+            db.execute("""INSERT OR IGNORE INTO memory_sources
+                (memory_id, user_id, source_turn_id, created_at)
+                SELECT id, user_id, source_turn_id, created_at
+                FROM memories WHERE source_turn_id IS NOT NULL""")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)")}
             for name, declaration in (
                 ("valid_from", "TEXT"),
@@ -183,8 +198,18 @@ class MemoryStore:
                 old = db.execute("""SELECT id FROM memories WHERE user_id=? AND status='active'
                     AND lower(content)=lower(?)""", (user_id, content)).fetchone()
                 if old:
-                    db.execute("UPDATE memories SET updated_at=? WHERE id=?", (timestamp, old["id"]))
-                    return int(old["id"])
+                    memory_id = int(old["id"])
+                    db.execute("UPDATE memories SET updated_at=? WHERE id=?", (timestamp, memory_id))
+                    if source_turn_id is not None:
+                        db.execute("""INSERT OR IGNORE INTO memory_sources
+                            (memory_id, user_id, source_turn_id, created_at)
+                            VALUES(?,?,?,?)""",
+                            (memory_id, user_id, int(source_turn_id), timestamp))
+                        # Keep the legacy single-source column populated for
+                        # older consumers; memory_sources is authoritative.
+                        db.execute("UPDATE memories SET source_turn_id=? WHERE id=? AND source_turn_id IS NULL",
+                                   (int(source_turn_id), memory_id))
+                    return memory_id
             cur = db.execute("""INSERT INTO memories
                 (user_id,content,category,importance,confidence,embedding,source_turn_id,
                  status,created_at,updated_at,valid_from,valid_until,supersedes_id)
@@ -192,7 +217,13 @@ class MemoryStore:
                 (user_id, content, category, float(importance), float(confidence),
                  json.dumps(embedding) if embedding else None, source_turn_id,
                  timestamp, timestamp, valid_from or timestamp, valid_until, supersedes_id))
-            return int(cur.lastrowid)
+            memory_id = int(cur.lastrowid)
+            if source_turn_id is not None:
+                db.execute("""INSERT OR IGNORE INTO memory_sources
+                    (memory_id, user_id, source_turn_id, created_at)
+                    VALUES(?,?,?,?)""",
+                    (memory_id, user_id, int(source_turn_id), timestamp))
+            return memory_id
 
     def add_memories_batch(self, user_id, records):
         """Insert benchmark/session records in one transaction; return their IDs."""
@@ -272,6 +303,10 @@ class MemoryStore:
                 (target["supersedes_id"], now(), user_id, int(memory_id)),
             )
             db.execute(
+                "DELETE FROM memory_sources WHERE user_id=? AND memory_id=?",
+                (user_id, int(memory_id)),
+            )
+            db.execute(
                 "DELETE FROM memories WHERE user_id=? AND id=?",
                 (user_id, int(memory_id)),
             )
@@ -291,18 +326,59 @@ class MemoryStore:
             ).fetchone()
             if turn is None:
                 return False
-            db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
-                    SELECT id, supersedes_id FROM memories
-                    WHERE user_id=? AND source_turn_id=?
-                    UNION
-                    SELECT m.id, m.supersedes_id FROM memories AS m
-                    JOIN lineage AS l
-                      ON m.supersedes_id=l.id OR l.supersedes_id=m.id
-                    WHERE m.user_id=?
-                )
-                DELETE FROM memories WHERE user_id=? AND id IN (
-                    SELECT id FROM lineage
-                )""", (user_id, int(turn_id), user_id, user_id))
+
+            # Remove only this source association first. A duplicate fact may
+            # still be supported by another turn and must remain available.
+            linked = db.execute("""SELECT id FROM memories
+                WHERE user_id=? AND source_turn_id=?
+                UNION
+                SELECT memory_id FROM memory_sources
+                WHERE user_id=? AND source_turn_id=?""",
+                (user_id, int(turn_id), user_id, int(turn_id))).fetchall()
+            db.execute("DELETE FROM memory_sources WHERE user_id=? AND source_turn_id=?",
+                       (user_id, int(turn_id)))
+
+            orphaned = []
+            for linked_row in linked:
+                memory_id = int(linked_row["id"])
+                remaining = db.execute("""SELECT source_turn_id FROM memory_sources
+                    WHERE user_id=? AND memory_id=? ORDER BY source_turn_id""",
+                    (user_id, memory_id)).fetchall()
+                if remaining:
+                    db.execute("UPDATE memories SET source_turn_id=?, updated_at=? WHERE user_id=? AND id=?",
+                               (int(remaining[0]["source_turn_id"]), now(), user_id, memory_id))
+                else:
+                    # A memory with no remaining source cannot be retained as
+                    # a sourced fact. Preserve the existing privacy-first rule
+                    # by erasing its connected supersession lineage.
+                    orphaned.append(memory_id)
+
+            for memory_id in orphaned:
+                db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
+                        SELECT id, supersedes_id FROM memories
+                        WHERE user_id=? AND id=?
+                        UNION
+                        SELECT m.id, m.supersedes_id FROM memories AS m
+                        JOIN lineage AS l
+                          ON m.supersedes_id=l.id OR l.supersedes_id=m.id
+                        WHERE m.user_id=?
+                    )
+                    DELETE FROM memory_sources WHERE user_id=? AND memory_id IN (
+                        SELECT id FROM lineage
+                    )""", (user_id, memory_id, user_id, user_id))
+                db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
+                        SELECT id, supersedes_id FROM memories
+                        WHERE user_id=? AND id=?
+                        UNION
+                        SELECT m.id, m.supersedes_id FROM memories AS m
+                        JOIN lineage AS l
+                          ON m.supersedes_id=l.id OR l.supersedes_id=m.id
+                        WHERE m.user_id=?
+                    )
+                    DELETE FROM memories WHERE user_id=? AND id IN (
+                        SELECT id FROM lineage
+                    )""", (user_id, memory_id, user_id, user_id))
+
             db.execute("DELETE FROM turns WHERE user_id=? AND id=?",
                        (user_id, int(turn_id)))
             return True
@@ -320,6 +396,7 @@ class MemoryStore:
             turn_count = db.execute(
                 "SELECT COUNT(*) FROM turns WHERE user_id=?", (user_id,)
             ).fetchone()[0]
+            db.execute("DELETE FROM memory_sources WHERE user_id=?", (user_id,))
             db.execute("DELETE FROM memories WHERE user_id=?", (user_id,))
             db.execute("DELETE FROM turns WHERE user_id=?", (user_id,))
             return {"memories_deleted": int(memory_count), "turns_deleted": int(turn_count)}
