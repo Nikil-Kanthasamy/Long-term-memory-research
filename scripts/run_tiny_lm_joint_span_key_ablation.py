@@ -90,8 +90,8 @@ def main():
                 "--memory-key-mode", mode,
             ]
             if args.overwrite:
-            command.append("--overwrite")
-        descriptor = os.open(
+                command.append("--overwrite")
+            descriptor = os.open(
                 log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
                 0o600 if os.name == "posix" else 0o666,
             )
