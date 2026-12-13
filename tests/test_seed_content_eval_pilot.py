@@ -28,6 +28,20 @@ class ContentEvalPilotSeedTests(unittest.TestCase):
                 count = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
             self.assertEqual(count, 0)
 
+    def test_database_path_cannot_alias_seed_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "memories.json"
+            source.write_text(json.dumps([
+                {"content": "A synthetic pilot fact."}
+            ]), encoding="utf-8")
+            original = source.read_text(encoding="utf-8")
+            with patch.object(sys, "argv", [
+                "seed_content_eval_pilot", "--memories", str(source)
+            ]), patch.object(seed_content_eval_pilot, "db_path", return_value=str(source)):
+                with self.assertRaises(SystemExit):
+                    seed_content_eval_pilot.main()
+            self.assertEqual(source.read_text(encoding="utf-8"), original)
+
     def test_non_string_content_is_rejected_before_database_initialization(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
