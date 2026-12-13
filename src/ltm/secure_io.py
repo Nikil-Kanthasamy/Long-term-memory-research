@@ -1,6 +1,7 @@
 """Private, atomic filesystem output helpers for user-derived artifacts."""
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -104,3 +105,30 @@ def write_private_json(path, value):
     return write_private_text(
         path, json.dumps(value, indent=2, ensure_ascii=False) + "\n"
     )
+
+
+def open_private_log(path, overwrite=False):
+    """Open a private log without following symlinks or truncating hard links."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    existed = os.path.lexists(destination)
+    if existed and not overwrite:
+        raise FileExistsError(f"log already exists: {destination}")
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+    if not existed:
+        flags |= os.O_EXCL
+    descriptor = os.open(destination, flags, 0o600 if os.name == "posix" else 0o666)
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError(f"log path is not a regular file: {destination}")
+        if metadata.st_nlink != 1:
+            raise ValueError(f"refusing to write a multiply-linked log: {destination}")
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
+        if existed:
+            os.ftruncate(descriptor, 0)
+        return os.fdopen(descriptor, "w", encoding="utf-8")
+    except BaseException:
+        os.close(descriptor)
+        raise
