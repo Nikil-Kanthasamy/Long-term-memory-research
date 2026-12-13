@@ -3,6 +3,7 @@ import json
 import logging
 import re
 from .llm import embed, generate
+from .config import setting
 from .store import MemoryStore, now
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,10 @@ def remember(store, user_id, text, embedding_fn=embed):
             vector = embedding_fn(content) if embedding_fn is not None else None
         except Exception:
             vector = None
+        embedding_model = (
+            setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+            if embedding_fn is embed else "custom"
+        ) if vector is not None else None
         supersedes = item.get("supersedes_id")
         if supersedes is not None:
             try:
@@ -85,7 +90,8 @@ def remember(store, user_id, text, embedding_fn=embed):
         try:
             store.add_memory(user_id, content, str(item.get("category", "fact")),
                 _bounded(item.get("importance", 0.5)), _bounded(item.get("confidence", 0.7)),
-                vector, turn_id, valid_from=now(), supersedes_id=supersedes)
+                vector, turn_id, valid_from=now(), supersedes_id=supersedes,
+                embedding_model=embedding_model)
             if supersedes is not None:
                 superseded_ids.add(supersedes)
             saved += 1
@@ -106,7 +112,11 @@ def retrieve(store, user_id, query, limit=5):
         vector = embed(query)
     except Exception:
         vector = None
-    return store.search(user_id, query, query_embedding=vector, limit=limit)
+    model = setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+    return store.search(
+        user_id, query, query_embedding=vector, limit=limit,
+        query_embedding_model=model if vector is not None else None,
+    )
 
 def answer(store, user_id, question, limit=5):
     memories = retrieve(store, user_id, question, limit)
