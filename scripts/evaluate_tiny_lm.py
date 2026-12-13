@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm import TinyLanguageModel, tokenizer_from_checkpoint
+from src.ltm.tiny_lm import TinyLanguageModel, tokenizer_from_checkpoint, load_checkpoint
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("--device cuda requested but CUDA is unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(\1)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     raw = Path(args.input).read_bytes()
     tokenizer = tokenizer_from_checkpoint(checkpoint)
