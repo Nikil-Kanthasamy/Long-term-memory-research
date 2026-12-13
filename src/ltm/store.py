@@ -9,6 +9,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def _validate_unit_interval(value, field):
+    """Validate finite numeric confidence/importance values in the closed unit interval."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not 0.0 <= value <= 1.0
+    ):
+        raise ValueError(f"{field} must be a finite number between 0 and 1")
+    return float(value)
+
+
 class _ClosingConnection(sqlite3.Connection):
     """Commit/roll back on context exit and always release the connection."""
 
@@ -312,6 +324,8 @@ class MemoryStore:
         content = content.strip()
         if not content:
             raise ValueError("Memory content cannot be empty")
+        importance = _validate_unit_interval(importance, "importance")
+        confidence = _validate_unit_interval(confidence, "confidence")
         timestamp = now()
         parsed_valid_from = (
             _parse_aware_timestamp(valid_from, "valid_from")
@@ -381,6 +395,12 @@ class MemoryStore:
                 content = str(record.get("content", "")).strip()
                 if not content:
                     continue
+                importance = _validate_unit_interval(
+                    record.get("importance", 0.5), "importance"
+                )
+                confidence = _validate_unit_interval(
+                    record.get("confidence", 1.0), "confidence"
+                )
                 record_valid_from = record.get("valid_from")
                 if record_valid_from is not None:
                     record_valid_from = _parse_aware_timestamp(
@@ -391,8 +411,7 @@ class MemoryStore:
                      status,created_at,updated_at,valid_from,valid_until,supersedes_id)
                     VALUES(?,?,?, ?,?,?,NULL,'active',?,?,?,NULL,NULL)""",
                     (user_id, content, str(record.get("category", "session")),
-                     float(record.get("importance", 0.5)),
-                     float(record.get("confidence", 1.0)), None,
+                     importance, confidence, None,
                      timestamp, timestamp, record_valid_from))
                 ids.append(int(cur.lastrowid))
         return ids
