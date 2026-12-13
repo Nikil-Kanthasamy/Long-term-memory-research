@@ -42,6 +42,28 @@ class LoCoMoRetrievalTests(unittest.TestCase):
             ],
         }]
 
+    def test_builder_rejects_non_object_and_duplicate_sample_rows(self):
+        with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
+            build_locomo_cases(["not-an-object"])
+        rows = self.fixture()
+        with self.assertRaisesRegex(ValueError, "duplicate sample_id"):
+            build_locomo_cases([rows[0], dict(rows[0])])
+
+    def test_builder_requires_complete_evidence_and_integer_categories(self):
+        sample = self.fixture()[0]
+        sample["qa"] = [
+            {"question": "Which city?", "answer": "Oslo",
+             "evidence": ["D1:2", "D9:9"], "category": 1},
+            {"question": "Which city?", "answer": "Oslo",
+             "evidence": ["D1:2"], "category": "1"},
+            {"question": "Which city?", "answer": "Oslo",
+             "evidence": ["D1:2"], "category": True},
+        ]
+        cases, summary = build_locomo_cases([sample])
+        self.assertEqual(cases, [])
+        self.assertEqual(summary["excluded_by_reason"]["evidence_id_not_found"], 1)
+        self.assertEqual(summary["excluded_by_reason"]["invalid_category"], 2)
+
     def test_builds_session_turns_and_maps_evidence_ids(self):
         cases, summary = build_locomo_cases(self.fixture())
         self.assertEqual(len(cases), 2)
