@@ -116,7 +116,7 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
     return [_percentile(samples, 0.025), _percentile(samples, 0.975)]
 
 
-def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None):
+def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None, overwrite=True):
     if resamples < 1:
         raise ValueError("resamples must be positive")
     gold = {}
@@ -372,7 +372,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                 } for row in rows],
                 key=lambda item: item["question_id_sha256"],
             )
-        write_json_atomic(paired_scores_path, paired_artifact)
+        write_json_atomic(paired_scores_path, paired_artifact, overwrite=overwrite)
         report["paired_scores_artifact"] = {
             "path": Path(paired_scores_path).name,
             "sha256": _sha256_file(paired_scores_path),
@@ -540,7 +540,7 @@ def build_scoring_provenance(prepared_path, predictions_path, scorer_path,
     }
 
 
-def write_json_atomic(destination, payload):
+def write_json_atomic(destination, payload, overwrite=True):
     """Write a JSON artifact atomically so interrupted scoring cannot leave truncation."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -554,7 +554,11 @@ def write_json_atomic(destination, payload):
             handle.write(json.dumps(payload, indent=2) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, destination)
+        if overwrite:
+            os.replace(temporary, destination)
+        else:
+            os.link(temporary, destination)
+            os.unlink(temporary)
     except Exception:
         try:
             os.unlink(temporary)
@@ -602,6 +606,7 @@ def main():
         seed=args.seed, resamples=args.bootstrap_resamples,
         allow_partial=args.allow_partial,
         paired_scores_path=args.paired_scores_output,
+        overwrite=args.overwrite,
     )
     if reader_manifest is not None:
         report["reader_evaluation_scope"] = {
@@ -617,7 +622,7 @@ def main():
         reader_manifest=reader_manifest,
     )
     destination = Path(args.output)
-    write_json_atomic(destination, report)
+    write_json_atomic(destination, report, overwrite=args.overwrite)
     print(json.dumps({
         "questions_scored": report["questions_scored"],
         "contexts_scored": report["contexts_scored"],
