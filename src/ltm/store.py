@@ -80,6 +80,73 @@ class MemoryStore:
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE memories ADD COLUMN {name} {declaration}")
+            # Triggers enforce same-user provenance and supersession links even
+            # for direct SQL writers that bypass MemoryStore's API checks.
+            db.executescript("""
+            CREATE TRIGGER IF NOT EXISTS memories_validate_relations_insert
+            BEFORE INSERT ON memories
+            WHEN
+                (NEW.source_turn_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                ))
+                OR
+                (NEW.supersedes_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.supersedes_id AND user_id=NEW.user_id
+                ))
+            BEGIN
+                SELECT RAISE(ABORT, 'memory provenance and supersession must remain user-scoped');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_relations_update
+            BEFORE UPDATE OF user_id, source_turn_id, supersedes_id ON memories
+            WHEN
+                (NEW.source_turn_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                ))
+                OR
+                (NEW.supersedes_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.supersedes_id AND user_id=NEW.user_id
+                ))
+            BEGIN
+                SELECT RAISE(ABORT, 'memory provenance and supersession must remain user-scoped');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memory_sources_validate_insert
+            BEFORE INSERT ON memory_sources
+            WHEN
+                NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.memory_id AND user_id=NEW.user_id
+                )
+                OR
+                NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'memory source links must reference same-user rows');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memory_sources_validate_update
+            BEFORE UPDATE OF memory_id, user_id, source_turn_id ON memory_sources
+            WHEN
+                NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.memory_id AND user_id=NEW.user_id
+                )
+                OR
+                NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'memory source links must reference same-user rows');
+            END;
+            """)
         # SQLite database files contain personal memory and conversation data.
         # Tighten existing and newly-created database permissions on POSIX.
         if os.name == "posix":
