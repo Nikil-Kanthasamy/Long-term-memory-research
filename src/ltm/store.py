@@ -25,6 +25,20 @@ def _sqlite_connect(path):
 def now():
     return datetime.now(timezone.utc).isoformat()
 
+
+def _parse_aware_timestamp(value, field_name):
+    """Parse an ISO-8601 timestamp and reject timezone-naive values."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a non-empty timezone-aware ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be a valid ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field_name} must include a timezone offset")
+    return parsed.astimezone(timezone.utc)
+
+
 class MemoryStore:
     def __init__(self, path):
         self.path = path
@@ -178,6 +192,18 @@ class MemoryStore:
         if not content:
             raise ValueError("Memory content cannot be empty")
         timestamp = now()
+        parsed_valid_from = (
+            _parse_aware_timestamp(valid_from, "valid_from")
+            if valid_from is not None else _parse_aware_timestamp(timestamp, "valid_from")
+        )
+        parsed_valid_until = (
+            _parse_aware_timestamp(valid_until, "valid_until")
+            if valid_until is not None else None
+        )
+        if parsed_valid_until is not None and parsed_valid_from >= parsed_valid_until:
+            raise ValueError("valid_from must be earlier than valid_until")
+        valid_from = parsed_valid_from.isoformat()
+        valid_until = parsed_valid_until.isoformat() if parsed_valid_until is not None else None
         with self.connect() as db:
             if source_turn_id is not None:
                 source = db.execute(
@@ -424,7 +450,7 @@ class MemoryStore:
         if mode == "semantic" and query_embedding is None:
             raise ValueError("semantic retrieval requires a query embedding")
         query_terms = set(_terms(query))
-        as_of = as_of or now()
+        as_of = _parse_aware_timestamp(as_of if as_of is not None else now(), "as_of")
         results = []
         if include_superseded:
             with self.connect() as db:
@@ -436,9 +462,17 @@ class MemoryStore:
         else:
             candidates = self.active_memories(user_id)
         for row in candidates:
-            if row.get("valid_from") and row["valid_from"] > as_of:
+            row_valid_from = (
+                _parse_aware_timestamp(row["valid_from"], "stored valid_from")
+                if row.get("valid_from") else None
+            )
+            row_valid_until = (
+                _parse_aware_timestamp(row["valid_until"], "stored valid_until")
+                if row.get("valid_until") else None
+            )
+            if row_valid_from is not None and row_valid_from > as_of:
                 continue
-            if not include_superseded and row.get("valid_until") and row["valid_until"] <= as_of:
+            if not include_superseded and row_valid_until is not None and row_valid_until <= as_of:
                 continue
             terms = set(_terms(row["content"]))
             lexical = len(query_terms & terms) / max(1, len(query_terms | terms))
