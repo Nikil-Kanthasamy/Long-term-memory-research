@@ -38,7 +38,7 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
     rendered = "".join(
         json.dumps(row, ensure_ascii=False) + "\n" for row in rows
     )
-    write_private_text(path, rendered)
+    write_private_text(path, rendered, overwrite=overwrite)
     manifest = {
         "schema_version": 1,
         "artifact_type": "memoryagentbench-export",
@@ -52,6 +52,7 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
     write_private_text(
         manifest_path,
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+        overwrite=overwrite,
     )
     return len(rows)
 
