@@ -398,7 +398,7 @@ def compare_paired_score_artifacts(left_report, right_report, left_path, right_p
     }
 
 
-def write_json_atomic(destination, payload):
+def write_json_atomic(destination, payload, overwrite=True):
     """Write a private JSON artifact atomically."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -465,7 +465,7 @@ def main():
     except (OSError, json.JSONDecodeError, IncompatibleReportsError) as exc:
         parser.error(str(exc))
     destination = Path(args.output)
-    write_json_atomic(destination, result)
+    write_json_atomic(destination, result, overwrite=args.overwrite)
     print(json.dumps({
         "output": str(destination),
         "conditions": sorted(result["comparison"]["condition_deltas"]),
