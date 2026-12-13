@@ -28,7 +28,7 @@ class ContentEvaluationTests(unittest.TestCase):
             output = Path(tmp)
             (output / "drafts").mkdir()
             (output / "drafts" / "D0001.md").write_text("stale draft", encoding="utf-8")
-            (output / "manifest.jsonl").write_text('{"blind_draft_id":"OLD"}\\n', encoding="utf-8")
+            (output / "manifest.jsonl").write_text('{"blind_draft_id":"OLD"}\n', encoding="utf-8")
             generator = Mock()
             with self.assertRaisesRegex(FileExistsError, "output already contains artifacts"):
                 run_content_evaluation(
@@ -44,7 +44,7 @@ class ContentEvaluationTests(unittest.TestCase):
             output = Path(tmp)
             (output / "drafts").mkdir()
             (output / "drafts" / "STALE.md").write_text("stale", encoding="utf-8")
-            (output / "manifest.jsonl").write_text('{"blind_draft_id":"OLD"}\\n', encoding="utf-8")
+            (output / "manifest.jsonl").write_text('{"blind_draft_id":"OLD"}\n', encoding="utf-8")
             generator = Mock(side_effect=["New no-memory draft", "New memory draft"])
             summary = run_content_evaluation(
                 object(), "alice", [{"topic": "A topic"}], tmp,
@@ -90,10 +90,10 @@ class ContentEvaluationTests(unittest.TestCase):
                 "blind_draft_id": "D1", "case_id": "case-1",
                 "condition": "memory", "draft_file": "../outside.md",
                 "reviewer_draft_file": "../outside.md", "draft_sha256": "0" * 64,
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             ratings_path = Path(tmp) / "ratings.csv"
             ratings_path.write_text(
-                "reviewer_id,blind_draft_id," + ",".join(RATING_FIELDS) + "\\n",
+                "reviewer_id,blind_draft_id," + ",".join(RATING_FIELDS) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "escapes the evaluation output"):
