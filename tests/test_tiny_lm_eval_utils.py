@@ -11,7 +11,7 @@ class TinyLMEvaluationUtilityTests(unittest.TestCase):
         token_count = 513
         block_size = 256
         windows = list(iter_next_token_windows(token_count, block_size))
-        self.assertEqual(windows, [(0, 256), (256, 512), (512, 512)])
+        self.assertEqual(windows, [(0, 256), (256, 512)])
         self.assertEqual(sum(end - start for start, end in windows), token_count - 1)
 
     def test_next_token_windows_cover_shorter_than_block_sequences(self):
