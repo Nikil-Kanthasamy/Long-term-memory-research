@@ -219,7 +219,7 @@ def main():
     report = evaluate(rows, eventqa_query_mode=args.eventqa_query_mode)
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(destination, report)
+    write_private_json(destination, report, overwrite=args.overwrite)
     print(json.dumps(report["overall"], indent=2))
 
 
