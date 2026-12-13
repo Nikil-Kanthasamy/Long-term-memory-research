@@ -1,7 +1,7 @@
 import unittest
 
 from src.ltm.tiny_lm_eval_utils import (
-    byte_cross_entropy_metric,
+    byte_cross_entropy_metric, deterministic_window_starts,
     iter_next_token_windows, training_window_count,
 )
 
@@ -22,6 +22,14 @@ class TinyLMEvaluationUtilityTests(unittest.TestCase):
             with self.subTest(token_count=token_count, block_size=block_size):
                 with self.assertRaises(ValueError):
                     list(iter_next_token_windows(token_count, block_size))
+
+    def test_validation_window_starts_are_deterministic_and_cover_the_range(self):
+        starts = deterministic_window_starts(1000, 100, max_windows=5)
+        self.assertEqual(starts, [0, 225, 450, 674, 899])
+        self.assertEqual(
+            starts, deterministic_window_starts(1000, 100, max_windows=5)
+        )
+        self.assertEqual(deterministic_window_starts(101, 100, 20), [0])
 
     def test_training_window_count_includes_the_final_valid_start(self):
         self.assertEqual(training_window_count(257, 256), 1)
