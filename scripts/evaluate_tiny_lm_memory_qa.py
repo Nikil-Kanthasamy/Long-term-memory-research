@@ -261,6 +261,10 @@ def main():
     parser.add_argument("--database", help="SQLite path; defaults to an isolated temporary database")
     parser.add_argument("--output", required=True)
     parser.add_argument("--max-new-tokens", type=int, default=48)
+    parser.add_argument(
+        "--legacy-byte-tokenizer", action="store_true",
+        help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
+    )
     args = parser.parse_args()
     if args.max_new_tokens < 1:
         parser.error("max-new-tokens must be positive")
@@ -268,7 +272,7 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
-    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     temporary = tempfile.TemporaryDirectory() if not args.database else None
     database = args.database or str(Path(temporary.name) / "memory.sqlite3")
     store = MemoryStore(database)
