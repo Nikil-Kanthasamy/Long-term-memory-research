@@ -1,10 +1,12 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from evaluate_memoryagentbench_evidence import (
-    PINNED_DATASET_REVISION, validate_annotations, score_evidence,
+    PINNED_DATASET_REVISION, validate_annotations, score_evidence, main,
 )
 
 
@@ -27,6 +29,22 @@ def fixture():
 
 
 class EvidenceAnnotationTests(unittest.TestCase):
+    def test_report_output_cannot_overwrite_prepared_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            annotations = Path(directory) / "annotations.jsonl"
+            prepared.write_text("keep\\n", encoding="utf-8")
+            annotations.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_evidence",
+                "--prepared", str(prepared), "--annotations", str(annotations),
+                "--output", str(prepared),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\\n")
+
+
     def test_validates_offsets_and_identity(self):
         prepared, annotation = fixture()
         result = validate_annotations(prepared, [annotation])
