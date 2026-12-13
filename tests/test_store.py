@@ -12,6 +12,32 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_memory_importance_and_confidence_require_finite_unit_interval(self):
+        invalid_values = (True, False, float("nan"), float("inf"), -0.01, 1.01, "0.5")
+        for field in ("importance", "confidence"):
+            for value in invalid_values:
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(ValueError, field):
+                        self.store.add_memory("alice", "Invalid value", **{field: value})
+        memory_id = self.store.add_memory(
+            "alice", "Valid value", importance=0, confidence=1
+        )
+        self.assertGreater(memory_id, 0)
+
+    def test_batch_memory_import_validates_importance_and_confidence(self):
+        for field in ("importance", "confidence"):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, field):
+                    self.store.add_memories_batch("alice", [
+                        {"content": "valid first row"},
+                        {"content": "invalid row", field: float("nan")},
+                    ])
+                self.assertEqual(self.store.active_memories("alice"), [])
+        ids = self.store.add_memories_batch("alice", [{
+            "content": "valid batch row", "importance": 0.25, "confidence": 0.75,
+        }])
+        self.assertEqual(len(ids), 1)
+
     def test_sqlite_connection_context_closes_connection(self):
         db = self.store.connect()
         with db:
