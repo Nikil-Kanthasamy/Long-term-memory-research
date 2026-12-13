@@ -685,6 +685,28 @@ class MemoryStoreTests(unittest.TestCase):
                 "alice", "query", query_embedding=[10 ** 1000],
                 query_embedding_model="model-a",
             )
+    def test_backdated_supersession_uses_effective_start_for_previous_version(self):
+        old = self.store.add_memory("alice", "My role is analyst")
+        effective_start = "2024-06-01T00:00:00+00:00"
+        new = self.store.add_memory(
+            "alice", "My role is manager", supersedes_id=old,
+            valid_from=effective_start,
+        )
+        history = self.store.memory_history("alice", old)
+        old_row = next(row for row in history if row["id"] == old)
+        self.assertEqual(old_row["valid_until"], effective_start)
+        before = self.store.search(
+            "alice", "analyst", as_of="2024-05-31T23:59:59+00:00",
+            mode="lexical",
+        )
+        after = self.store.search(
+            "alice", "manager", as_of="2024-06-01T00:00:00+00:00",
+            mode="lexical",
+        )
+        self.assertIn(old, [row["id"] for row in before])
+        self.assertNotIn(old, [row["id"] for row in after])
+        self.assertIn(new, [row["id"] for row in after])
+
     def test_supersede_preserves_history(self):
         old = self.store.add_memory("alice", "Uses TensorFlow", category="project")
         new = self.store.add_memory("alice", "Uses PyTorch", category="project", supersedes_id=old)
