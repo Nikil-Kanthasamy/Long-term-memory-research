@@ -25,6 +25,8 @@ def load_examples(path):
         if not line.strip():
             continue
         item = json.loads(line)
+        if not isinstance(item, dict):
+            raise ValueError(f"line {line_no}: expected a JSON object")
         if not isinstance(item.get("prompt"), str) or not isinstance(item.get("response"), str):
             raise ValueError(f"line {line_no}: prompt and response must be strings")
         if not item["prompt"].strip() or not item["response"].strip():
