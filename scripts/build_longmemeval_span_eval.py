@@ -75,10 +75,21 @@ def build_cases(dataset, block_size=128):
             continue
         answer = item.get("answer")
         question = item.get("question")
+        sessions = item.get("haystack_sessions")
+        if not isinstance(sessions, list):
+            raise ValueError(f"dataset row {row_number}: haystack_sessions must be a list")
         all_turns = []
-        for session in item.get("haystack_sessions") or []:
-            if isinstance(session, list):
-                all_turns.extend(session)
+        for session_index, session in enumerate(sessions, start=1):
+            if not isinstance(session, list):
+                raise ValueError(
+                    f"dataset row {row_number}: haystack session {session_index} must be a list"
+                )
+            for turn_index, turn in enumerate(session, start=1):
+                if not isinstance(turn, dict):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index} turn {turn_index} must be an object"
+                    )
+                all_turns.append(turn)
         evidence, reason = _eligible_turn(question, answer, all_turns, block_size)
         if reason:
             skipped[reason] += 1
