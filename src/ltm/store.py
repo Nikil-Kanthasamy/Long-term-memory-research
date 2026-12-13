@@ -103,7 +103,7 @@ class MemoryStore:
             os.unlink(temporary_path)
 
     @staticmethod
-    def _validate_database_snapshot(path):
+    def _validate_database_snapshot(path, require_current=True):
         with _sqlite_connect(path) as db:
             result = db.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":
@@ -123,6 +123,13 @@ class MemoryStore:
             }
             if not {"id", "user_id", "text", "created_at"}.issubset(turn_columns):
                 raise ValueError("Database snapshot has an unsupported turns schema")
+            legacy_memory_columns = {
+                "id", "user_id", "content", "status", "created_at", "updated_at"
+            }
+            if not legacy_memory_columns.issubset(memory_columns):
+                raise ValueError("Database snapshot has an unsupported memories schema")
+            if not require_current:
+                return
             required_memory_columns = {
                 "id", "user_id", "content", "category", "importance",
                 "confidence", "embedding", "source_turn_id", "status",
@@ -180,11 +187,15 @@ class MemoryStore:
             raise FileNotFoundError(source)
         if destination.exists() and not overwrite:
             raise FileExistsError(destination)
-        cls._validate_database_snapshot(source)
+        # Validate the legacy-compatible base schema before copying, then
+        # apply additive migrations to the temporary restore before requiring
+        # the complete current application schema.
+        cls._validate_database_snapshot(source, require_current=False)
         temporary = cls._temporary_database_path(destination)
         try:
             with _sqlite_connect(source) as source_db, _sqlite_connect(temporary) as target_db:
                 source_db.backup(target_db)
+            cls(str(temporary))
             cls._validate_database_snapshot(temporary)
             cls._publish_database_snapshot(temporary, destination, overwrite)
         finally:
