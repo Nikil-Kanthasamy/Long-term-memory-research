@@ -90,6 +90,10 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    parser.add_argument(
+        "--legacy-byte-tokenizer", action="store_true",
+        help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
+    )
     args = parser.parse_args()
     if args.steps < 1 or args.batch_size < 1:
         parser.error("steps and batch-size must be positive")
@@ -101,7 +105,7 @@ def main():
     rows = load_examples(args.input)
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
-    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     model.train()
     for step in range(1, args.steps + 1):
