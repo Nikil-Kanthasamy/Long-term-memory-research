@@ -108,7 +108,14 @@ def main():
             ("output", args.output), ("adjudications", args.adjudications),
         ])
 
-    store = None if args.command in {"longmemeval", "restore", "backup"} else MemoryStore(db_path())
+    commands_requiring_store = {
+        "add", "search", "ask", "generate", "forget", "forget-turn",
+        "forget-user", "history", "timeline", "evaluate",
+    }
+    needs_store = args.command in commands_requiring_store or (
+        args.command == "content" and args.content_action in {"create", "evaluate"}
+    )
+    store = MemoryStore(db_path()) if needs_store else None
     if args.command == "add":
         turn, count = remember(store, args.user, args.text); print(f"Saved turn {turn}; extracted {count} memory item(s).")
     elif args.command == "search":
