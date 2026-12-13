@@ -392,6 +392,63 @@ class MemoryStoreTests(unittest.TestCase):
         self.store.add_memory("alice", "Old project status", valid_from="2020-01-01T00:00:00+00:00",
                               valid_until="2021-01-01T00:00:00+00:00")
         self.assertEqual(self.store.search("alice", "project", as_of="2022-01-01T00:00:00+00:00"), [])
+
+    def test_temporal_filter_compares_timezone_offsets_as_instants(self):
+        self.store.add_memory(
+            "alice", "Offset-aware future fact",
+            valid_from="2025-01-01T00:30:00+02:00",
+        )
+        before = self.store.search(
+            "alice", "future fact", as_of="2024-12-31T22:00:00+00:00",
+            mode="lexical",
+        )
+        after = self.store.search(
+            "alice", "future fact", as_of="2024-12-31T23:00:00+00:00",
+            mode="lexical",
+        )
+        self.assertEqual(before, [])
+        self.assertEqual(len(after), 1)
+
+    def test_temporal_expiry_compares_timezone_offsets_as_instants(self):
+        self.store.add_memory(
+            "alice", "Expiring project fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+            valid_until="2025-01-01T00:30:00+02:00",
+        )
+        results = self.store.search(
+            "alice", "project fact", as_of="2024-12-31T23:00:00+00:00",
+            mode="lexical",
+        )
+        self.assertEqual(results, [])
+
+    def test_temporal_timestamps_reject_naive_malformed_and_inverted_intervals(self):
+        invalid_intervals = [
+            {"valid_from": "2025-01-01T00:00:00", "valid_until": None},
+            {"valid_from": "not-a-date", "valid_until": None},
+            {
+                "valid_from": "2025-01-02T00:00:00+00:00",
+                "valid_until": "2025-01-01T00:00:00+00:00",
+            },
+        ]
+        for interval in invalid_intervals:
+            with self.subTest(interval=interval):
+                with self.assertRaises(ValueError):
+                    self.store.add_memory(
+                        "alice", "Invalid interval fact", **interval
+                    )
+
+        self.store.add_memory("alice", "Valid dated fact")
+        with self.assertRaisesRegex(ValueError, "as_of must include a timezone offset"):
+            self.store.search(
+                "alice", "dated fact", as_of="2025-01-01T00:00:00"
+            )
+
+    def test_batch_memory_import_rejects_naive_valid_from(self):
+        with self.assertRaisesRegex(ValueError, "valid_from must include a timezone offset"):
+            self.store.add_memories_batch(
+                "alice",
+                [{"content": "Naive imported fact", "valid_from": "2025-01-01T00:00:00"}],
+            )
     def test_raw_turn_search_scoped(self):
         self.store.add_turn("alice", "The training uses PyTorch")
         self.store.add_turn("bob", "The training uses JAX")
