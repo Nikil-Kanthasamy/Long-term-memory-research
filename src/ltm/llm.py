@@ -57,12 +57,19 @@ def generate(prompt, system="You are a careful, concise assistant.", max_output_
 
 
 def embed(text):
+    if not isinstance(text, str):
+        raise TypeError("embedding input must be text")
+    if len(text) > 8000:
+        raise ValueError(
+            "embedding input exceeds the 8000-character request limit; "
+            "split the text or use lexical retrieval instead of silently truncating it"
+        )
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return None
     model = setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
-    data = _post(url, {"model":f"models/{model}","content":{"parts":[{"text":text[:8000]}]}}, key)
+    data = _post(url, {"model":f"models/{model}","content":{"parts":[{"text":text}]}}, key)
     try:
         return data["embedding"]["values"]
     except (KeyError, TypeError) as exc:
