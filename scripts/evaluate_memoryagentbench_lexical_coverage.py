@@ -175,6 +175,19 @@ def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_on
     }
 
 
+def _reject_path_aliases(parser, named_paths):
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            if path == previous_path or (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            ):
+                parser.error(f"{label} must refer to a different file than {previous_label}")
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
@@ -186,6 +199,10 @@ def main():
         help="EventQA query arm; full_question may include answer choices and is not candidate-blind.",
     )
     args = parser.parse_args()
+    _reject_path_aliases(parser, [
+        ("prepared input", Path(args.prepared)),
+        ("report output", Path(args.output)),
+    ])
     rows = []
     with Path(args.prepared).open(encoding="utf-8") as handle:
         for line_no, line in enumerate(handle, start=1):
