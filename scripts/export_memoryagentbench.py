@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 DATASET_ID = "ai-hyz/MemoryAgentBench"
 DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
@@ -28,9 +28,13 @@ def sha256_file(path):
 
 
 def export_split(dataset, split, destination, dataset_id=DATASET_ID,
-                 dataset_revision=DATASET_REVISION):
+                 dataset_revision=DATASET_REVISION, overwrite=False):
     rows = dataset[split]
     path = Path(destination)
+    manifest_path = Path(str(path) + ".manifest.json")
+    validate_distinct_output_paths(
+        {}, {"export": path, "manifest": manifest_path}, overwrite=overwrite
+    )
     rendered = "".join(
         json.dumps(row, ensure_ascii=False) + "\n" for row in rows
     )
@@ -46,7 +50,7 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
         "exporter_script_sha256": sha256_file(__file__),
     }
     write_private_text(
-        Path(str(path) + ".manifest.json"),
+        manifest_path,
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
     )
     return len(rows)
@@ -56,6 +60,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default="data/memoryagentbench-local")
     parser.add_argument("--splits", nargs="+", default=list(DEFAULT_SPLITS))
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing export and manifest files",
+    )
     args = parser.parse_args()
 
     try:
@@ -69,8 +77,15 @@ def main():
     for split in args.splits:
         if split not in dataset:
             raise SystemExit(f"Unknown split {split!r}; available: {list(dataset.keys())}")
+    output_paths = {}
+    for split in args.splits:
         destination = Path(args.output_dir) / f"{split}.jsonl"
-        count = export_split(dataset, split, destination)
+        output_paths[f"{split} export"] = destination
+        output_paths[f"{split} manifest"] = Path(str(destination) + ".manifest.json")
+    validate_distinct_output_paths({}, output_paths, overwrite=args.overwrite)
+    for split in args.splits:
+        destination = Path(args.output_dir) / f"{split}.jsonl"
+        count = export_split(dataset, split, destination, overwrite=args.overwrite)
         print(f"{split}: exported {count} context rows to {destination}")
 
 
