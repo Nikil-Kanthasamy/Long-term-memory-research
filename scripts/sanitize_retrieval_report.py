@@ -162,16 +162,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing sanitized report",
+    )
     args = parser.parse_args()
     source = Path(args.input).expanduser()
     destination = Path(args.output).expanduser()
-    source_resolved = source.resolve()
-    destination_resolved = destination.resolve()
-    aliases = source_resolved == destination_resolved
-    if source.exists() and destination.exists():
-        aliases = aliases or source.samefile(destination)
-    if aliases:
-        parser.error("--output must refer to a different file than --input")
+    from src.ltm.secure_io import validate_distinct_output_paths
+    try:
+        validate_distinct_output_paths(
+            {"input": source}, {"output": destination},
+            overwrite=args.overwrite,
+        )
+    except (FileExistsError, ValueError) as exc:
+        parser.error(str(exc))
     report = json.loads(source.read_text(encoding="utf-8"))
     safe = sanitize_document(report)
     from src.ltm.secure_io import write_private_text
