@@ -279,11 +279,14 @@ def main():
     export_manifest_path = Path(args.export_manifest) if args.export_manifest else Path(str(source_path) + ".manifest.json")
     destination = Path(args.output)
     manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
-    validate_distinct_output_paths(
-        {"source JSONL": source_path, "export manifest": export_manifest_path},
-        {"prepared output": destination, "prepared manifest output": manifest_output},
-        overwrite=args.overwrite,
-    )
+    try:
+        validate_distinct_output_paths(
+            {"source JSONL": source_path, "export manifest": export_manifest_path},
+            {"prepared output": destination, "prepared manifest output": manifest_output},
+            overwrite=args.overwrite,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
     source_rows = read_jsonl(source_path)
     if len(source_rows) != export_manifest["exported_rows"]:
