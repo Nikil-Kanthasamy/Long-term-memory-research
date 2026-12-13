@@ -1322,7 +1322,7 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
         raise
 
 
-def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir):
+def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir, resume_lock_path=None):
     """Reject aliased input/output paths before any checkpoint or provider work."""
     prepared = Path(prepared_path).resolve()
     prepared_manifest = Path(str(prepared_path) + ".manifest.json").resolve()
@@ -1334,6 +1334,8 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
         "pending-request journal": Path(pending_path).resolve(),
         "extraction checkpoint directory": Path(extraction_state_dir).resolve(),
     }
+    if resume_lock_path is not None:
+        named["in-progress resume lock"] = Path(resume_lock_path).resolve()
     paths = list(named.items())
     for index, (left_name, left_path) in enumerate(paths):
         for right_name, right_path in paths[index + 1:]:
@@ -1349,6 +1351,70 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
                 )
 
 
+def build_resume_lock_configuration(prepared_path, args, model):
+    """Freeze all material run settings before the first provider request."""
+    _prepared_manifest, prepared_manifest_path = load_prepared_manifest(prepared_path)
+    return {
+        "schema_version": 1,
+        "prepared_input_sha256": sha256_file(prepared_path),
+        "prepared_manifest_sha256": sha256_file(prepared_manifest_path),
+        "model": model,
+        "conditions": list(args.conditions),
+        "top_k": args.top_k,
+        "max_contexts": args.max_contexts,
+        "limit_per_context": args.limit_per_context,
+        "max_input_tokens": args.max_input_tokens,
+        "max_total_requests": args.max_total_requests,
+        "reader_system_prompt_sha256": hashlib.sha256(SYSTEM.encode("utf-8")).hexdigest(),
+        "extraction_system_prompt_sha256": hashlib.sha256(EXTRACTION_SYSTEM.encode("utf-8")).hexdigest(),
+        "generation": {
+            "temperature": READER_TEMPERATURE,
+            "max_output_tokens": READER_MAX_OUTPUT_TOKENS,
+            "request_timeout_seconds": GEMINI_REQUEST_TIMEOUT_SECONDS,
+        },
+        "code_revision": resolve_code_revision(getattr(args, "code_revision", None)),
+        "reader_script_sha256": sha256_file(__file__),
+    }
+
+
+def validate_or_write_resume_lock(path, configuration, resume, destination, manifest_path):
+    """Reject partial checkpoints lacking a frozen configuration journal."""
+    path = Path(path)
+    destination = Path(destination)
+    manifest_path = Path(manifest_path)
+    if path.exists():
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"resume settings lock is unreadable: {path}") from exc
+        if (
+            not isinstance(previous, dict)
+            or previous.get("schema_version") != 1
+            or previous.get("configuration") != configuration
+        ):
+            raise ValueError(
+                "resume settings differ from the in-progress checkpoint lock; "
+                "use the original settings or a new output path"
+            )
+        return
+    if resume and destination.exists() and not manifest_path.exists():
+        raise ValueError(
+            "partial prediction checkpoint has no frozen in-progress settings lock; "
+            "it cannot be resumed safely. Restore the original lock or use a new output path."
+        )
+    if not resume and path.exists():
+        raise FileExistsError(f"resume settings lock already exists: {path}")
+    atomic_write_text(
+        path,
+        json.dumps({
+            "schema_version": 1,
+            "configuration": configuration,
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+            "status": "in_progress",
+        }, indent=2, sort_keys=True) + "\n",
+    )
+
+
 def validate_resume_artifact_pair(destination, manifest_path, resume=False):
     """A completed manifest without its prediction checkpoint is not resumable."""
     if resume and Path(manifest_path).exists() and not Path(destination).exists():
@@ -1358,11 +1424,14 @@ def validate_resume_artifact_pair(destination, manifest_path, resume=False):
         )
 
 
-def ensure_fresh_output_paths(destination, manifest_path, resume=False):
+def ensure_fresh_output_paths(destination, manifest_path, resume=False, resume_lock_path=None):
     """Refuse to destroy prior experiment outputs unless the caller resumes them."""
     if resume:
         return
-    existing = [Path(path) for path in (destination, manifest_path) if Path(path).exists()]
+    candidates = [destination, manifest_path]
+    if resume_lock_path is not None:
+        candidates.append(resume_lock_path)
+    existing = [Path(path) for path in candidates if Path(path).exists()]
     if existing:
         paths = ", ".join(str(path) for path in existing)
         raise FileExistsError(
@@ -1405,11 +1474,16 @@ def main():
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     extraction_state_dir = Path(str(destination) + ".extraction")
     pending_path = Path(str(destination) + ".pending.json")
+    resume_lock_path = Path(str(destination) + ".resume.json")
     validate_experiment_paths(
-        args.prepared, destination, manifest_path, pending_path, extraction_state_dir
+        args.prepared, destination, manifest_path, pending_path,
+        extraction_state_dir, resume_lock_path=resume_lock_path,
     )
     validate_resume_artifact_pair(destination, manifest_path, resume=args.resume)
-    ensure_fresh_output_paths(destination, manifest_path, resume=args.resume)
+    ensure_fresh_output_paths(
+        destination, manifest_path, resume=args.resume,
+        resume_lock_path=resume_lock_path,
+    )
     existing = load_jsonl(destination) if args.resume and destination.exists() else []
     completed_keys = validate_checkpoint_rows(
         prepared, existing, args.conditions, args.top_k,
@@ -1439,6 +1513,14 @@ def main():
         )
     resolve_pending_request(pending_path, completed_keys)
     load_env_file()
+    model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    resume_configuration = build_resume_lock_configuration(
+        args.prepared, args, model_name
+    )
+    validate_or_write_resume_lock(
+        resume_lock_path, resume_configuration, args.resume,
+        destination, manifest_path,
+    )
     if args.resume and manifest_path.exists() and destination.exists():
         candidate = build_experiment_manifest(
             args.prepared, destination, manifest_path, args, plan,
