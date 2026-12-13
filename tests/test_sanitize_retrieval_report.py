@@ -81,6 +81,27 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertNotIn("irrelevant_memories", safe)
         self.assertNotIn("raw", safe)
 
+    def test_drops_non_finite_aggregate_numbers(self):
+        report = {
+            "metrics": {
+                "recall_at_5": 0.75,
+                "precision_at_5": float("nan"),
+                "mean_nll": float("inf"),
+            },
+            "summary": {
+                "memory": {
+                    "correct": 2,
+                    "total": 4,
+                    "mean_token_f1": float("-inf"),
+                }
+            },
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(safe["metrics"], {"recall_at_5": 0.75})
+        self.assertEqual(safe["summary"]["relevant_memory"], {
+            "correct": 2, "total": 4,
+        })
+
     def test_drops_unknown_scalar_and_container_fields_by_default(self):
         report = {
             "metrics": {"recall_at_5": 0.75, "private_numeric_id": 1234},
