@@ -59,6 +59,39 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertTrue(all(row["blind_draft_id"] != "OLD" for row in manifest))
             self.assertFalse((output / "drafts" / "STALE.md").exists())
 
+    def test_content_rating_validation_detects_modified_draft(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_content_evaluation(
+                object(), "alice", [{"topic": "A topic"}], tmp,
+                generator=Mock(side_effect=["No-memory", "Memory"]),
+                retriever=Mock(return_value=[]), include_review=False,
+            )
+            manifest_path = Path(tmp) / "manifest.jsonl"
+            record = json.loads(manifest_path.read_text(encoding="utf-8").splitlines()[0])
+            self.assertTrue(record["draft_sha256"])
+            draft_path = Path(tmp) / record["draft_file"]
+            draft_path.write_text("modified after generation", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "draft integrity check failed"):
+                validate_content_ratings(
+                    Path(tmp) / "ratings_template.csv", manifest_path
+                )
+
+    def test_content_rating_validation_rejects_manifest_draft_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = Path(tmp) / "manifest.jsonl"
+            manifest_path.write_text(json.dumps({
+                "blind_draft_id": "D1", "case_id": "case-1",
+                "condition": "memory", "draft_file": "../outside.md",
+                "draft_sha256": "0" * 64,
+            }) + "\\n", encoding="utf-8")
+            ratings_path = Path(tmp) / "ratings.csv"
+            ratings_path.write_text(
+                "reviewer_id,blind_draft_id," + ",".join(RATING_FIELDS) + "\\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "escapes the evaluation output"):
+                validate_content_ratings(ratings_path, manifest_path)
+
     def test_three_conditions_use_blind_filenames_and_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             generator = Mock(side_effect=[
