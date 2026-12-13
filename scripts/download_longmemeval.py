@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlretrieve
 
+from src.ltm.secure_io import write_private_json
+
 FILES = {
     "s": "longmemeval_s_cleaned.json",
     "oracle": "longmemeval_oracle.json",
@@ -49,13 +51,11 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
             "sha256": digest,
             "bytes": size,
         }
-        manifest_path.write_text(
-            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        write_private_json(manifest_path, manifest)
     except BaseException:
         temporary.unlink(missing_ok=True)
         destination.unlink(missing_ok=True)
+        manifest_path.unlink(missing_ok=True)
         raise
     return destination, manifest_path, manifest
 
