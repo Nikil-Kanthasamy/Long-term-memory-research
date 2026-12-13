@@ -375,7 +375,7 @@ def main():
         }
     Path(args.output_cases).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output_summary).parent.mkdir(parents=True, exist_ok=True)
-    write_private_text(args.output_cases, "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases))
+    write_private_text(args.output_cases, "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases), overwrite=args.overwrite)
     summary = {
         "build": build_summary,
         "retrieval_jaccard": jaccard,
@@ -393,7 +393,7 @@ def main():
         "bm25_failure_analysis": build_failure_analysis(cases, bm25),
         "warning": "Turn-level evidence retrieval only. Labels are benchmark has_answer flags; this is not answer generation or semantic correctness. Metrics are averaged over eligible answerable questions.",
     }
-    write_private_json(args.output_summary, summary)
+    write_private_json(args.output_summary, summary, overwrite=args.overwrite)
     print(json.dumps({"build": build_summary, "retrieval_jaccard": jaccard["metrics"],
                       "retrieval_bm25": bm25["metrics"],
                       "retrieval_rrf_bm25_jaccard": rrf["metrics"],
