@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -37,8 +38,11 @@ def main():
     )
     args = parser.parse_args()
 
-    if args.steps < 1 or args.batch_size < 1:
-        parser.error("steps and batch-size must be positive")
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
     if not args.seeds or len(set(args.seeds)) != len(args.seeds):
         parser.error("seeds must be non-empty and unique")
 
