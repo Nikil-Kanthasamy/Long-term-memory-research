@@ -51,6 +51,38 @@ class PrivateOutputTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(list(path.parent.glob(".*.tmp")), [])
 
+    def test_atomic_writer_no_clobber_preserves_existing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "existing.txt"
+            path.write_text("preserve", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_private_text(path, "replacement", overwrite=False)
+            self.assertEqual(path.read_text(encoding="utf-8"), "preserve")
+
+    def test_atomic_writer_no_clobber_rejects_dangling_symlink(self):
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "output.txt"
+            missing = root / "missing.txt"
+            try:
+                path.symlink_to(missing)
+            except OSError:
+                self.skipTest("symlink creation not permitted")
+            with self.assertRaises(FileExistsError):
+                write_private_text(path, "replacement", overwrite=False)
+            self.assertTrue(path.is_symlink())
+            self.assertFalse(missing.exists())
+
+    def test_json_writer_no_clobber_preserves_existing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "existing.json"
+            path.write_text('{"keep": true}', encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_private_json(path, {"replace": True}, overwrite=False)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"keep": True})
+
     def test_private_json_writer_is_atomic_and_restricts_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nested" / "private-report.json"
