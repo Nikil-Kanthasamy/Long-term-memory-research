@@ -66,6 +66,26 @@ class PragmaSessionRetrievalTests(unittest.TestCase):
         )
         self.assertEqual(cases[0]["question_type"], "event-align")
 
+    def test_evidence_indices_reject_boolean_fractional_string_and_duplicates(self):
+        for evidence in ([True], [0.5], ["0"], [-1], [0, 0]):
+            metadata = [{
+                "user_id": "user-a", "query_type": "type1",
+                "query": "What did I do?", "query_timestamp": "2025-05-04T00:00:00",
+                "evidence_session_index": evidence,
+            }]
+            with self.subTest(evidence=evidence):
+                cases, summary = build_pragma_cases(self.histories(), metadata)
+                self.assertEqual(cases, [])
+                self.assertEqual(
+                    summary["excluded_by_reason"]["invalid_session_index"], 1
+                )
+
+    def test_rejects_duplicate_user_question_type_identity(self):
+        metadata = self.metadata()
+        duplicate = [metadata[0], dict(metadata[0])]
+        with self.assertRaisesRegex(ValueError, "Duplicate PRAGMA question identity"):
+            build_pragma_cases(self.histories(), duplicate)
+
     def test_rejects_gold_evidence_after_query_time(self):
         metadata = [{
             "user_id": "user-a",
