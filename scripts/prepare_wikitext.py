@@ -40,7 +40,7 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
         lines = [row["text"] for row in dataset[split] if row["text"].strip()]
         content = "\n".join(lines) + "\n"
         path = output / f"{split}.txt"
-        write_private_text(path, content)
+        write_private_text(path, content, overwrite=overwrite)
         raw = content.encode("utf-8")
         split_files[split] = {
             "file": path.name,
@@ -69,6 +69,7 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
     write_private_text(
         output / "PROVENANCE.json",
         json.dumps(provenance, indent=2, sort_keys=True) + "\n",
+        overwrite=overwrite,
     )
     text = (
         f"Dataset: {DATASET_ID}, configuration {DATASET_CONFIG}\n"
@@ -84,7 +85,7 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
             f"{split}.txt SHA-256: {record['sha256']} "
             f"({record['bytes']} bytes; {record['non_empty_lines']} non-empty lines)\n"
         )
-    write_private_text(output / "PROVENANCE.txt", text)
+    write_private_text(output / "PROVENANCE.txt", text, overwrite=overwrite)
     return provenance
 
 
