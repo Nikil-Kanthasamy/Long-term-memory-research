@@ -273,12 +273,31 @@ def main():
     args = parser.parse_args()
     source_path = Path(args.jsonl)
     export_manifest_path = Path(args.export_manifest) if args.export_manifest else Path(str(source_path) + ".manifest.json")
+    destination = Path(args.output)
+    manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
+    named_paths = [
+        ("source JSONL", source_path),
+        ("export manifest", export_manifest_path),
+        ("prepared output", destination),
+        ("prepared manifest output", manifest_output),
+    ]
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(f"{label} must refer to a different file than {previous_label}")
+        resolved.append((label, original, path))
     export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
     source_rows = read_jsonl(source_path)
     if len(source_rows) != export_manifest["exported_rows"]:
         raise ValueError("export manifest row count does not match source JSONL")
     records = prepare_rows(source_rows, args.split, args.chunk_size)
-    destination = Path(args.output)
     rendered = "".join(
         json.dumps(record, ensure_ascii=False) + "\n" for record in records
     )
@@ -299,7 +318,6 @@ def main():
         "prepared_contexts": len(records),
         "prepared_questions": sum(len(record["qa_pairs"]) for record in records),
     }
-    manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
     write_private_text(
         manifest_output, json.dumps(prepared_manifest, indent=2, sort_keys=True) + "\n"
     )
