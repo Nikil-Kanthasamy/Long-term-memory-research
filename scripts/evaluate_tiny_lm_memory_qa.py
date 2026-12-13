@@ -266,7 +266,7 @@ def main():
         parser.error("max-new-tokens must be positive")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = load_checkpoint(\1)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint)
     temporary = tempfile.TemporaryDirectory() if not args.database else None
