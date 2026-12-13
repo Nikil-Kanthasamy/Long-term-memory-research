@@ -216,6 +216,18 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in hybrid], [memory_id])
         self.assertEqual(hybrid[0]["score"], lexical[0]["score"])
 
+    def test_hybrid_retrieval_falls_back_when_embedding_dimensions_differ(self):
+        self.store.add_memory(
+            "alice", "Tomato plants need water", importance=0.4,
+            embedding=[1.0, 0.0, 0.0], embedding_model="model-a",
+        )
+        lexical = self.store.search("alice", "tomato plants", mode="lexical")
+        hybrid = self.store.search(
+            "alice", "tomato plants", query_embedding=[1.0, 0.0],
+            query_embedding_model="model-a", mode="hybrid",
+        )
+        self.assertEqual(hybrid[0]["score"], lexical[0]["score"])
+
     def test_legacy_embedding_without_model_identity_is_not_used_with_named_model(self):
         memory_id = self.store.add_memory(
             "alice", "Legacy vector fact", embedding=[1.0, 0.0]
