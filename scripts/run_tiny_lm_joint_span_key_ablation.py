@@ -1,5 +1,6 @@
 """Paired seed-matched ablation of joint-span memory-key representations."""
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -8,6 +9,15 @@ from pathlib import Path
 
 
 MODES = ("contextual", "token_embedding")
+
+
+def _input_fingerprint(path):
+    source = Path(path).expanduser()
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"sha256": digest.hexdigest(), "size_bytes": source.stat().st_size}
 
 
 def main():
@@ -117,6 +127,12 @@ def main():
             "no gold answer length; only memory-key representation differs"
         ),
         "seeds": args.seeds,
+        "inputs": {
+            "training_data": _input_fingerprint(args.input),
+            "base_checkpoint": _input_fingerprint(args.checkpoint),
+            "evaluation_cases": _input_fingerprint(args.eval_cases),
+        },
+        "source_revision": os.getenv("GITHUB_SHA"),
         "steps": args.steps,
         "batch_size": args.batch_size,
         "learning_rate": args.learning_rate,
