@@ -119,7 +119,11 @@ def remember(store, user_id, text, embedding_fn=embed):
             continue
         try:
             vector = embedding_fn(content) if embedding_fn is not None else None
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Embedding unavailable for extracted memory; using lexical fallback (%s)",
+                type(exc).__name__,
+            )
             vector = None
         embedding_model = (
             setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
@@ -173,7 +177,11 @@ def retrieve(store, user_id, query, limit=5, include_superseded=False):
     _validate_limit(limit)
     try:
         vector = embed(query)
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "Query embedding unavailable; using lexical fallback (%s)",
+            type(exc).__name__,
+        )
         vector = None
     model = setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
     return store.search(
