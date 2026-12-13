@@ -212,6 +212,41 @@ class MemoryStoreTests(unittest.TestCase):
         )
         self.assertEqual(self.store.active_memories("bob")[0]["id"], bob)
 
+    def test_sqlite_triggers_enforce_same_user_provenance_and_supersession(self):
+        alice_turn = self.store.add_turn("alice", "Alice source")
+        bob_turn = self.store.add_turn("bob", "Bob source")
+        alice_memory = self.store.add_memory(
+            "alice", "Alice fact", source_turn_id=alice_turn
+        )
+        bob_memory = self.store.add_memory("bob", "Bob fact")
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET source_turn_id=? WHERE id=?",
+                    (bob_turn, alice_memory),
+                )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET supersedes_id=? WHERE id=?",
+                    (bob_memory, alice_memory),
+                )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memory_sources(memory_id,user_id,source_turn_id,created_at) "
+                    "VALUES(?,?,?,?)",
+                    (alice_memory, "alice", bob_turn, "2026-01-01T00:00:00+00:00"),
+                )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memory_sources(memory_id,user_id,source_turn_id,created_at) "
+                    "VALUES(?,?,?,?)",
+                    (999999, "alice", alice_turn, "2026-01-01T00:00:00+00:00"),
+                )
+
     def test_memory_source_turn_must_belong_to_same_user(self):
         alice_turn = self.store.add_turn("alice", "Alice private source")
         with self.assertRaisesRegex(ValueError, "source turn does not exist for this user"):
