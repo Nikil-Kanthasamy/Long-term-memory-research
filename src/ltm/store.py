@@ -124,7 +124,8 @@ class MemoryStore:
             if not {"id", "user_id", "text", "created_at"}.issubset(turn_columns):
                 raise ValueError("Database snapshot has an unsupported turns schema")
             legacy_memory_columns = {
-                "id", "user_id", "content", "status", "created_at", "updated_at"
+                "id", "user_id", "content", "source_turn_id", "status",
+                "created_at", "updated_at"
             }
             if not legacy_memory_columns.issubset(memory_columns):
                 raise ValueError("Database snapshot has an unsupported memories schema")
