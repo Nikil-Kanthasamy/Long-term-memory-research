@@ -1,7 +1,7 @@
 """Command-line interface for the memory research baseline."""
 import argparse
 from pathlib import Path
-from .config import db_path, load_env_file, top_k
+from .config import db_path, load_env_file, top_k, setting
 from .llm import generate
 from .memory import answer, remember, retrieve
 from .eval import evaluate_cases, load_cases
@@ -165,7 +165,10 @@ def main():
         )
     elif args.command == "evaluate":
         from .llm import embed
-        report = evaluate_cases(store, load_cases(args.dataset), args.user, args.mode, args.k, embed)
+        report = evaluate_cases(
+            store, load_cases(args.dataset), args.user, args.mode, args.k, embed,
+            embedding_model=setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
+        )
         rendered = __import__("json").dumps(report, indent=2)
         if args.output:
             write_private_text(args.output, rendered + "\n")
