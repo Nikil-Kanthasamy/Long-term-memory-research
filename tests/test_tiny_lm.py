@@ -31,6 +31,24 @@ class TinyLMCheckpointSecurityTests(unittest.TestCase):
 
 @unittest.skipUnless(TORCH_AVAILABLE, "optional PyTorch dependency is not installed")
 class TinyLanguageModelTests(unittest.TestCase):
+    def test_checkpoint_tokenizer_metadata_must_be_explicit_or_opted_into_legacy(self):
+        from src.ltm.tiny_lm import ByteTokenizer, tokenizer_from_checkpoint
+
+        self.assertIsInstance(
+            tokenizer_from_checkpoint({"tokenizer": "utf8-byte-v1"}),
+            ByteTokenizer,
+        )
+        with self.assertRaisesRegex(ValueError, "missing tokenizer metadata"):
+            tokenizer_from_checkpoint({"config": {}, "state_dict": {}})
+        self.assertIsInstance(
+            tokenizer_from_checkpoint(
+                {"config": {}, "state_dict": {}}, allow_legacy_missing=True
+            ),
+            ByteTokenizer,
+        )
+        with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
+            tokenizer_from_checkpoint({"tokenizer": {"type": "unknown"}})
+
     def test_tiny_lm_checkpoint_loads_with_weights_only_mode(self):
         import tempfile
         import torch
