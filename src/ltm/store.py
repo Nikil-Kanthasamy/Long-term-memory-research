@@ -769,9 +769,10 @@ class MemoryStore:
             if not isinstance(query_embedding_model, str) or not query_embedding_model.strip():
                 raise ValueError("query_embedding_model must be a non-empty string")
         query_terms = set(_terms(query))
-        as_of = _parse_aware_timestamp(as_of if as_of is not None else now(), "as_of")
+        explicit_as_of = as_of is not None
+        as_of = _parse_aware_timestamp(as_of if explicit_as_of else now(), "as_of")
         results = []
-        if include_superseded:
+        if include_superseded or explicit_as_of:
             with self.connect() as db:
                 rows = db.execute(
                     "SELECT * FROM memories WHERE user_id=? ORDER BY updated_at DESC",
@@ -791,7 +792,7 @@ class MemoryStore:
             )
             if row_valid_from is not None and row_valid_from > as_of:
                 continue
-            if not include_superseded and row_valid_until is not None and row_valid_until <= as_of:
+            if (not include_superseded or explicit_as_of) and row_valid_until is not None and row_valid_until <= as_of:
                 continue
             terms = set(_terms(row["content"]))
             lexical = len(query_terms & terms) / max(1, len(query_terms | terms))
