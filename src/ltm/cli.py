@@ -169,7 +169,12 @@ def main():
         rendered = __import__("json").dumps(report, indent=2)
         if args.output:
             write_private_text(args.output, rendered + "\n")
-        print(rendered)
+            print(
+                f"Saved evaluation report to {args.output} "
+                f"({report.get('cases', 0)} case(s); mode={args.mode}; k={args.k})."
+            )
+        else:
+            print(rendered)
     elif args.command == "content":
         import json
         from .content import create_content, revise_content, editorial_review, write_content
@@ -180,7 +185,7 @@ def main():
             if args.output: print(f"Saved content to {write_content(result['content'], args.output)}")
             else: print(result["content"])
             print(json.dumps({"content_type": result["content_type"], "topic": result["topic"],
-                "memory_count": result["memory_count"], "memory_ids": result["memory_ids"]}, indent=2))
+                "memory_count": result["memory_count"]}, indent=2))
             if args.review:
                 print("EDITORIAL REVIEW")
                 print(json.dumps(editorial_review(result["content"]), indent=2, ensure_ascii=False))
