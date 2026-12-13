@@ -1,13 +1,30 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.run_tiny_lm_joint_span_seeds import main as run_seed_sweep
+from scripts.run_tiny_lm_joint_span_seeds import (
+    _input_fingerprint, main as run_seed_sweep,
+)
 from scripts.run_tiny_lm_joint_span_key_ablation import main as run_key_ablation
 
 
 class TinyLMSweepOutputSafetyTests(unittest.TestCase):
+    def test_input_fingerprint_records_hash_and_size_without_copying_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "train.txt"
+            source.write_bytes(b"synthetic training data")
+            fingerprint = _input_fingerprint(source)
+            self.assertEqual(
+                fingerprint,
+                {
+                    "sha256": hashlib.sha256(b"synthetic training data").hexdigest(),
+                    "size_bytes": len(b"synthetic training data"),
+                },
+            )
+            self.assertNotIn("synthetic training data", str(fingerprint))
+
     def test_seed_sweep_rejects_duplicate_seeds_before_creating_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "sweep"
