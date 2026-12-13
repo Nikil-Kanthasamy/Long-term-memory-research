@@ -327,7 +327,6 @@ END;
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
-            """)
         # SQLite database files contain personal memory and conversation data.
         # Tighten existing and newly-created database permissions on POSIX.
         if os.name == "posix":
