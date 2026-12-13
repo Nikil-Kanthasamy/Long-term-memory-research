@@ -16,6 +16,24 @@ def _validate_positive_id(value, field):
     return value
 
 
+def _validate_embedding(value, field="embedding"):
+    """Require a finite, non-empty one-dimensional numeric vector."""
+    if not isinstance(value, (list, tuple)) or not value:
+        raise ValueError(f"{field} must be a non-empty list of finite numbers")
+    normalized = []
+    for index, component in enumerate(value):
+        if (
+            isinstance(component, bool)
+            or not isinstance(component, (int, float))
+            or not math.isfinite(component)
+        ):
+            raise ValueError(
+                f"{field}[{index}] must be a finite number"
+            )
+        normalized.append(float(component))
+    return normalized
+
+
 def _validate_unit_interval(value, field):
     """Validate finite numeric confidence/importance values in the closed unit interval."""
     if (
@@ -355,6 +373,7 @@ class MemoryStore:
         if supersedes_id is not None:
             supersedes_id = _validate_positive_id(supersedes_id, "supersedes_id")
         if embedding is not None:
+            embedding = _validate_embedding(embedding)
             if embedding_model is None:
                 embedding_model = "legacy-unspecified"
             if not isinstance(embedding_model, str) or not embedding_model.strip():
@@ -395,7 +414,16 @@ class MemoryStore:
                     AND lower(content)=lower(?)""", (user_id, content)).fetchone()
                 if old:
                     memory_id = int(old["id"])
-                    db.execute("UPDATE memories SET updated_at=? WHERE id=?", (timestamp, memory_id))
+                    if embedding is not None:
+                        db.execute(
+                            "UPDATE memories SET updated_at=?, embedding=?, embedding_model=? WHERE id=?",
+                            (timestamp, json.dumps(embedding), embedding_model, memory_id),
+                        )
+                    else:
+                        db.execute(
+                            "UPDATE memories SET updated_at=? WHERE id=?",
+                            (timestamp, memory_id),
+                        )
                     if source_turn_id is not None:
                         db.execute("""INSERT OR IGNORE INTO memory_sources
                             (memory_id, user_id, source_turn_id, created_at)
@@ -635,6 +663,7 @@ class MemoryStore:
         if mode == "semantic" and query_embedding is None:
             raise ValueError("semantic retrieval requires a query embedding")
         if query_embedding is not None:
+            query_embedding = _validate_embedding(query_embedding, "query_embedding")
             if query_embedding_model is None:
                 query_embedding_model = "legacy-unspecified"
             if not isinstance(query_embedding_model, str) or not query_embedding_model.strip():
