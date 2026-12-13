@@ -33,6 +33,18 @@ class PrivateOutputTests(unittest.TestCase):
             )
             self.assertEqual(output.read_text(encoding="utf-8"), "keep")
 
+    def test_output_path_validator_rejects_dangling_symlink_without_overwrite(self):
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report.json"
+            output.symlink_to(Path(directory) / "missing.json")
+            with self.assertRaisesRegex(FileExistsError, "already exists"):
+                validate_distinct_output_paths({}, {"report": output})
+            validate_distinct_output_paths(
+                {}, {"report": output}, overwrite=True
+            )
+
     def test_output_path_validator_rejects_output_output_aliases(self):
         with tempfile.TemporaryDirectory() as directory:
             first = Path(directory) / "report.json"
