@@ -264,12 +264,12 @@ def main():
     })
     output_checkpoint = Path(args.output_checkpoint)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    write_private_torch_checkpoint(payload, output_checkpoint)
+    write_private_torch_checkpoint(payload, output_checkpoint, overwrite=args.overwrite)
     print(f"Saved span-supervised checkpoint to {output_checkpoint}")
     if eval_cases:
         trained_metrics = evaluate(model, eval_cases, device, model.config.block_size)
         report = {"baseline_before_supervision": baseline_metrics, "after_span_supervision": trained_metrics}
-        write_private_json(args.output, report)
+        write_private_json(args.output, report, overwrite=args.overwrite)
         print("After span supervision: " + json.dumps({key: value for key, value in trained_metrics.items() if key != "per_case"}, indent=2))
 
 
