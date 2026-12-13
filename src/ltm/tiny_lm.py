@@ -187,6 +187,22 @@ class TinyLanguageModel(nn.Module):
         return model.to(map_location)
 
 
+def load_checkpoint(path, map_location="cpu"):
+    """Load tensor-and-primitive checkpoints without enabling pickle execution.
+
+    Checkpoints from the TinyLM scripts contain tensors and plain Python
+    containers/scalars only. Deliberately do not fall back to unrestricted
+    pickle loading when a checkpoint contains unsupported objects.
+    """
+    try:
+        return torch.load(path, map_location=map_location, weights_only=True)
+    except TypeError as error:
+        raise RuntimeError(
+            "This PyTorch version does not support safe weights-only checkpoint "
+            "loading; upgrade PyTorch rather than loading this file unsafely."
+        ) from error
+
+
 def tokenizer_from_checkpoint(checkpoint):
     """Restore the tokenizer recorded with a model checkpoint."""
     metadata = checkpoint.get("tokenizer", "utf8-byte-v1")
