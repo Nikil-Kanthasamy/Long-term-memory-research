@@ -1,5 +1,7 @@
+import concurrent.futures
 import json
 import os
+import threading
 import sqlite3
 import stat
 import tempfile
@@ -110,6 +112,25 @@ class MemoryStoreTests(unittest.TestCase):
         mode = stat.S_IMODE(Path(self.store.path).stat().st_mode)
         self.assertEqual(mode & 0o077, 0)
         self.assertEqual(mode & 0o700, 0o600)
+
+    def test_concurrent_store_initialization_serializes_schema_migrations(self):
+        path = Path(self.tmp.name) / "concurrent.sqlite3"
+        barrier = threading.Barrier(6)
+
+        def initialize():
+            barrier.wait(timeout=5)
+            return MemoryStore(str(path))
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+            stores = list(executor.map(lambda _: initialize(), range(6)))
+        self.assertEqual(len(stores), 6)
+        with sqlite3.connect(path) as db:
+            columns = {
+                row[1] for row in db.execute("PRAGMA table_info(memories)")
+            }
+        self.assertTrue({
+            "embedding_model", "valid_from", "valid_until", "supersedes_id"
+        }.issubset(columns))
 
     def test_additive_migration_upgrades_legacy_memories_table(self):
         legacy_path = Path(self.tmp.name) / "legacy.sqlite3"
