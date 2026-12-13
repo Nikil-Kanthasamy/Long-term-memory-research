@@ -134,7 +134,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             }
             write_private_text(
                 reviewer_briefs_dir / f"{blind_id}.json",
-                json.dumps(brief, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps(brief, ensure_ascii=False, indent=2) + "\n",
             )
             final_content = result["content"]
             record = {
