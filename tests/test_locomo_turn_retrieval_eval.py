@@ -1,8 +1,12 @@
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 from scripts.build_locomo_turn_retrieval_eval import (
     build_locomo_cases,
     paired_summary,
+    main,
 )
 from scripts.build_longmemeval_turn_retrieval_eval import (
     BM25_ABLATION_STOPWORDS,
@@ -41,6 +45,18 @@ class LoCoMoRetrievalTests(unittest.TestCase):
                  "evidence": ["D2:1"], "category": 2},
             ],
         }]
+
+    def test_builder_rejects_output_aliasing_input_dataset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "locomo.json"
+            source.write_text("[]", encoding="utf-8")
+            with patch("sys.argv", [
+                "build_locomo_turn_retrieval_eval",
+                "--input", str(source), "--output", str(source),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(source.read_text(encoding="utf-8"), "[]")
 
     def test_builder_rejects_non_object_and_duplicate_sample_rows(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
