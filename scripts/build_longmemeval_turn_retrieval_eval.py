@@ -24,10 +24,25 @@ def terms(text):
 
 
 def build_turn_cases(dataset):
+    if not isinstance(dataset, list):
+        raise ValueError("LongMemEval dataset must be a JSON array")
     cases, skipped = [], Counter()
     abstentions = 0
-    for item in dataset:
-        qid = str(item.get("question_id", ""))
+    seen_question_ids = set()
+    for row_number, item in enumerate(dataset, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"dataset row {row_number}: expected an object")
+        raw_qid = item.get("question_id")
+        if (
+            isinstance(raw_qid, bool)
+            or not isinstance(raw_qid, (str, int))
+            or not str(raw_qid).strip()
+        ):
+            raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string or integer")
+        qid = str(raw_qid).strip()
+        if qid in seen_question_ids:
+            raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
+        seen_question_ids.add(qid)
         question = item.get("question")
         if qid.endswith("_abs"):
             abstentions += 1
@@ -40,8 +55,19 @@ def build_turn_cases(dataset):
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
             skipped["invalid_session_alignment"] += 1
             continue
+        normalized_session_ids = [
+            str(session_id).strip()
+            for session_id in session_ids
+            if not isinstance(session_id, bool) and isinstance(session_id, (str, int))
+        ]
+        if (
+            len(normalized_session_ids) != len(session_ids)
+            or any(not session_id for session_id in normalized_session_ids)
+            or len(set(normalized_session_ids)) != len(normalized_session_ids)
+        ):
+            raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
         turns = []
-        for session_index, (session_id, session) in enumerate(zip(session_ids, sessions)):
+        for session_index, (session_id, session) in enumerate(zip(normalized_session_ids, sessions)):
             if not isinstance(session, list):
                 continue
             for turn_index, turn in enumerate(session):
@@ -52,7 +78,7 @@ def build_turn_cases(dataset):
                     continue
                 turns.append({
                     "turn_id": f"{session_index}:{turn_index}",
-                    "session_id": str(session_id),
+                    "session_id": session_id,
                     "session_index": session_index,
                     "turn_index": turn_index,
                     "role": str(turn.get("role", "unknown")),
