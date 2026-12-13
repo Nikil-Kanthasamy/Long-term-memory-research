@@ -17,6 +17,12 @@ directly comparable.
 | LoCoMo, turn | 1,531 questions; 10 conversation clusters | BM25 | hit@10 0.536 | Broad stopword ablation +0.0418 hit@10 (cluster-bootstrap 95% CI 0.0268–0.0556); selective ablation unclear |
 | PRAGMA, session | 400 questions; 100 users | BM25 | hit@1 0.735; hit@5 0.963; hit@10 0.995; MRR 0.842 | BM25+Jaccard RRF improved recall@10 by 0.0905 (user-bootstrap 95% CI 0.0785–0.1023) and MRR by 0.0466 (0.0244–0.0692) |
 
+For the session-ranking results below, `hit@k` is question-level hit rate:
+the fraction of questions with at least one relevant evidence session in the
+top-k results. It is not conventional recall over all gold evidence sessions.
+Turn-level evidence recall and PRAGMA evidence-set recall retain their distinct
+definitions.
+
 ## LongMemEval S
 
 - Session-level BM25: hit@1 0.8702, hit@5 0.9144, reciprocal rank 0.9075.
