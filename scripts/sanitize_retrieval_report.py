@@ -160,12 +160,20 @@ def main():
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    report = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    source = Path(args.input).expanduser()
+    destination = Path(args.output).expanduser()
+    source_resolved = source.resolve()
+    destination_resolved = destination.resolve()
+    aliases = source_resolved == destination_resolved
+    if source.exists() and destination.exists():
+        aliases = aliases or source.samefile(destination)
+    if aliases:
+        parser.error("--output must refer to a different file than --input")
+    report = json.loads(source.read_text(encoding="utf-8"))
     safe = sanitize_document(report)
-    destination = Path(args.output)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(safe, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({"output": str(destination), "top_level_fields": sorted(safe)}, indent=2))
+    from src.ltm.secure_io import write_private_text
+    write_private_text(destination, json.dumps(safe, indent=2, sort_keys=True) + "\n")
+    print("Sanitized aggregate-only report written.")
 
 
 if __name__ == "__main__":
