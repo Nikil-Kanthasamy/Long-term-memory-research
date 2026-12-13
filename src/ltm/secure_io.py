@@ -5,6 +5,40 @@ import tempfile
 from pathlib import Path
 
 
+def validate_distinct_output_paths(inputs, outputs, overwrite=False):
+    """Reject output aliases to inputs/each other and implicit replacement."""
+    normalized_inputs = {
+        label: Path(path).expanduser() for label, path in inputs.items()
+    }
+    normalized_outputs = {
+        label: Path(path).expanduser() for label, path in outputs.items()
+    }
+    resolved_outputs = {}
+    for label, output in normalized_outputs.items():
+        resolved = output.resolve()
+        for previous_label, previous in resolved_outputs.items():
+            previous_path = normalized_outputs[previous_label]
+            if resolved == previous or (
+                output.exists() and previous_path.exists()
+                and output.samefile(previous_path)
+            ):
+                raise ValueError(
+                    f"output paths {label!r} and {previous_label!r} refer to the same file"
+                )
+        resolved_outputs[label] = resolved
+        for input_label, source in normalized_inputs.items():
+            if resolved == source.resolve() or (
+                output.exists() and source.exists() and output.samefile(source)
+            ):
+                raise ValueError(
+                    f"output {label!r} aliases input {input_label!r}"
+                )
+        if output.exists() and not overwrite:
+            raise FileExistsError(
+                f"output {label!r} already exists; pass overwrite=True to replace it"
+            )
+
+
 def write_private_text(path, text):
     """Atomically write UTF-8 text with owner-only permissions on POSIX."""
     destination = Path(path)
