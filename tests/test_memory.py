@@ -25,6 +25,28 @@ class RememberFailureTests(unittest.TestCase):
         self.assertEqual(len(turns), 1)
         self.assertIn("raw turn retained", captured.output[0])
 
+    def test_extracted_memory_batch_rolls_back_all_rows_on_late_validation_error(self):
+        candidates = [
+            {
+                "content": "First valid extracted fact", "category": "fact",
+                "importance": 0.5, "confidence": 0.8, "supersedes_id": None,
+            },
+            {
+                "content": "Second invalid extracted fact", "category": "fact",
+                "importance": float("nan"), "confidence": 0.8, "supersedes_id": None,
+            },
+        ]
+        with patch("src.ltm.memory.extract_memories", return_value=candidates):
+            with self.assertRaisesRegex(ValueError, "importance"):
+                remember(
+                    self.store, "alice", "Two facts in one turn",
+                    embedding_fn=None,
+                )
+        self.assertEqual(self.store.active_memories("alice"), [])
+        self.assertEqual(
+            len(self.store.search_turns("alice", "Two facts", limit=5)), 1
+        )
+
     def test_retrieve_rejects_invalid_limits_before_embedding(self):
         for limit in (0, -1, True, 1.5, "2"):
             with self.subTest(limit=limit):
