@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.ltm.memory import answer, extract_memories, remember
+from src.ltm.memory import (
+    answer, extract_memories, is_historical_question, remember, retrieve,
+)
 from src.ltm.store import MemoryStore
 
 
@@ -46,6 +48,25 @@ class RememberFailureTests(unittest.TestCase):
         self.assertEqual(
             len(self.store.search_turns("alice", "Two facts", limit=5)), 1
         )
+
+    def test_core_retrieval_includes_superseded_memories_for_historical_questions(self):
+        old_id = self.store.add_memory("alice", "My job was analyst")
+        self.store.add_memory(
+            "alice", "My job is manager", supersedes_id=old_id
+        )
+        with patch("src.ltm.memory.embed", return_value=None):
+            historical = retrieve(
+                self.store, "alice", "What was my job before?", include_superseded=True
+            )
+            current = retrieve(self.store, "alice", "What is my job now?")
+        self.assertIn("My job was analyst", [row["content"] for row in historical])
+        self.assertNotIn("My job was analyst", [row["content"] for row in current])
+
+    def test_core_historical_query_detection_avoids_generic_what_was_false_positive(self):
+        self.assertTrue(is_historical_question("What was my job before the promotion?"))
+        self.assertTrue(is_historical_question("What did I use previously?"))
+        self.assertFalse(is_historical_question("What was my current job?"))
+        self.assertFalse(is_historical_question("What is my job now?"))
 
     def test_retrieve_rejects_invalid_limits_before_embedding(self):
         for limit in (0, -1, True, 1.5, "2"):
