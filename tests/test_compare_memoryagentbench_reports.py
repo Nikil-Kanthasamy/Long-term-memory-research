@@ -1,12 +1,15 @@
 import copy
+import json
 import sys
+import tempfile
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from compare_memoryagentbench_reports import (
     IncompatibleReportsError, compatibility_signature, compare_reports,
-    compare_paired_score_artifacts,
+    compare_paired_score_artifacts, main,
 )
 
 
@@ -77,6 +80,33 @@ def make_report():
 
 
 class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
+    def test_comparison_output_cannot_overwrite_report_or_paired_sidecar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            left = root / "left.json"
+            right = root / "right.json"
+            left_sidecar = root / "left-paired.json"
+            right_sidecar = root / "right-paired.json"
+            for path in (left, right, left_sidecar, right_sidecar):
+                path.write_text("{}", encoding="utf-8")
+            for output, args in (
+                (left, []),
+                (left_sidecar, [
+                    "--left-paired-scores", str(left_sidecar),
+                    "--right-paired-scores", str(right_sidecar),
+                ]),
+            ):
+                with self.subTest(output=output):
+                    before = output.read_text(encoding="utf-8")
+                    with patch("sys.argv", [
+                        "compare_memoryagentbench_reports",
+                        "--left", str(left), "--right", str(right),
+                        "--output", str(output), *args,
+                    ]):
+                        with self.assertRaises(SystemExit):
+                            main()
+                    self.assertEqual(output.read_text(encoding="utf-8"), before)
+
     def test_matching_complete_reports_compare_with_descriptive_deltas(self):
         left = make_report()
         right = copy.deepcopy(left)
