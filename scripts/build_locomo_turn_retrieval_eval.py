@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 try:
     from scripts.build_longmemeval_turn_retrieval_eval import (
@@ -243,13 +243,14 @@ def main():
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the output report")
     args = parser.parse_args()
-    source = Path(args.input).expanduser()
-    destination = Path(args.output).expanduser()
-    same_path = source.resolve() == destination.resolve()
-    same_file = source.exists() and destination.exists() and source.samefile(destination)
-    if same_path or same_file:
-        parser.error("--output must refer to a different file than --input")
+    try:
+        validate_distinct_output_paths(
+            {"input": args.input}, {"output": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
