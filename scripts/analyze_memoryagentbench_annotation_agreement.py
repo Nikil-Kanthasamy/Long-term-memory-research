@@ -21,6 +21,7 @@ from evaluate_memoryagentbench_evidence import (  # noqa: E402
     _identity,
     read_jsonl,
     validate_annotations,
+    build_prepared_index,
 )
 from src.ltm.secure_io import write_private_json  # noqa: E402
 
@@ -150,8 +151,9 @@ def analyze_agreement(
     annotator_a_rows,
     annotator_b_rows,
     dataset_revision=PINNED_DATASET_REVISION,
+    allow_partial_coverage=False,
 ):
-    """Validate two independent annotation files and return aggregate agreement."""
+    """Validate independent annotations and report coverage against all prepared questions."""
     annotator_a, guideline_a = _reviewer_metadata(annotator_a_rows, "annotator A")
     annotator_b, guideline_b = _reviewer_metadata(annotator_b_rows, "annotator B")
     if annotator_a == annotator_b:
@@ -166,6 +168,14 @@ def analyze_agreement(
     if a_by_key.keys() != b_by_key.keys():
         raise ValueError("annotators must label exactly the same QA identities")
 
+    prepared_keys = set(build_prepared_index(prepared_rows))
+    annotated_keys = set(a_by_key)
+    unannotated_keys = prepared_keys - annotated_keys
+    if unannotated_keys and not allow_partial_coverage:
+        raise ValueError(
+            "annotators must cover every prepared QA identity; "
+            "use allow_partial_coverage only for explicitly partial pilot analysis"
+        )
     keys = sorted(a_by_key)
     unresolved = [
         key for key in keys
@@ -223,7 +233,13 @@ def analyze_agreement(
     return {
         "dataset_revision": dataset_revision,
         "guideline_version": guideline_a,
+        "prepared_questions": len(prepared_keys),
         "questions_labeled_by_both": len(keys),
+        "unannotated_questions": len(unannotated_keys),
+        "annotation_coverage_fraction": (
+            len(keys) / len(prepared_keys) if prepared_keys else 0.0
+        ),
+        "partial_coverage_allowed": bool(allow_partial_coverage),
         "resolved_questions": len(resolved),
         "pairs_requiring_adjudication": len(unresolved),
         "answerability": {
@@ -265,6 +281,10 @@ def main():
     parser.add_argument("--annotator-b", required=True, help="local JSONL for reviewer B")
     parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
     parser.add_argument("--output", required=True, help="aggregate JSON report")
+    parser.add_argument(
+        "--allow-partial-coverage", action="store_true",
+        help="explicitly allow pilot agreement on a subset of prepared QA identities",
+    )
     args = parser.parse_args()
 
     prepared = read_jsonl(args.prepared)
