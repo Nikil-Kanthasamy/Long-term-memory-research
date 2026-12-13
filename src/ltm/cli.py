@@ -1,11 +1,27 @@
 """Command-line interface for the memory research baseline."""
 import argparse
+from pathlib import Path
 from .config import db_path, load_env_file, top_k
 from .llm import generate
 from .memory import answer, remember, retrieve
 from .eval import evaluate_cases, load_cases
 from .store import MemoryStore
 from .secure_io import write_private_text
+
+
+def _reject_path_aliases(parser, named_paths):
+    """Reject output paths that resolve to any input or other output path."""
+    resolved = {}
+    for label, value in named_paths:
+        if value is None:
+            continue
+        path = Path(value).expanduser().resolve()
+        previous = resolved.get(path)
+        if previous is not None:
+            parser.error(
+                f"--{label} must refer to a different file than --{previous}"
+            )
+        resolved[path] = label
 
 
 def main():
@@ -65,7 +81,27 @@ def main():
     content_rate.add_argument("--bootstrap-seed", type=int, default=2026)
     content_rate.add_argument("--adjudications", help="Optional separate adjudication CSV; never overwrites original ratings")
     args = parser.parse_args()
-    store = None if args.command in {"longmemeval", "restore"} else MemoryStore(db_path())
+
+    # Validate irreversible-operation confirmation before constructing the
+    # store: initialization can create a database or run schema migrations.
+    if args.command == "forget-user" and args.confirm_user != args.user:
+        parser.error("--confirm-user must exactly match --user")
+
+    # Refuse path aliases before any command opens storage or writes output.
+    if args.command == "evaluate":
+        _reject_path_aliases(parser, [("dataset", args.dataset), ("output", args.output)])
+    elif args.command == "longmemeval":
+        _reject_path_aliases(parser, [
+            ("dataset", args.dataset), ("output", args.output),
+            ("predictions", args.predictions),
+        ])
+    elif args.command == "content" and args.content_action == "rate":
+        _reject_path_aliases(parser, [
+            ("ratings", args.ratings), ("manifest", args.manifest),
+            ("output", args.output), ("adjudications", args.adjudications),
+        ])
+
+    store = None if args.command in {"longmemeval", "restore", "backup"} else MemoryStore(db_path())
     if args.command == "add":
         turn, count = remember(store, args.user, args.text); print(f"Saved turn {turn}; extracted {count} memory item(s).")
     elif args.command == "search":
@@ -99,8 +135,6 @@ def main():
               if store.delete_turn(args.user, args.turn_id)
               else "Conversation turn not found.")
     elif args.command == "forget-user":
-        if args.confirm_user != args.user:
-            parser.error("--confirm-user must exactly match --user")
         result = store.delete_user_data(args.user)
         print("Local user data erased: " + __import__("json").dumps(result))
     elif args.command == "history":
@@ -110,7 +144,13 @@ def main():
         for item in store.memory_history(args.user, args.memory_id):
             print(f"[{item['id']}] {item['status']} | {item['created_at']} | {item['content']}")
     elif args.command == "backup":
-        print(f"Database backup created: {store.backup(args.output, overwrite=args.force)}")
+        database_path = Path(db_path())
+        if not database_path.is_file():
+            raise FileNotFoundError(
+                f"Cannot back up missing database: {database_path}"
+            )
+        backup_store = MemoryStore(str(database_path))
+        print(f"Database backup created: {backup_store.backup(args.output, overwrite=args.force)}")
     elif args.command == "restore":
         print(
             "Database restored: "
