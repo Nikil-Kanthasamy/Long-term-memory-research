@@ -148,7 +148,7 @@ def select_condition_context(condition, question, chunks, top_k=5,
 
 def _untrusted_json(value):
     """Serialize untrusted benchmark text without allowing delimiter injection."""
-    return json.dumps(value, ensure_ascii=False).replace("<", r"\\u003c").replace(">", r"\\u003e")
+    return json.dumps(value, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")
 
 
 def build_reader_prompt(question, selected_chunks):
