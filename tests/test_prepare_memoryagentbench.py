@@ -28,6 +28,21 @@ def row(source, context, questions, answers):
 
 
 class MemoryAgentBenchPreparationTests(unittest.TestCase):
+    def test_prepare_cli_rejects_output_aliasing_source_export(self):
+        from unittest.mock import patch
+        from prepare_memoryagentbench import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            source.write_text("keep source\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "prepare_memoryagentbench", str(source),
+                "--split", "Accurate_Retrieval", "--output", str(source),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(source.read_text(encoding="utf-8"), "keep source\\n")
+
     def test_prepare_rows_rejects_non_object_rows_and_metadata(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
             prepare_rows(["not-an-object"], "Accurate_Retrieval")
