@@ -390,7 +390,7 @@ def main():
         }
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(destination, report)
+    write_private_json(destination, report, overwrite=args.overwrite)
     print(json.dumps(report, indent=2))
 
 
