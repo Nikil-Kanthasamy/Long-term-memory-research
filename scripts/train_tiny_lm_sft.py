@@ -16,7 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+)
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
@@ -96,7 +98,19 @@ def main():
         "--legacy-byte-tokenizer", action="store_true",
         help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
     )
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace an existing output checkpoint",
+    )
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {"training data": args.input, "base checkpoint": args.checkpoint},
+            {"output checkpoint": args.output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.steps < 1 or args.batch_size < 1:
         parser.error("steps and batch-size must be positive")
     random.seed(args.seed)
