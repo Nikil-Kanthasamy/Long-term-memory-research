@@ -12,6 +12,24 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_sqlite_rejects_unknown_memory_status_values(self):
+        memory_id = self.store.add_memory("alice", "Known fact")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "memory status"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET status='archived' WHERE id=?",
+                    (memory_id,),
+                )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "memory status"):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memories(user_id,content,category,importance,confidence,"
+                    "status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                    ("alice", "Unknown state", "fact", 0.5, 0.7, "deleted",
+                     "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+                )
+        self.assertEqual(self.store.active_memories("alice")[0]["content"], "Known fact")
+
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
         turn_id = self.store.add_turn("alice", "Source turn")
         memory_id = self.store.add_memory(
