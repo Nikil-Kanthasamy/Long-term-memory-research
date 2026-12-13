@@ -1511,7 +1511,6 @@ def main():
             f"extraction checkpoint already exists at {extraction_state_dir}; "
             "use --resume with the original prepared input or choose a new output path"
         )
-    resolve_pending_request(pending_path, completed_keys)
     load_env_file()
     model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     resume_configuration = build_resume_lock_configuration(
@@ -1531,6 +1530,7 @@ def main():
             prediction_path=destination, rows=existing,
             extraction_checkpoint=candidate["execution"]["extraction_checkpoint"],
         )
+    resolve_pending_request(pending_path, completed_keys)
     destination.parent.mkdir(parents=True, exist_ok=True)
     new_predictions = []
 
