@@ -126,19 +126,34 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                 "answers": pair["answers"],
             }
 
+    if not gold:
+        raise ValueError(
+            "prepared benchmark contains no questions; cannot score an empty evaluation"
+        )
+
     predictions = defaultdict(dict)
     token_estimates = defaultdict(list)
     token_estimates_missing = defaultdict(int)
     for row_number, row in enumerate(prediction_rows, start=1):
         try:
             split = row["split"]
-            context_index = int(row["context_index"])
-            question_index = int(row["question_index"])
+            context_index = row["context_index"]
+            question_index = row["question_index"]
             raw_condition = row["condition"]
             prediction = row["prediction"]
             source = row.get("source")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"prediction row {row_number}: invalid fields") from exc
+        if (
+            isinstance(context_index, bool) or not isinstance(context_index, int)
+            or context_index < 0
+            or isinstance(question_index, bool) or not isinstance(question_index, int)
+            or question_index < 0
+        ):
+            raise ValueError(
+                f"prediction row {row_number}: context_index and question_index "
+                "must be non-negative integers"
+            )
         candidates = [
             candidate for candidate in gold
             if candidate[0] == split
