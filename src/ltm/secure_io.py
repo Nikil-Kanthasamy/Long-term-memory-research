@@ -34,7 +34,7 @@ def validate_distinct_output_paths(inputs, outputs, overwrite=False):
                 raise ValueError(
                     f"output {label!r} aliases input {input_label!r}"
                 )
-        if output.exists() and not overwrite:
+        if os.path.lexists(output) and not overwrite:
             raise FileExistsError(
                 f"output {label!r} already exists; pass overwrite=True to replace it"
             )
