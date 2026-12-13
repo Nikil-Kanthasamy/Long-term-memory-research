@@ -56,11 +56,11 @@ class RetrievalEvaluationTests(unittest.TestCase):
         self.assertEqual(self.store.search("alice", "quantum computing", mode="lexical"), [])
 
     def test_evaluation_aggregates_exclude_cases_without_gold_evidence(self):
-        self.store.add_memory("alice", "Uses PyTorch for vision training")
+        memory_id = self.store.add_memory("alice", "Uses PyTorch for vision training")
         report = evaluate_cases(
             self.store,
             [
-                {"query": "Which framework is used for vision training?", "relevant_memory_ids": [1]},
+                {"query": "PyTorch vision training", "relevant_memory_ids": [memory_id]},
                 {"query": "Unannotated question", "relevant_memory_ids": []},
             ],
             user_id="alice", mode="lexical", k=1,
