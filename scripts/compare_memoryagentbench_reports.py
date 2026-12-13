@@ -428,6 +428,29 @@ def main():
         help="allow different bootstrap seeds/resample counts; point estimates only",
     )
     args = parser.parse_args()
+    named_paths = [
+        ("left report input", Path(args.left)),
+        ("right report input", Path(args.right)),
+        ("comparison output", Path(args.output)),
+    ]
+    if args.left_paired_scores:
+        named_paths.append(("left paired-score input", Path(args.left_paired_scores)))
+    if args.right_paired_scores:
+        named_paths.append(("right paired-score input", Path(args.right_paired_scores)))
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(
+                    f"{label} must refer to a different file than {previous_label}"
+                )
+        resolved.append((label, original, path))
     try:
         left = json.loads(Path(args.left).read_text(encoding="utf-8"))
         right = json.loads(Path(args.right).read_text(encoding="utf-8"))
