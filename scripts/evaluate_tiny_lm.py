@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.tiny_lm import TinyLanguageModel, tokenizer_from_checkpoint, load_checkpoint
+from src.ltm.tiny_lm_eval_utils import byte_cross_entropy_metric, iter_next_token_windows
 
 
 def main():
@@ -35,16 +36,16 @@ def main():
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     tokens = torch.tensor(tokenizer.encode(raw.decode("utf-8", errors="replace")), dtype=torch.long)
     block = model.config.block_size
-    if len(tokens) <= block:
-        parser.error("evaluation file must contain more bytes than model block_size")
+    if len(tokens) < 2:
+        parser.error("evaluation file must contain at least two tokens")
 
     weighted_loss = 0.0
     token_count = 0
     model.eval()
     with torch.no_grad():
-        for start in range(0, len(tokens) - block, block):
-            x = tokens[start:start + block].unsqueeze(0).to(device)
-            y = tokens[start + 1:start + block + 1].unsqueeze(0).to(device)
+        for start, end in iter_next_token_windows(len(tokens), block):
+            x = tokens[start:end].unsqueeze(0).to(device)
+            y = tokens[start + 1:end + 1].unsqueeze(0).to(device)
             logits, _ = model(x)
             count = y.numel()
             loss = F.cross_entropy(logits.reshape(-1, model.config.vocab_size), y.reshape(-1), reduction="sum")
@@ -55,14 +56,26 @@ def main():
         perplexity = math.exp(mean_loss)
     except OverflowError:
         perplexity = None
+    tokenizer_metadata = checkpoint.get("tokenizer", "utf8-byte-v1")
+    per_byte = byte_cross_entropy_metric(
+        mean_loss, len(tokens), len(raw), tokenizer_metadata
+    )
+    tokenizer_name = (
+        tokenizer_metadata if isinstance(tokenizer_metadata, str)
+        else tokenizer_metadata.get("type")
+    )
     print(json.dumps({
         "checkpoint_step": checkpoint.get("step"),
         "evaluation_bytes": len(raw),
         "evaluated_next_tokens": token_count,
-        "tokenizer": checkpoint.get("tokenizer", "utf8-byte-v1") if isinstance(checkpoint.get("tokenizer"), str) else checkpoint["tokenizer"].get("type"),
+        "tokenizer": tokenizer_name,
         "mean_cross_entropy_nats_per_token": mean_loss,
         "perplexity_per_token": perplexity,
-        "mean_cross_entropy_nats_per_byte_approx": mean_loss * len(tokens) / len(raw),
+        "mean_cross_entropy_nats_per_byte_approx": per_byte,
+        "byte_metric_valid": per_byte is not None,
+        "byte_metric_note": (
+            "valid for the UTF-8 byte tokenizer only; null for BPE tokenizers"
+        ),
         "device": device,
     }, indent=2))
 
