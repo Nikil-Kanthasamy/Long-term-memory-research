@@ -768,17 +768,19 @@ END;
             if target is None:
                 return False
             db.execute(
-                "UPDATE memories SET supersedes_id=?, updated_at=? "
-                "WHERE user_id=? AND supersedes_id=?",
-                (target["supersedes_id"], now(), user_id, memory_id),
-            )
-            db.execute(
                 "DELETE FROM memory_sources WHERE user_id=? AND memory_id=?",
                 (user_id, memory_id),
             )
+            # Delete the intermediate node before re-parenting its children;
+            # the lineage trigger then sees no stale successor on the ancestor.
             db.execute(
                 "DELETE FROM memories WHERE user_id=? AND id=?",
                 (user_id, memory_id),
+            )
+            db.execute(
+                "UPDATE memories SET supersedes_id=?, updated_at=? "
+                "WHERE user_id=? AND supersedes_id=?",
+                (target["supersedes_id"], now(), user_id, memory_id),
             )
             return True
 
