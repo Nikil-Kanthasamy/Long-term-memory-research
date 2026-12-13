@@ -25,7 +25,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("--device cuda requested but CUDA is unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = load_checkpoint(\1)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     raw = Path(args.input).read_bytes()
     tokenizer = tokenizer_from_checkpoint(checkpoint)
