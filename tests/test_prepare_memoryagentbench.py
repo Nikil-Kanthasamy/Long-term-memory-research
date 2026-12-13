@@ -57,7 +57,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 "prepare_memoryagentbench.py", str(source),
                 "--split", "Accurate_Retrieval", "--output", str(destination),
             ]):
-                with self.assertRaises(FileExistsError):
+                with self.assertRaises(SystemExit):
                     main()
             self.assertEqual(destination.read_text(encoding="utf-8"), "preserve")
 
