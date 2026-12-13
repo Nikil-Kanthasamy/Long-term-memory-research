@@ -73,7 +73,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertNotIn("relevant_memories", safe)
         self.assertNotIn("irrelevant_memory", safe)
         self.assertNotIn("irrelevant_memories", safe)
-        self.assertNotIn("memory", safe["raw"])
+        self.assertNotIn("raw", safe)
 
     def test_drops_unknown_scalar_and_container_fields_by_default(self):
         report = {
