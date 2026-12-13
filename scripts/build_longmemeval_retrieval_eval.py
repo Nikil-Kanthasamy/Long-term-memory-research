@@ -45,9 +45,13 @@ def build_retrieval_cases(dataset):
         if not isinstance(item, dict):
             raise ValueError(f"dataset row {row_number}: expected an object")
         raw_qid = item.get("question_id")
-        if not isinstance(raw_qid, str) or not raw_qid.strip():
-            raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string")
-        qid = raw_qid.strip()
+        if (
+            isinstance(raw_qid, bool)
+            or not isinstance(raw_qid, (str, int))
+            or not str(raw_qid).strip()
+        ):
+            raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string or integer")
+        qid = str(raw_qid).strip()
         if qid in seen_question_ids:
             raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
         seen_question_ids.add(qid)
@@ -61,26 +65,37 @@ def build_retrieval_cases(dataset):
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
             skipped["invalid_session_alignment"] += 1
             continue
+        normalized_session_ids = [
+            str(sid).strip()
+            for sid in session_ids
+            if not isinstance(sid, bool) and isinstance(sid, (str, int))
+        ]
         if (
-            any(not isinstance(sid, str) or not sid.strip() for sid in session_ids)
-            or len({sid.strip() for sid in session_ids}) != len(session_ids)
+            len(normalized_session_ids) != len(session_ids)
+            or any(not sid for sid in normalized_session_ids)
+            or len(set(normalized_session_ids)) != len(normalized_session_ids)
         ):
             raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
         if not isinstance(evidence, list) or not evidence:
             skipped["missing_evidence_ids"] += 1
             continue
+        normalized_evidence_ids = [
+            str(sid).strip()
+            for sid in evidence
+            if not isinstance(sid, bool) and isinstance(sid, (str, int))
+        ]
         if (
-            any(not isinstance(sid, str) or not sid.strip() for sid in evidence)
-            or len({sid.strip() for sid in evidence}) != len(evidence)
+            len(normalized_evidence_ids) != len(evidence)
+            or any(not sid for sid in normalized_evidence_ids)
+            or len(set(normalized_evidence_ids)) != len(normalized_evidence_ids)
         ):
             skipped["invalid_evidence_ids"] += 1
             continue
-        evidence_ids = {sid.strip() for sid in evidence}
+        evidence_ids = set(normalized_evidence_ids)
         docs = []
-        for sid, session in zip(session_ids, sessions):
+        for normalized_sid, session in zip(normalized_session_ids, sessions):
             text = _session_text(session)
             if text:
-                normalized_sid = sid.strip()
                 docs.append({"session_id": normalized_sid, "text": text, "relevant": normalized_sid in evidence_ids})
         if not docs:
             skipped["no_nonempty_sessions"] += 1
