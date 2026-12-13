@@ -5,6 +5,7 @@ only to response bytes (and the final newline), never to prompt bytes.
 """
 import argparse
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -111,8 +112,11 @@ def main():
         )
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
-    if args.steps < 1 or args.batch_size < 1:
-        parser.error("steps and batch-size must be positive")
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     if args.device == "cuda" and not torch.cuda.is_available():
