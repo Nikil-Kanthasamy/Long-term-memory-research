@@ -63,7 +63,10 @@ def extract_memories(text, existing=None):
         content = item["content"]
         if not isinstance(content, str) or not content.strip():
             raise ValueError(f"Extractor item {index} content must be a non-empty string")
-        if item["category"] not in allowed_categories:
+        if (
+            not isinstance(item["category"], str)
+            or item["category"] not in allowed_categories
+        ):
             raise ValueError(f"Extractor item {index} has an unsupported category")
         for field in ("importance", "confidence"):
             value = item[field]
