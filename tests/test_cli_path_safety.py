@@ -1,5 +1,8 @@
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -7,6 +10,34 @@ from src.ltm.cli import main
 
 
 class CliPathSafetyTests(unittest.TestCase):
+    def test_evaluate_with_private_output_does_not_print_case_details(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "cases.json"
+            dataset.write_text("[]", encoding="utf-8")
+            output = Path(directory) / "private-report.json"
+            report = {
+                "mode": "hybrid", "k": 5, "cases": 1,
+                "metrics": {"recall_at_k": 1.0},
+                "results": [{"query": "PRIVATE_QUERY_TEXT", "retrieved_ids": [987654]}],
+            }
+            stdout = io.StringIO()
+            with patch("sys.argv", [
+                "ltm", "evaluate", "--user", "alice",
+                "--dataset", str(dataset), "--output", str(output),
+            ]), patch("src.ltm.cli.load_env_file"), \
+                 patch("src.ltm.cli.MemoryStore"), \
+                 patch("src.ltm.cli.load_cases", return_value=[]), \
+                 patch("src.ltm.cli.evaluate_cases", return_value=report), \
+                 patch("src.ltm.cli.write_private_text") as writer, \
+                 patch("src.ltm.cli.embed", create=True):
+                with redirect_stdout(stdout):
+                    main()
+            rendered = stdout.getvalue()
+            self.assertIn("Saved evaluation report", rendered)
+            self.assertNotIn("PRIVATE_QUERY_TEXT", rendered)
+            self.assertNotIn("987654", rendered)
+            self.assertEqual(json.loads(writer.call_args.args[1]), report)
+
     def test_evaluate_rejects_output_aliasing_dataset_before_store_creation(self):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "cases.json"
