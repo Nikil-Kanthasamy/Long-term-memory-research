@@ -13,7 +13,7 @@ class EnvironmentFilePermissionTests(unittest.TestCase):
         key = "LTM_TEST_PRIVATE_ENV_VALUE"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env"
-            path.write_text(f"{key}=private-value\\n", encoding="utf-8")
+            path.write_text(f"{key}=private-value\n", encoding="utf-8")
             path.chmod(0o600)
             with patch.dict(os.environ, {}, clear=False):
                 os.environ.pop(key, None)
@@ -26,7 +26,7 @@ class EnvironmentFilePermissionTests(unittest.TestCase):
         key = "LTM_TEST_UNSAFE_ENV_VALUE"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env"
-            path.write_text(f"{key}=must-not-load\\n", encoding="utf-8")
+            path.write_text(f"{key}=must-not-load\n", encoding="utf-8")
             path.chmod(0o644)
             with patch.dict(os.environ, {}, clear=False):
                 os.environ.pop(key, None)
