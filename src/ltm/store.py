@@ -696,19 +696,25 @@ class MemoryStore:
             terms = set(_terms(row["content"]))
             lexical = len(query_terms & terms) / max(1, len(query_terms | terms))
             semantic = 0.0
-            if (
+            semantic_available = (
                 query_embedding is not None
                 and row["embedding"] is not None
                 and row.get("embedding_model") == query_embedding_model
-            ):
+            )
+            if semantic_available:
                 try:
                     semantic = cosine(query_embedding, json.loads(row["embedding"]))
                 except (ValueError, TypeError):
-                    pass
+                    semantic_available = False
             if mode == "semantic":
-                score = semantic
+                score = semantic if semantic_available else 0.0
             elif mode == "hybrid":
-                score = 0.75 * semantic + 0.25 * lexical if query_embedding else lexical
+                # Do not penalize rows that lack a compatible stored vector:
+                # use their lexical score until a matching embedding is available.
+                score = (
+                    0.75 * semantic + 0.25 * lexical
+                    if semantic_available else lexical
+                )
             else:
                 score = lexical
             if score > 0:
