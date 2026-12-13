@@ -110,10 +110,11 @@ def remember(store, user_id, text, embedding_fn=embed):
             turn_id,
         )
         raise
-    saved = 0
+    records = []
     superseded_ids = set()
+    existing_ids = {memory["id"] for memory in existing}
     for item in candidates:
-        content = str(item["content"]).strip()
+        content = item["content"].strip()
         if not content:
             continue
         try:
@@ -125,25 +126,24 @@ def remember(store, user_id, text, embedding_fn=embed):
             if embedding_fn is embed else "custom"
         ) if vector is not None else None
         supersedes = item.get("supersedes_id")
+        if supersedes not in existing_ids or supersedes in superseded_ids:
+            supersedes = None
         if supersedes is not None:
-            try:
-                supersedes = int(supersedes)
-            except (TypeError, ValueError):
-                supersedes = None
-            if supersedes not in {m["id"] for m in existing} or supersedes in superseded_ids:
-                supersedes = None
-        try:
-            store.add_memory(user_id, content, str(item.get("category", "fact")),
-                _bounded(item.get("importance", 0.5)), _bounded(item.get("confidence", 0.7)),
-                vector, turn_id, valid_from=now(), supersedes_id=supersedes,
-                embedding_model=embedding_model)
-            if supersedes is not None:
-                superseded_ids.add(supersedes)
-            saved += 1
-        except ValueError:
-            # A stale or duplicate supersession must not discard other extracted facts.
-            continue
-    return turn_id, saved
+            superseded_ids.add(supersedes)
+        records.append({
+            "content": content,
+            "category": item["category"],
+            "importance": item["importance"],
+            "confidence": item["confidence"],
+            "embedding": vector,
+            "embedding_model": embedding_model,
+            "source_turn_id": turn_id,
+            "valid_from": now(),
+            "supersedes_id": supersedes,
+        })
+    # The store applies the complete extraction result in one SQLite transaction.
+    saved_ids = store.add_memories_batch(user_id, records)
+    return turn_id, len(saved_ids)
 
 def _validate_limit(limit):
     """Reject invalid result limits before any embedding/provider work."""
