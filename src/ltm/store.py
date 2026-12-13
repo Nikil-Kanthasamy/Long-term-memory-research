@@ -111,6 +111,12 @@ class MemoryStore:
                     SELECT 1 FROM memories
                     WHERE id=NEW.supersedes_id AND user_id=NEW.user_id
                 ))
+                OR EXISTS (
+                    SELECT 1 FROM memory_sources AS ms
+                    JOIN turns AS t ON t.id=ms.source_turn_id
+                    WHERE ms.memory_id=OLD.id
+                      AND (ms.user_id<>NEW.user_id OR t.user_id<>NEW.user_id)
+                )
             BEGIN
                 SELECT RAISE(ABORT, 'memory provenance and supersession must remain user-scoped');
             END;
