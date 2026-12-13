@@ -71,7 +71,8 @@ class MemoryStore:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
                 content TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'fact',
                 importance REAL NOT NULL DEFAULT 0.5, confidence REAL NOT NULL DEFAULT 0.7,
-                embedding TEXT, source_turn_id INTEGER, status TEXT NOT NULL DEFAULT 'active',
+                embedding TEXT, embedding_model TEXT, source_turn_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'active',
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS idx_mem_user_status ON memories(user_id,status);
             CREATE TABLE IF NOT EXISTS memory_sources (
@@ -93,6 +94,7 @@ class MemoryStore:
                 FROM memories WHERE source_turn_id IS NOT NULL""")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)")}
             for name, declaration in (
+                ("embedding_model", "TEXT"),
                 ("valid_from", "TEXT"),
                 ("valid_until", "TEXT"),
                 ("supersedes_id", "INTEGER"),
@@ -341,7 +343,8 @@ class MemoryStore:
 
     def add_memory(self, user_id, content, category="fact", importance=0.5,
                    confidence=0.7, embedding=None, source_turn_id=None,
-                   valid_from=None, valid_until=None, supersedes_id=None):
+                   valid_from=None, valid_until=None, supersedes_id=None,
+                   embedding_model=None):
         content = content.strip()
         if not content:
             raise ValueError("Memory content cannot be empty")
@@ -351,6 +354,13 @@ class MemoryStore:
             source_turn_id = _validate_positive_id(source_turn_id, "source_turn_id")
         if supersedes_id is not None:
             supersedes_id = _validate_positive_id(supersedes_id, "supersedes_id")
+        if embedding is not None:
+            if embedding_model is None:
+                embedding_model = "legacy-unspecified"
+            if not isinstance(embedding_model, str) or not embedding_model.strip():
+                raise ValueError("embedding_model must be a non-empty string when an embedding is supplied")
+        elif embedding_model is not None:
+            raise ValueError("embedding_model cannot be set without an embedding")
         timestamp = now()
         parsed_valid_from = (
             _parse_aware_timestamp(valid_from, "valid_from")
@@ -397,12 +407,13 @@ class MemoryStore:
                                    (source_turn_id, memory_id))
                     return memory_id
             cur = db.execute("""INSERT INTO memories
-                (user_id,content,category,importance,confidence,embedding,source_turn_id,
-                 status,created_at,updated_at,valid_from,valid_until,supersedes_id)
-                VALUES(?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
+                (user_id,content,category,importance,confidence,embedding,embedding_model,
+                 source_turn_id,status,created_at,updated_at,valid_from,valid_until,supersedes_id)
+                VALUES(?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
                 (user_id, content, category, float(importance), float(confidence),
-                 json.dumps(embedding) if embedding else None, source_turn_id,
-                 timestamp, timestamp, valid_from or timestamp, valid_until, supersedes_id))
+                 json.dumps(embedding) if embedding is not None else None, embedding_model,
+                 source_turn_id, timestamp, timestamp, valid_from or timestamp,
+                 valid_until, supersedes_id))
             memory_id = int(cur.lastrowid)
             if source_turn_id is not None:
                 db.execute("""INSERT OR IGNORE INTO memory_sources
@@ -616,12 +627,18 @@ class MemoryStore:
                 found.append(item)
         return sorted(found, key=lambda x: x["score"], reverse=True)[:limit]
 
-    def search(self, user_id, query, query_embedding=None, limit=5, as_of=None, mode="hybrid", include_superseded=False):
+    def search(self, user_id, query, query_embedding=None, limit=5, as_of=None,
+               mode="hybrid", include_superseded=False, query_embedding_model=None):
         _validate_limit(limit)
         if mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
         if mode == "semantic" and query_embedding is None:
             raise ValueError("semantic retrieval requires a query embedding")
+        if query_embedding is not None:
+            if query_embedding_model is None:
+                query_embedding_model = "legacy-unspecified"
+            if not isinstance(query_embedding_model, str) or not query_embedding_model.strip():
+                raise ValueError("query_embedding_model must be a non-empty string")
         query_terms = set(_terms(query))
         as_of = _parse_aware_timestamp(as_of if as_of is not None else now(), "as_of")
         results = []
@@ -650,7 +667,11 @@ class MemoryStore:
             terms = set(_terms(row["content"]))
             lexical = len(query_terms & terms) / max(1, len(query_terms | terms))
             semantic = 0.0
-            if query_embedding and row["embedding"]:
+            if (
+                query_embedding is not None
+                and row["embedding"] is not None
+                and row.get("embedding_model") == query_embedding_model
+            ):
                 try:
                     semantic = cosine(query_embedding, json.loads(row["embedding"]))
                 except (ValueError, TypeError):
