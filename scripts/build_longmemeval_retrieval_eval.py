@@ -93,7 +93,18 @@ def build_retrieval_cases(dataset):
             continue
         evidence_ids = set(normalized_evidence_ids)
         docs = []
-        for normalized_sid, session in zip(normalized_session_ids, sessions):
+        for session_index, (normalized_sid, session) in enumerate(
+            zip(normalized_session_ids, sessions), start=1
+        ):
+            if not isinstance(session, list):
+                raise ValueError(
+                    f"dataset row {row_number}: haystack session {session_index} must be a list"
+                )
+            for turn_index, turn in enumerate(session, start=1):
+                if not isinstance(turn, dict):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index} turn {turn_index} must be an object"
+                    )
             text = _session_text(session)
             if text:
                 docs.append({"session_id": normalized_sid, "text": text, "relevant": normalized_sid in evidence_ids})
