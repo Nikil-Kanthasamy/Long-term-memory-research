@@ -775,6 +775,47 @@ class MemoryStoreTests(unittest.TestCase):
             ["Private backup fact"],
         )
 
+    def test_backup_and_restore_replace_symlink_not_its_target(self):
+        self.store.add_memory("alice", "Private backup fact")
+        backup = Path(self.tmp.name) / "backup.sqlite3"
+        self.store.backup(backup)
+
+        target = Path(self.tmp.name) / "unrelated.txt"
+        target.write_text("preserve target", encoding="utf-8")
+        backup_link = Path(self.tmp.name) / "backup-link.sqlite3"
+        backup_link.symlink_to(target)
+        with self.assertRaises(FileExistsError):
+            self.store.backup(backup_link)
+        self.store.backup(backup_link, overwrite=True)
+        self.assertFalse(backup_link.is_symlink())
+        self.assertEqual(target.read_text(encoding="utf-8"), "preserve target")
+        self.assertEqual(
+            [row["content"] for row in MemoryStore(str(backup_link)).active_memories("alice")],
+            ["Private backup fact"],
+        )
+
+        restore_target = Path(self.tmp.name) / "restore-target.txt"
+        restore_target.write_text("preserve restore target", encoding="utf-8")
+        restore_link = Path(self.tmp.name) / "restore-link.sqlite3"
+        restore_link.symlink_to(restore_target)
+        with self.assertRaises(FileExistsError):
+            MemoryStore.restore_from_backup(backup, restore_link)
+        MemoryStore.restore_from_backup(backup, restore_link, overwrite=True)
+        self.assertFalse(restore_link.is_symlink())
+        self.assertEqual(
+            restore_target.read_text(encoding="utf-8"), "preserve restore target"
+        )
+        self.assertEqual(
+            [row["content"] for row in MemoryStore(str(restore_link)).active_memories("alice")],
+            ["Private backup fact"],
+        )
+
+    def test_backup_rejects_dangling_symlink_without_overwrite(self):
+        dangling = Path(self.tmp.name) / "dangling-backup.sqlite3"
+        dangling.symlink_to(Path(self.tmp.name) / "missing-target.sqlite3")
+        with self.assertRaises(FileExistsError):
+            self.store.backup(dangling)
+
     def test_backup_and_restore_reject_same_source_and_destination(self):
         with self.assertRaisesRegex(ValueError, "must differ"):
             self.store.backup(self.store.path)
