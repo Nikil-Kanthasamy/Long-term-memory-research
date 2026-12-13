@@ -1094,6 +1094,22 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "condition": "oracle", "prediction": "Answer: Paris",
             }
             output_path.write_text(json.dumps(existing) + "\n", encoding="utf-8")
+            lock_args = SimpleNamespace(
+                conditions=["oracle", "bm25"], top_k=5, max_contexts=1,
+                limit_per_context=1, max_input_tokens=900000,
+                max_total_requests=10, code_revision=None,
+            )
+            lock_configuration = reader.build_resume_lock_configuration(
+                prepared_path, lock_args, "gemini-2.5-flash"
+            )
+            Path(str(output_path) + ".resume.json").write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "configuration": lock_configuration,
+                    "status": "in_progress",
+                }),
+                encoding="utf-8",
+            )
             fake_encoding = SimpleNamespace(encode=lambda text: text.split(), name="o200k_base")
             args = [
                 "reader", "--prepared", str(prepared_path),
