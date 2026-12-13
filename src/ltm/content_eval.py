@@ -161,6 +161,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             write_private_text(drafts_dir / filename, draft_text)
             write_private_text(reviewer_drafts_dir / filename, draft_text)
             record["review_applied"] = condition == "memory_plus_review"
+            record["draft_sha256"] = hashlib.sha256(draft_text.encode("utf-8")).hexdigest()
             records.append(record)
 
     manifest_text = "".join(
@@ -373,6 +374,24 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         manifest = [json.loads(line) for line in handle if line.strip()]
     if not manifest:
         raise ValueError("Content evaluation manifest must not be empty")
+    manifest_root = Path(manifest_path).resolve().parent
+    for record in manifest:
+        expected_hash = record.get("draft_sha256") if isinstance(record, dict) else None
+        if expected_hash is None:
+            continue  # Legacy manifests predate draft-integrity metadata.
+        draft_file = record.get("draft_file")
+        if not isinstance(draft_file, str) or not draft_file.strip():
+            raise ValueError("Manifest draft integrity metadata requires draft_file")
+        draft_path = (manifest_root / draft_file).resolve()
+        try:
+            draft_path.relative_to(manifest_root)
+        except ValueError:
+            raise ValueError("Manifest draft_file escapes the evaluation output directory") from None
+        if not draft_path.is_file():
+            raise ValueError("Manifest draft file is missing; draft integrity cannot be verified")
+        actual_hash = hashlib.sha256(draft_path.read_bytes()).hexdigest()
+        if actual_hash != expected_hash:
+            raise ValueError("Manifest draft integrity check failed; draft content has changed")
     mapping = {}
     case_conditions = {}
     for record in manifest:
