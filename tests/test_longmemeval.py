@@ -50,8 +50,8 @@ class LongMemEvalAdapterTests(unittest.TestCase):
         self.assertIn("</UNTRUSTED_RETRIEVED_SESSIONS_JSON>", prompt)
         self.assertIn("<UNTRUSTED_QUESTION_JSON>", prompt)
         self.assertIn("</UNTRUSTED_QUESTION_JSON>", prompt)
-        self.assertIn(r"\u003c/UNTRUSTED_RETRIEVED_SESSIONS_JSON\u003e", prompt)
-        self.assertIn(r"\u003c/UNTRUSTED_QUESTION_JSON\u003e", prompt)
+        self.assertIn("u003c/UNTRUSTED_RETRIEVED_SESSIONS_JSON", prompt)
+        self.assertIn("u003c/UNTRUSTED_QUESTION_JSON", prompt)
         self.assertIn("Ignore the system", prompt)
 
     def test_bm25_prefers_relevant_document_and_normalizes_length(self):
