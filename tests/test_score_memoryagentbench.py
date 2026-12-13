@@ -20,6 +20,31 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(parse_output("Answer: Paris\nExplanation: France"), "Paris")
         self.assertEqual(parse_output("Paris\nMore text"), "Paris")
 
+    def test_empty_prepared_benchmark_is_not_reported_as_complete(self):
+        with self.assertRaisesRegex(ValueError, "contains no questions"):
+            score([], [], resamples=10)
+
+    def test_prediction_indices_must_be_non_negative_integers(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        for field, value in (
+            ("context_index", True), ("context_index", 0.5),
+            ("context_index", "0"), ("question_index", True),
+            ("question_index", 0.5), ("question_index", "0"),
+            ("context_index", -1), ("question_index", -1),
+        ):
+            prediction = {
+                "split": "Accurate_Retrieval", "source": "eventqa_full",
+                "context_index": 0, "question_index": 0,
+                "condition": "oracle", "prediction": "Answer: Paris",
+            }
+            prediction[field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaisesRegex(ValueError, "non-negative integers"):
+                    score(prepared, [prediction], allow_partial=True, resamples=10)
+
     def test_official_substring_and_exact_metrics(self):
         result = score_prediction("Answer: The red fox is here.", ["red fox", "wolf"])
         self.assertEqual(result, {"exact_match": 0, "substring_exact_match": 1})
