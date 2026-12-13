@@ -49,6 +49,27 @@ class RememberFailureTests(unittest.TestCase):
             len(self.store.search_turns("alice", "Two facts", limit=5)), 1
         )
 
+    def test_embedding_failure_logs_fallback_without_private_text(self):
+        secret = "private extracted conversation text"
+        candidates = [{
+            "content": "Uses Python", "category": "preference",
+            "importance": 0.5, "confidence": 0.8, "supersedes_id": None,
+        }]
+
+        def failing_embedding(_content):
+            raise RuntimeError(secret)
+
+        with patch("src.ltm.memory.extract_memories", return_value=candidates):
+            with self.assertLogs("src.ltm.memory", level="WARNING") as captured:
+                remember(
+                    self.store, "alice", secret,
+                    embedding_fn=failing_embedding,
+                )
+        rendered_logs = "\n".join(captured.output)
+        self.assertIn("lexical fallback", rendered_logs)
+        self.assertNotIn(secret, rendered_logs)
+        self.assertIsNone(self.store.active_memories("alice")[0]["embedding"])
+
     def test_core_retrieval_includes_superseded_memories_for_historical_questions(self):
         old_id = self.store.add_memory("alice", "My job was analyst")
         self.store.add_memory(
