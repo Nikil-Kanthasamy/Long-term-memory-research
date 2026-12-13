@@ -1402,6 +1402,10 @@ def validate_or_write_resume_lock(path, configuration, resume, destination, mani
             "partial prediction checkpoint has no frozen in-progress settings lock; "
             "it cannot be resumed safely. Restore the original lock or use a new output path."
         )
+    if resume and destination.exists() and manifest_path.exists():
+        # A completed legacy run is independently checked against its final
+        # manifest below; do not create a new lock before that validation.
+        return
     if not resume and path.exists():
         raise FileExistsError(f"resume settings lock already exists: {path}")
     atomic_write_text(
