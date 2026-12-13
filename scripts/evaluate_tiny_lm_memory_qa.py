@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 from src.ltm.store import MemoryStore
 from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
@@ -262,12 +262,29 @@ def main():
     parser.add_argument("--cases", required=True)
     parser.add_argument("--database", help="SQLite path; defaults to an isolated temporary database")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the evaluation report")
     parser.add_argument("--max-new-tokens", type=int, default=48)
     parser.add_argument(
         "--legacy-byte-tokenizer", action="store_true",
         help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
     )
     args = parser.parse_args()
+    source_paths = {"checkpoint": args.checkpoint, "evaluation cases": args.cases}
+    if args.database:
+        try:
+            validate_distinct_output_paths(
+                source_paths, {"evaluation database": args.database}, overwrite=True
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        source_paths["evaluation database"] = args.database
+    try:
+        validate_distinct_output_paths(
+            source_paths, {"evaluation report": args.output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.max_new_tokens < 1:
         parser.error("max-new-tokens must be positive")
 
@@ -429,7 +446,7 @@ def main():
         ],
     }
     output = Path(args.output)
-    write_private_json(output, report)
+    write_private_json(output, report, overwrite=args.overwrite)
     print(json.dumps({"summary": summary, "retrieval_summary": report["retrieval_summary"], "cluster_analysis": report["cluster_analysis"], "gold_answer_likelihood": report["gold_answer_likelihood"], "output": str(output)}, indent=2))
     if temporary:
         temporary.cleanup()
