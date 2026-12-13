@@ -451,12 +451,17 @@ class MemoryStore:
             return memory_id
 
     def add_memories_batch(self, user_id, records):
-        """Insert benchmark/session records in one transaction; return their IDs."""
+        """Atomically insert or update a batch of memories and their provenance."""
         timestamp = now()
         ids = []
         with self.connect() as db:
             for record in records:
-                content = str(record.get("content", "")).strip()
+                if not isinstance(record, dict):
+                    raise ValueError("Each memory batch record must be an object")
+                raw_content = record.get("content", "")
+                if not isinstance(raw_content, str):
+                    raise ValueError("Memory batch content must be a string")
+                content = raw_content.strip()
                 if not content:
                     continue
                 importance = _validate_unit_interval(
@@ -465,19 +470,108 @@ class MemoryStore:
                 confidence = _validate_unit_interval(
                     record.get("confidence", 1.0), "confidence"
                 )
+                embedding = record.get("embedding")
+                embedding_model = record.get("embedding_model")
+                if embedding is not None:
+                    embedding = _validate_embedding(embedding)
+                    if embedding_model is None:
+                        embedding_model = "legacy-unspecified"
+                    if not isinstance(embedding_model, str) or not embedding_model.strip():
+                        raise ValueError("embedding_model must be a non-empty string")
+                elif embedding_model is not None:
+                    raise ValueError("embedding_model cannot be set without an embedding")
+                source_turn_id = record.get("source_turn_id")
+                if source_turn_id is not None:
+                    source_turn_id = _validate_positive_id(source_turn_id, "source_turn_id")
+                    source = db.execute(
+                        "SELECT id FROM turns WHERE id=? AND user_id=?",
+                        (source_turn_id, user_id),
+                    ).fetchone()
+                    if source is None:
+                        raise ValueError("The source turn does not exist for this user")
+                supersedes_id = record.get("supersedes_id")
+                if supersedes_id is not None:
+                    supersedes_id = _validate_positive_id(supersedes_id, "supersedes_id")
                 record_valid_from = record.get("valid_from")
-                if record_valid_from is not None:
-                    record_valid_from = _parse_aware_timestamp(
-                        record_valid_from, "valid_from"
-                    ).isoformat()
-                cur = db.execute("""INSERT INTO memories
-                    (user_id,content,category,importance,confidence,embedding,source_turn_id,
-                     status,created_at,updated_at,valid_from,valid_until,supersedes_id)
-                    VALUES(?,?,?, ?,?,?,NULL,'active',?,?,?,NULL,NULL)""",
-                    (user_id, content, str(record.get("category", "session")),
-                     importance, confidence, None,
-                     timestamp, timestamp, record_valid_from))
-                ids.append(int(cur.lastrowid))
+                record_valid_until = record.get("valid_until")
+                parsed_from = (
+                    _parse_aware_timestamp(record_valid_from, "valid_from")
+                    if record_valid_from is not None else None
+                )
+                parsed_until = (
+                    _parse_aware_timestamp(record_valid_until, "valid_until")
+                    if record_valid_until is not None else None
+                )
+                if parsed_from is not None and parsed_until is not None and parsed_from >= parsed_until:
+                    raise ValueError("valid_from must be earlier than valid_until")
+                record_valid_from = parsed_from.isoformat() if parsed_from else None
+                record_valid_until = parsed_until.isoformat() if parsed_until else None
+                if supersedes_id is not None:
+                    old = db.execute(
+                        "SELECT id FROM memories WHERE id=? AND user_id=? AND status='active'",
+                        (supersedes_id, user_id),
+                    ).fetchone()
+                    if old is None:
+                        raise ValueError(
+                            "The memory to supersede does not exist or is not active for this user"
+                        )
+                    db.execute(
+                        "UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
+                        (record_valid_from or timestamp, timestamp, supersedes_id),
+                    )
+                else:
+                    old = db.execute(
+                        """SELECT id FROM memories WHERE user_id=? AND status='active'
+                        AND lower(content)=lower(?)""",
+                        (user_id, content),
+                    ).fetchone()
+                    if old:
+                        memory_id = int(old["id"])
+                        if embedding is not None:
+                            db.execute(
+                                "UPDATE memories SET updated_at=?, embedding=?, embedding_model=? WHERE id=?",
+                                (timestamp, json.dumps(embedding), embedding_model, memory_id),
+                            )
+                        else:
+                            db.execute(
+                                "UPDATE memories SET updated_at=? WHERE id=?",
+                                (timestamp, memory_id),
+                            )
+                        if source_turn_id is not None:
+                            db.execute(
+                                """INSERT OR IGNORE INTO memory_sources
+                                (memory_id, user_id, source_turn_id, created_at)
+                                VALUES(?,?,?,?)""",
+                                (memory_id, user_id, source_turn_id, timestamp),
+                            )
+                            db.execute(
+                                "UPDATE memories SET source_turn_id=? WHERE id=? AND source_turn_id IS NULL",
+                                (source_turn_id, memory_id),
+                            )
+                        ids.append(memory_id)
+                        continue
+                cur = db.execute(
+                    """INSERT INTO memories
+                    (user_id,content,category,importance,confidence,embedding,embedding_model,
+                     source_turn_id,status,created_at,updated_at,valid_from,valid_until,supersedes_id)
+                    VALUES(?,?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
+                    (
+                        user_id, content, str(record.get("category", "session")),
+                        importance, confidence,
+                        json.dumps(embedding) if embedding is not None else None,
+                        embedding_model, source_turn_id, timestamp, timestamp,
+                        record_valid_from, record_valid_until, supersedes_id,
+                    ),
+                )
+                memory_id = int(cur.lastrowid)
+                if source_turn_id is not None:
+                    db.execute(
+                        """INSERT OR IGNORE INTO memory_sources
+                        (memory_id, user_id, source_turn_id, created_at)
+                        VALUES(?,?,?,?)""",
+                        (memory_id, user_id, source_turn_id, timestamp),
+                    )
+                ids.append(memory_id)
         return ids
 
     def active_memories(self, user_id):
