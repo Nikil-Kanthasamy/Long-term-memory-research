@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+)
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, load_checkpoint
 from scripts.train_tiny_lm_boundary_span import prepare_examples
 from scripts.train_tiny_lm_span_copy import load_jsonl, fit_memory_prompt, locate_answer_span
@@ -173,7 +175,26 @@ def main():
     parser.add_argument("--seed", type=int, default=47)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--memory-key-mode", choices=["contextual", "token_embedding"], default="contextual")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing output checkpoint/report files",
+    )
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {
+                "training data": args.input,
+                "base checkpoint": args.checkpoint,
+                "evaluation cases": args.eval_cases,
+            },
+            {
+                "output checkpoint": args.output_checkpoint,
+                "evaluation report": args.output,
+            },
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.steps < 1 or args.batch_size < 1:
         parser.error("steps and batch-size must be positive")
     random.seed(args.seed)
