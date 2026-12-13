@@ -295,7 +295,7 @@ def main():
     rendered = "".join(
         json.dumps(record, ensure_ascii=False) + "\n" for record in records
     )
-    write_private_text(destination, rendered)
+    write_private_text(destination, rendered, overwrite=args.overwrite)
     prepared_manifest = {
         "schema_version": 1,
         "artifact_type": "memoryagentbench-prepared",
@@ -313,7 +313,8 @@ def main():
         "prepared_questions": sum(len(record["qa_pairs"]) for record in records),
     }
     write_private_text(
-        manifest_output, json.dumps(prepared_manifest, indent=2, sort_keys=True) + "\n"
+        manifest_output, json.dumps(prepared_manifest, indent=2, sort_keys=True) + "\n",
+        overwrite=args.overwrite,
     )
     print(json.dumps({
         "split": args.split,
