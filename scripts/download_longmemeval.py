@@ -46,7 +46,8 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
         digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
         size = temporary.stat().st_size
         # Hard-link publication is atomic and refuses a path created after preflight.
-        os.link(temporary, destination)\n        temporary.unlink()
+        os.link(temporary, destination)
+        temporary.unlink()
         manifest = {
             "schema_version": 1,
             "dataset_id": DATASET_ID,
