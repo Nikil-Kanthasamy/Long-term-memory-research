@@ -49,11 +49,26 @@ def _eligible_turn(question, answer, turns, block_size):
 
 
 def build_cases(dataset, block_size=128):
+    if not isinstance(dataset, list):
+        raise ValueError("LongMemEval dataset must be a JSON array")
     rows = []
     skipped = Counter()
     by_type = Counter()
-    for item in dataset:
-        qid = str(item.get("question_id", ""))
+    seen_question_ids = set()
+    for row_number, item in enumerate(dataset, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"dataset row {row_number}: expected an object")
+        raw_qid = item.get("question_id")
+        if (
+            isinstance(raw_qid, bool)
+            or not isinstance(raw_qid, (str, int))
+            or not str(raw_qid).strip()
+        ):
+            raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string or integer")
+        qid = str(raw_qid).strip()
+        if qid in seen_question_ids:
+            raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
+        seen_question_ids.add(qid)
         qtype = str(item.get("question_type", "unknown"))
         if qid.endswith("_abs"):
             skipped["abstention"] += 1
@@ -96,6 +111,23 @@ def main():
     parser.add_argument("--summary", required=True)
     parser.add_argument("--block-size", type=int, default=128)
     args = parser.parse_args()
+    named_paths = [
+        ("input", Path(args.input)),
+        ("output", Path(args.output)),
+        ("summary", Path(args.summary)),
+    ]
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(f"--{label} must refer to a different file than --{previous_label}")
+        resolved.append((label, original, path))
     if args.block_size < 8:
         parser.error("block-size must be at least 8")
     dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
