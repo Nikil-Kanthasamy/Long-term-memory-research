@@ -7,11 +7,41 @@ import unittest
 from pathlib import Path
 
 from src.ltm.secure_io import (
-    write_private_json, write_private_text, write_private_torch_checkpoint,
+    validate_distinct_output_paths, write_private_json, write_private_text,
+    write_private_torch_checkpoint,
 )
 
 
 class PrivateOutputTests(unittest.TestCase):
+    def test_output_path_validator_rejects_input_aliases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.json"
+            source.write_text("source", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "aliases input"):
+                validate_distinct_output_paths(
+                    {"dataset": source}, {"report": source}
+                )
+
+    def test_output_path_validator_requires_explicit_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "existing.json"
+            output.write_text("keep", encoding="utf-8")
+            with self.assertRaisesRegex(FileExistsError, "overwrite=True"):
+                validate_distinct_output_paths({}, {"report": output})
+            validate_distinct_output_paths(
+                {}, {"report": output}, overwrite=True
+            )
+            self.assertEqual(output.read_text(encoding="utf-8"), "keep")
+
+    def test_output_path_validator_rejects_output_output_aliases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "report.json"
+            second = Path(directory) / "." / "report.json"
+            with self.assertRaisesRegex(ValueError, "refer to the same file"):
+                validate_distinct_output_paths(
+                    {}, {"first report": first, "second report": second}
+                )
+
     def test_writes_utf8_atomically_and_restricts_posix_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nested" / "private.txt"
