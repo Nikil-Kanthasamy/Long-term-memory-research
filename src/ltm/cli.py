@@ -10,18 +10,25 @@ from .secure_io import write_private_text
 
 
 def _reject_path_aliases(parser, named_paths):
-    """Reject output paths that resolve to any input or other output path."""
-    resolved = {}
+    """Reject output paths that alias any input or other output path."""
+    resolved = []
     for label, value in named_paths:
         if value is None:
             continue
-        path = Path(value).expanduser().resolve()
-        previous = resolved.get(path)
-        if previous is not None:
-            parser.error(
-                f"--{label} must refer to a different file than --{previous}"
+        original = Path(value).expanduser()
+        path = original.resolve()
+        for previous_label, previous_original, previous_resolved in resolved:
+            same_path = path == previous_resolved
+            same_file = (
+                original.exists()
+                and previous_original.exists()
+                and original.samefile(previous_original)
             )
-        resolved[path] = label
+            if same_path or same_file:
+                parser.error(
+                    f"--{label} must refer to a different file than --{previous_label}"
+                )
+        resolved.append((label, original, path))
 
 
 def main():
