@@ -66,13 +66,23 @@ def build_turn_cases(dataset):
             or len(set(normalized_session_ids)) != len(normalized_session_ids)
         ):
             raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
+        dates = item.get("haystack_dates")
+        if dates is None:
+            dates = []
+        if not isinstance(dates, list):
+            raise ValueError(f"dataset row {row_number}: haystack_dates must be a list")
         turns = []
         for session_index, (session_id, session) in enumerate(zip(normalized_session_ids, sessions)):
             if not isinstance(session, list):
-                continue
+                raise ValueError(
+                    f"dataset row {row_number}: haystack session {session_index + 1} must be a list"
+                )
             for turn_index, turn in enumerate(session):
                 if not isinstance(turn, dict):
-                    continue
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index + 1} "
+                        f"turn {turn_index + 1} must be an object"
+                    )
                 content = turn.get("content")
                 if not isinstance(content, str) or not content.strip():
                     continue
@@ -82,8 +92,7 @@ def build_turn_cases(dataset):
                     "session_index": session_index,
                     "turn_index": turn_index,
                     "role": str(turn.get("role", "unknown")),
-                    "date": str((item.get("haystack_dates") or [])[session_index])
-                            if session_index < len(item.get("haystack_dates") or []) else "",
+                    "date": str(dates[session_index]) if session_index < len(dates) else "",
                     "text": content.strip(),
                     "relevant": turn.get("has_answer") is True,
                 })
