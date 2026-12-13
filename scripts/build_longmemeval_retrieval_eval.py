@@ -222,10 +222,10 @@ def main():
     results = evaluate(cases)
     Path(args.output_cases).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output_summary).parent.mkdir(parents=True, exist_ok=True)
-    write_private_text(args.output_cases, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in cases))
+    write_private_text(args.output_cases, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in cases), overwrite=args.overwrite)
     summary = {"build": build_summary, "retrieval_jaccard": results, "retrieval_bm25": evaluate(cases, ranker=rank_sessions_bm25),
                "warning": "Jaccard and BM25 are lexical baselines, not semantic retrievers. Ties are deterministically ordered by session ID; BM25 IDF is computed per question haystack."}
-    write_private_json(args.output_summary, summary)
+    write_private_json(args.output_summary, summary, overwrite=args.overwrite)
     print(json.dumps(summary, sort_keys=True))
 
 
