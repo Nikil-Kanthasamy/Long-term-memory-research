@@ -1,5 +1,9 @@
-"""Download the official LongMemEval JSON without adding it to Git."""
+"""Download a revision-pinned LongMemEval JSON without adding it to Git."""
 import argparse
+import hashlib
+import json
+import os
+import tempfile
 from pathlib import Path
 from urllib.request import urlretrieve
 
@@ -8,7 +12,52 @@ FILES = {
     "oracle": "longmemeval_oracle.json",
     "m": "longmemeval_m_cleaned.json",
 }
-BASE = "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/"
+DATASET_ID = "xiaowu0162/longmemeval-cleaned"
+DATASET_REVISION = "98d7416c24c778c2fee6e6f3006e7a073259d48f"
+BASE = f"https://huggingface.co/datasets/{DATASET_ID}/resolve/{DATASET_REVISION}/"
+
+
+def download_dataset_file(variant, output_dir, downloader=urlretrieve):
+    if variant not in FILES:
+        raise ValueError(f"unsupported LongMemEval variant: {variant}")
+    destination = Path(output_dir) / FILES[variant]
+    manifest_path = Path(str(destination) + ".manifest.json")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists() or manifest_path.exists():
+        raise FileExistsError(
+            f"{destination} or its provenance manifest already exists; "
+            "move or remove both before downloading again"
+        )
+    url = BASE + FILES[variant]
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".download", dir=destination.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        downloader(url, temporary)
+        digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        size = temporary.stat().st_size
+        os.replace(temporary, destination)
+        manifest = {
+            "schema_version": 1,
+            "dataset_id": DATASET_ID,
+            "revision": DATASET_REVISION,
+            "variant": variant,
+            "file": destination.name,
+            "source_url": url,
+            "sha256": digest,
+            "bytes": size,
+        }
+        manifest_path.write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        destination.unlink(missing_ok=True)
+        raise
+    return destination, manifest_path, manifest
 
 
 def main():
@@ -16,15 +65,17 @@ def main():
     parser.add_argument("--variant", choices=FILES, default="s")
     parser.add_argument("--output-dir", default="data")
     args = parser.parse_args()
-    filename = FILES[args.variant]
-    destination = Path(args.output_dir) / filename
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists():
-        raise SystemExit(f"{destination} already exists; move it or delete it before downloading again")
-    url = BASE + filename
-    print(f"Downloading {url}")
-    urlretrieve(url, destination)
-    print(f"Saved dataset to {destination}")
+    destination, manifest_path, manifest = download_dataset_file(
+        args.variant, args.output_dir
+    )
+    print(json.dumps({
+        "output": str(destination),
+        "manifest": str(manifest_path),
+        "dataset_id": manifest["dataset_id"],
+        "revision": manifest["revision"],
+        "sha256": manifest["sha256"],
+        "bytes": manifest["bytes"],
+    }, indent=2))
     print("Dataset files are ignored by Git via the data/ entry in .gitignore.")
 
 
