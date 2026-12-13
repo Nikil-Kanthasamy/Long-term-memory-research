@@ -237,6 +237,26 @@ def paired_user_bootstrap(baseline, ablation, seed=20261127, resamples=20000):
     return output
 
 
+def _reject_path_aliases(parser, named_paths):
+    """Reject input/output paths that resolve to the same file."""
+    resolved = []
+    for label, value in named_paths:
+        original = Path(value).expanduser()
+        path = original.resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists()
+                and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(
+                    f"--{label} must refer to a different file than --{previous_label}"
+                )
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--histories", required=True)
@@ -246,6 +266,10 @@ def main():
     parser.add_argument("--dataset-revision", default=None)
     parser.add_argument("--license-sha256", default=None)
     args = parser.parse_args()
+    _reject_path_aliases(parser, [
+        ("histories", args.histories), ("metadata", args.metadata),
+        ("output", args.output),
+    ])
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
 
