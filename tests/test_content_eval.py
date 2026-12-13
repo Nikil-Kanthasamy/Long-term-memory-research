@@ -75,6 +75,13 @@ class ContentEvaluationTests(unittest.TestCase):
                 validate_content_ratings(
                     Path(tmp) / "ratings_template.csv", manifest_path
                 )
+            reviewer_draft = Path(tmp) / record["reviewer_draft_file"]
+            draft_path.write_text(reviewer_draft.read_text(encoding="utf-8"), encoding="utf-8")
+            reviewer_draft.write_text("reviewer copy modified", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "draft integrity check failed"):
+                validate_content_ratings(
+                    Path(tmp) / "ratings_template.csv", manifest_path
+                )
 
     def test_content_rating_validation_rejects_manifest_draft_path_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -82,7 +89,7 @@ class ContentEvaluationTests(unittest.TestCase):
             manifest_path.write_text(json.dumps({
                 "blind_draft_id": "D1", "case_id": "case-1",
                 "condition": "memory", "draft_file": "../outside.md",
-                "draft_sha256": "0" * 64,
+                "reviewer_draft_file": "../outside.md", "draft_sha256": "0" * 64,
             }) + "\\n", encoding="utf-8")
             ratings_path = Path(tmp) / "ratings.csv"
             ratings_path.write_text(
