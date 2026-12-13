@@ -228,8 +228,10 @@ def score_expected_response(model, tokenizer, prompt, response, device):
     if block_size < 2:
         raise ValueError("model block_size must be at least 2")
     if len(response_ids) >= block_size:
-        response_ids = response_ids[-(block_size - 1):]
-        prompt_ids = prompt_ids[-1:]
+        raise ValueError(
+            "gold response exceeds the model context window; filter or shorten this case "
+            "rather than scoring only a truncated answer suffix"
+        )
     else:
         prompt_ids = prompt_ids[-(block_size - len(response_ids)):]
     combined = prompt_ids + response_ids
