@@ -66,9 +66,9 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
             "test": "test.txt (not used by the trainer)",
         },
     }
-    (output / "PROVENANCE.json").write_text(
+    write_private_text(
+        output / "PROVENANCE.json",
         json.dumps(provenance, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
     )
     text = (
         f"Dataset: {DATASET_ID}, configuration {DATASET_CONFIG}\n"
