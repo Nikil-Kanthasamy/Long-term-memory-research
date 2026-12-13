@@ -764,3 +764,10 @@ Extended the explicit no-clobber policy to MemoryAgentBench scoring, evidence an
 Exact-head PR CI [run 49069595341](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49069595341) passed on commit `5922c7b79dd2339ec5cd46c5d0b5af5eae01b549`: **532 tests on each of Python 3.11, 3.12, and 3.13; 64 optional PyTorch-dependent tests skipped per version; zero failures**. The standard suite does not validate the skipped PyTorch runtime paths.
 
 The assessment remains open. PR #4 is still a draft and unmerged; no `main` changes were made. Project license selection, third-party source rights, human content ratings, independent evidence annotation/adjudication, provider budget/model approval, external deployment/security review, verified branch protection, and owner approval remain unresolved. No paid provider benchmark calls were made.
+
+
+## Backup/restore symlink-safety follow-up — 13 December 2026
+
+Review found that resolving the complete destination path before publication followed an existing final-component symlink. With explicit overwrite enabled, backup/restore could therefore replace the symlink target rather than replace the requested destination entry. The destination parent is now canonicalized while the final component is preserved; existing and dangling symlinks count as occupied paths unless overwrite is explicit. Same-file aliases (including symlinks to the source) remain rejected. Regression tests verify backup and restore replace the symlink itself while preserving unrelated targets, and that a dangling symlink is not silently accepted without overwrite.
+
+Exact-head push CI [49070081006](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49070081006) passed on `c84bdf93276636b99d0a4c73514d753af2404dfe`; all three standard Python versions passed (534 tests per version). The preceding PR CI [49070068942](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49070068942) passed for the immediately preceding backup/restore implementation commit `acd9154fb38cc0176f31b7b81d2111e7510c1b01`. The latest exact-head PR workflow should be checked after the final commit.
