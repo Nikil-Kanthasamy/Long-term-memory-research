@@ -1435,7 +1435,7 @@ def ensure_fresh_output_paths(destination, manifest_path, resume=False, resume_l
     if existing:
         paths = ", ".join(str(path) for path in existing)
         raise FileExistsError(
-            f"refusing to overwrite existing experiment output(s): {paths}; "
+            f"refusing to overwrite existing experiment output(s) or resume settings lock: {paths}; "
             "use --resume with the matching checkpoint or choose new output paths"
         )
 
