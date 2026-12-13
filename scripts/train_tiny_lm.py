@@ -211,7 +211,8 @@ def main():
     write_private_torch_checkpoint({**model.checkpoint(), "step": args.steps, "best_val_loss": best_val,
                 "corpus_sha256": hashlib.sha256(raw).hexdigest(),
                 "validation_sha256": validation_sha256,
-                "tokenizer": tokenizer_metadata}, output_dir / "final.pt",\n                overwrite=args.overwrite)
+                "tokenizer": tokenizer_metadata}, output_dir / "final.pt",
+                overwrite=args.overwrite)
     print(f"Saved checkpoints to {output_dir}")
 
 
