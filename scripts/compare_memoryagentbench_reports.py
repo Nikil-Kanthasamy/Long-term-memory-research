@@ -13,6 +13,13 @@ import random
 import tempfile
 from collections import defaultdict
 from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import validate_distinct_output_paths
 
 
 class IncompatibleReportsError(ValueError):
@@ -419,6 +426,7 @@ def main():
     parser.add_argument("--left", required=True, help="first aggregate score report JSON")
     parser.add_argument("--right", required=True, help="second aggregate score report JSON")
     parser.add_argument("--output", required=True, help="comparison JSON output")
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the comparison report")
     parser.add_argument("--left-paired-scores", help="optional private paired-score sidecar for the left report")
     parser.add_argument("--right-paired-scores", help="optional private paired-score sidecar for the right report")
     parser.add_argument("--paired-bootstrap-seed", type=int, default=20261203)
@@ -428,29 +436,17 @@ def main():
         help="allow different bootstrap seeds/resample counts; point estimates only",
     )
     args = parser.parse_args()
-    named_paths = [
-        ("left report input", Path(args.left)),
-        ("right report input", Path(args.right)),
-        ("comparison output", Path(args.output)),
-    ]
+    input_paths = {"left report input": args.left, "right report input": args.right}
     if args.left_paired_scores:
-        named_paths.append(("left paired-score input", Path(args.left_paired_scores)))
+        input_paths["left paired-score input"] = args.left_paired_scores
     if args.right_paired_scores:
-        named_paths.append(("right paired-score input", Path(args.right_paired_scores)))
-    resolved = []
-    for label, original in named_paths:
-        path = original.expanduser().resolve()
-        for previous_label, previous_original, previous_path in resolved:
-            same_path = path == previous_path
-            same_file = (
-                original.exists() and previous_original.exists()
-                and original.samefile(previous_original)
-            )
-            if same_path or same_file:
-                parser.error(
-                    f"{label} must refer to a different file than {previous_label}"
-                )
-        resolved.append((label, original, path))
+        input_paths["right paired-score input"] = args.right_paired_scores
+    try:
+        validate_distinct_output_paths(
+            input_paths, {"comparison output": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     try:
         left = json.loads(Path(args.left).read_text(encoding="utf-8"))
         right = json.loads(Path(args.right).read_text(encoding="utf-8"))
