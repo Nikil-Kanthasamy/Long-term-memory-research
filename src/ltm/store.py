@@ -9,6 +9,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def _validate_positive_id(value, field):
+    """Accept only positive integer identifiers; never coerce bools, floats, or strings."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field} must be a positive integer")
+    return value
+
+
 def _validate_unit_interval(value, field):
     """Validate finite numeric confidence/importance values in the closed unit interval."""
     if (
@@ -326,6 +333,10 @@ class MemoryStore:
             raise ValueError("Memory content cannot be empty")
         importance = _validate_unit_interval(importance, "importance")
         confidence = _validate_unit_interval(confidence, "confidence")
+        if source_turn_id is not None:
+            source_turn_id = _validate_positive_id(source_turn_id, "source_turn_id")
+        if supersedes_id is not None:
+            supersedes_id = _validate_positive_id(supersedes_id, "supersedes_id")
         timestamp = now()
         parsed_valid_from = (
             _parse_aware_timestamp(valid_from, "valid_from")
@@ -343,18 +354,18 @@ class MemoryStore:
             if source_turn_id is not None:
                 source = db.execute(
                     "SELECT id FROM turns WHERE user_id=? AND id=?",
-                    (user_id, int(source_turn_id)),
+                    (user_id, source_turn_id),
                 ).fetchone()
                 if source is None:
                     raise ValueError("The source turn does not exist for this user")
             if supersedes_id is not None:
                 old = db.execute(
                     "SELECT id FROM memories WHERE id=? AND user_id=? AND status='active'",
-                    (int(supersedes_id), user_id)).fetchone()
+                    (supersedes_id, user_id)).fetchone()
                 if old is None:
                     raise ValueError("The memory to supersede does not exist or is not active for this user")
                 db.execute("UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
-                           (timestamp, timestamp, int(supersedes_id)))
+                           (timestamp, timestamp, supersedes_id))
             else:
                 old = db.execute("""SELECT id FROM memories WHERE user_id=? AND status='active'
                     AND lower(content)=lower(?)""", (user_id, content)).fetchone()
@@ -365,11 +376,11 @@ class MemoryStore:
                         db.execute("""INSERT OR IGNORE INTO memory_sources
                             (memory_id, user_id, source_turn_id, created_at)
                             VALUES(?,?,?,?)""",
-                            (memory_id, user_id, int(source_turn_id), timestamp))
+                            (memory_id, user_id, source_turn_id, timestamp))
                         # Keep the legacy single-source column populated for
                         # older consumers; memory_sources is authoritative.
                         db.execute("UPDATE memories SET source_turn_id=? WHERE id=? AND source_turn_id IS NULL",
-                                   (int(source_turn_id), memory_id))
+                                   (source_turn_id, memory_id))
                     return memory_id
             cur = db.execute("""INSERT INTO memories
                 (user_id,content,category,importance,confidence,embedding,source_turn_id,
@@ -461,21 +472,22 @@ class MemoryStore:
         Raw source turns are intentionally retained; use delete_turn for source
         erasure and removal of the entire connected memory lineage.
         """
+        memory_id = _validate_positive_id(memory_id, "memory_id")
         with self.connect() as db:
             target = db.execute(
                 "SELECT id, supersedes_id FROM memories WHERE user_id=? AND id=?",
-                (user_id, int(memory_id)),
+                (user_id, memory_id),
             ).fetchone()
             if target is None:
                 return False
             db.execute(
                 "UPDATE memories SET supersedes_id=?, updated_at=? "
                 "WHERE user_id=? AND supersedes_id=?",
-                (target["supersedes_id"], now(), user_id, int(memory_id)),
+                (target["supersedes_id"], now(), user_id, memory_id),
             )
             db.execute(
                 "DELETE FROM memory_sources WHERE user_id=? AND memory_id=?",
-                (user_id, int(memory_id)),
+                (user_id, memory_id),
             )
             db.execute(
                 "DELETE FROM memories WHERE user_id=? AND id=?",
@@ -490,10 +502,11 @@ class MemoryStore:
         removes corrected descendants so the erased source cannot remain
         represented by later versions of the same fact.
         """
+        turn_id = _validate_positive_id(turn_id, "turn_id")
         with self.connect() as db:
             turn = db.execute(
                 "SELECT id FROM turns WHERE user_id=? AND id=?",
-                (user_id, int(turn_id)),
+                (user_id, turn_id),
             ).fetchone()
             if turn is None:
                 return False
@@ -505,9 +518,9 @@ class MemoryStore:
                 UNION
                 SELECT memory_id FROM memory_sources
                 WHERE user_id=? AND source_turn_id=?""",
-                (user_id, int(turn_id), user_id, int(turn_id))).fetchall()
+                (user_id, turn_id, user_id, turn_id)).fetchall()
             db.execute("DELETE FROM memory_sources WHERE user_id=? AND source_turn_id=?",
-                       (user_id, int(turn_id)))
+                       (user_id, turn_id))
 
             orphaned = []
             for linked_row in linked:
