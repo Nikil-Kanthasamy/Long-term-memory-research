@@ -445,11 +445,16 @@ END;
 
     def backup(self, destination, overwrite=False):
         """Create a consistent SQLite snapshot without overwriting by default."""
-        source = Path(self.path).resolve()
-        destination = Path(destination).resolve()
-        if source == destination:
+        source = Path(self.path).expanduser().resolve()
+        requested_destination = Path(destination).expanduser()
+        # Resolve the parent, not the final component: overwrite should replace
+        # a symlink itself rather than silently following it to another file.
+        destination = requested_destination.parent.resolve() / requested_destination.name
+        if source == destination or (
+            os.path.exists(destination) and os.path.samefile(source, destination)
+        ):
             raise ValueError("Backup destination must differ from the live database")
-        if destination.exists() and not overwrite:
+        if os.path.lexists(destination) and not overwrite:
             raise FileExistsError(destination)
         temporary = self._temporary_database_path(destination)
         try:
@@ -465,13 +470,18 @@ END;
     @classmethod
     def restore_from_backup(cls, source, destination, overwrite=False):
         """Restore a validated snapshot atomically; require explicit overwrite."""
-        source = Path(source).resolve()
-        destination = Path(destination).resolve()
-        if source == destination:
+        source = Path(source).expanduser().resolve()
+        requested_destination = Path(destination).expanduser()
+        # Preserve the final path component so atomic replace replaces a
+        # symlink itself, never the unrelated target it points to.
+        destination = requested_destination.parent.resolve() / requested_destination.name
+        if source == destination or (
+            os.path.exists(destination) and os.path.samefile(source, destination)
+        ):
             raise ValueError("Restore source and destination must differ")
         if not source.is_file():
             raise FileNotFoundError(source)
-        if destination.exists() and not overwrite:
+        if os.path.lexists(destination) and not overwrite:
             raise FileExistsError(destination)
         # Validate the legacy-compatible base schema before copying, then
         # apply additive migrations to the temporary restore before requiring
