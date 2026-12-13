@@ -118,7 +118,7 @@ def is_historical_question(question):
     if any(cue in normalized for cue in cues):
         return True
     return bool(re.search(
-        r"\\b(?:what did|what had|when did|who was|where was)\\b.{0,80}\\b(?:before|previously|earlier|formerly|at the time)\\b",
+        r"\b(?:what did|what had|when did|who was|where was)\b.{0,80}\b(?:before|previously|earlier|formerly|at the time)\b",
         normalized,
     ))
 
