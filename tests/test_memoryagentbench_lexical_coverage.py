@@ -1,12 +1,27 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from evaluate_memoryagentbench_lexical_coverage import evaluate, normalize_answer, retrieval_query
+from evaluate_memoryagentbench_lexical_coverage import evaluate, normalize_answer, retrieval_query, main
 
 
 class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
+    def test_report_output_cannot_overwrite_prepared_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            prepared.write_text("keep\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_lexical_coverage",
+                "--prepared", str(prepared), "--output", str(prepared),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\\n")
+
+
     def test_normalization_matches_article_and_punctuation_rules(self):
         self.assertEqual(normalize_answer("The Eiffel Tower!"), "eiffel tower")
 
