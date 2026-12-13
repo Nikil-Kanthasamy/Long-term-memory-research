@@ -1,9 +1,39 @@
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
-from scripts.build_longmemeval_span_eval import build_cases
+from scripts.build_longmemeval_span_eval import build_cases, main
 
 
 class LongMemEvalSpanBuilderTests(unittest.TestCase):
+    def test_builder_rejects_non_object_rows_and_duplicate_question_ids(self):
+        with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
+            build_cases(["bad row"])
+        valid = {
+            "question_id": "q1", "question_type": "single-session-user",
+            "question": "Which city?", "answer": "Oslo",
+            "haystack_sessions": [[{
+                "role": "user", "content": "I visited Oslo.", "has_answer": True,
+            }]],
+        }
+        with self.assertRaisesRegex(ValueError, "duplicate question_id"):
+            build_cases([valid, dict(valid)])
+
+    def test_builder_rejects_output_and_summary_path_collisions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "dataset.json"
+            summary = root / "summary.json"
+            source.write_text("[]", encoding="utf-8")
+            with patch("sys.argv", [
+                "build_longmemeval_span_eval", "--input", str(source),
+                "--output", str(source), "--summary", str(summary),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(source.read_text(encoding="utf-8"), "[]")
+
     def test_uses_only_labeled_turns_and_keeps_exact_answer(self):
         data = [{
             "question_id": "q1",
