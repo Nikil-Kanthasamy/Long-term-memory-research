@@ -1,9 +1,15 @@
+import io
+import os
+import stat
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from sanitize_retrieval_report import aggregate_only, sanitize_document
+from sanitize_retrieval_report import aggregate_only, sanitize_document, main
 
 
 class RetrievalReportSanitizerTests(unittest.TestCase):
@@ -89,6 +95,42 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertEqual(safe["metrics"], {"recall_at_5": 0.75})
         self.assertEqual(safe["protocol"], {"retrieval_unit": "turn"})
         self.assertNotIn("unknown_container", safe)
+
+    def test_cli_rejects_input_output_alias_before_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            original = '{"metrics":{"recall_at_5":0.5}}'
+            source.write_text(original, encoding="utf-8")
+            with patch("sys.argv", [
+                "sanitize_retrieval_report", "--input", str(source),
+                "--output", str(source),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(source.read_text(encoding="utf-8"), original)
+
+    def test_cli_writes_owner_only_sanitized_output_without_echoing_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            destination = Path(directory) / "private-aggregate.json"
+            source.write_text(
+                '{"metrics":{"recall_at_5":0.5},"results":[{"question":"private"}]}',
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with patch("sys.argv", [
+                "sanitize_retrieval_report", "--input", str(source),
+                "--output", str(destination),
+            ]):
+                with redirect_stdout(stdout):
+                    main()
+            self.assertIn("Sanitized aggregate-only report written", stdout.getvalue())
+            self.assertNotIn(str(destination), stdout.getvalue())
+            payload = __import__("json").loads(destination.read_text(encoding="utf-8"))
+            self.assertEqual(payload["metrics"], {"recall_at_5": 0.5})
+            self.assertNotIn("results", payload)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
 
     def test_top_level_record_array_is_redacted_wholesale(self):
         safe = sanitize_document([
