@@ -240,9 +240,9 @@ def main():
     }
     output_checkpoint = Path(args.output_checkpoint)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    write_private_torch_checkpoint(payload, output_checkpoint)
+    write_private_torch_checkpoint(payload, output_checkpoint, overwrite=args.overwrite)
     report = {"baseline_before_supervision": baseline, "after_boundary_supervision": trained}
-    write_private_json(args.output, report)
+    write_private_json(args.output, report, overwrite=args.overwrite)
     print("After boundary training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved boundary-supervised checkpoint to {output_checkpoint}")
 
