@@ -341,6 +341,19 @@ def read_jsonl(path):
     return rows
 
 
+def _reject_path_aliases(parser, named_paths):
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            if path == previous_path or (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            ):
+                parser.error(f"{label} must refer to a different file than {previous_label}")
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True, help="local prepared JSONL")
@@ -349,6 +362,11 @@ def main():
     parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
     parser.add_argument("--output", required=True, help="aggregate JSON report")
     args = parser.parse_args()
+    named_paths = [("prepared input", Path(args.prepared)), ("annotation input", Path(args.annotations))]
+    if args.rankings:
+        named_paths.append(("ranking input", Path(args.rankings)))
+    named_paths.append(("report output", Path(args.output)))
+    _reject_path_aliases(parser, named_paths)
     prepared = read_jsonl(args.prepared)
     annotations = read_jsonl(args.annotations)
     if args.rankings:
