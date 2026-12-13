@@ -8,6 +8,7 @@ while retaining aggregate metrics and protocol metadata.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
 AGGREGATE_MEMORY_METRIC_KEYS = {
@@ -19,6 +20,39 @@ AGGREGATE_MEMORY_METRIC_KEYS = {
     "mean_perplexity",
     "total_scored_tokens",
 }
+
+SAFE_CONTAINER_KEYS = {
+    "metrics", "summary", "protocol", "bm25_parameter_sweep", "default",
+    "metrics_by_type", "aggregate", "counts_by_type", "condition_metrics",
+    "results_by_condition", "by_split", "by_source", "by_category",
+    "configuration", "config", "parameters", "retrieval", "evaluation",
+}
+SAFE_LABEL_KEYS = {
+    "no_memory", "memory_plus_review", "relevant_memory", "irrelevant_memory",
+    "single_hop", "multi_hop", "bm25", "lexical", "semantic", "hybrid",
+    "oracle", "ltm_lexical_store", "ltm_extracted_memory", "default",
+    "accurate_retrieval", "conflict_resolution", "eventqa",
+}
+SAFE_STRING_KEYS = {
+    "benchmark", "dataset", "dataset_revision", "retrieval_unit",
+    "retrieval_mode", "protocol_version", "metric_note", "condition",
+    "method", "split", "source", "artifact_type",
+}
+SAFE_BOOLEAN_KEYS = {"complete", "verified", "partial", "is_aggregate"}
+SAFE_NUMERIC_KEYS = {
+    "correct", "total", "exact_contains_accuracy", "mean_token_f1",
+    "mean_nll", "mean_perplexity", "total_scored_tokens", "k", "top_k",
+    "seed", "steps", "epochs", "batch_size", "questions_scored",
+    "contexts_scored", "unannotated_questions", "prepared_questions",
+    "annotated_questions",
+}
+METRIC_KEY_PATTERN = re.compile(
+    r"^(?:mean_|median_|std_|min_|max_|total_|count_|coverage_|"
+    r"precision(?:_at_\\d+|_at_k)?|recall(?:_at_\\d+|_at_k)?|"
+    r"f1(?:_at_\\d+|_at_k)?|mrr|map|ndcg(?:_at_\\d+|_at_k)?|"
+    r"hit_rate|exact_match(?:_accuracy)?|accuracy|perplexity|nll|score)$"
+)
+
 
 PRIVATE_KEYS = {
     "question", "questions", "question_id", "question_ids", "case_id", "case_ids",
@@ -39,18 +73,17 @@ PRIVATE_KEYS = {
 }
 
 
-def aggregate_only(value):
+def aggregate_only(value, key=None):
+    """Keep only allowlisted aggregate structures and scalar metadata."""
     if isinstance(value, dict):
         safe = {}
-        for key, item in value.items():
-            normalized_key = key.lower()
-            # "memory" is both a sensitive data-field name and the name of the
-            # relevant-memory evaluation condition. Preserve only its structured
-            # aggregate metric object, under an unambiguous condition label.
+        for raw_key, item in value.items():
+            if not isinstance(raw_key, str):
+                continue
+            normalized_key = raw_key.lower()
+            # The memory condition is safe only as a narrowly allowlisted set
+            # of numeric aggregate metrics; never recurse into arbitrary fields.
             if normalized_key == "memory" and isinstance(item, dict):
-                # Only retain known numeric evaluation fields. Never recurse into
-                # arbitrary dictionaries here: a memory record can contain free
-                # text or identifying data under otherwise innocuous key names.
                 metrics = {
                     metric_key: metric_value
                     for metric_key, metric_value in item.items()
@@ -68,11 +101,43 @@ def aggregate_only(value):
                 or normalized_key.endswith("_by_question")
             ):
                 continue
-            safe[key] = aggregate_only(item)
+            if isinstance(item, dict):
+                if normalized_key in SAFE_CONTAINER_KEYS or normalized_key in SAFE_LABEL_KEYS:
+                    child = aggregate_only(item, normalized_key)
+                    if child:
+                        safe[raw_key] = child
+                continue
+            if isinstance(item, list):
+                if normalized_key in SAFE_CONTAINER_KEYS:
+                    child = [
+                        aggregate_only(entry, normalized_key)
+                        for entry in item if isinstance(entry, (dict, list))
+                    ]
+                    if child:
+                        safe[raw_key] = child
+                continue
+            if isinstance(item, bool):
+                if normalized_key in SAFE_BOOLEAN_KEYS:
+                    safe[raw_key] = item
+                continue
+            if isinstance(item, (int, float)):
+                if (
+                    normalized_key in SAFE_NUMERIC_KEYS
+                    or METRIC_KEY_PATTERN.fullmatch(normalized_key)
+                ):
+                    safe[raw_key] = item
+                continue
+            if isinstance(item, str) and normalized_key in SAFE_STRING_KEYS:
+                if len(item) <= 160 and not any(ord(char) < 32 for char in item):
+                    safe[raw_key] = item
         return safe
     if isinstance(value, list):
-        return [aggregate_only(item) for item in value]
-    return value
+        return [
+            aggregate_only(item, key)
+            for item in value if isinstance(item, (dict, list))
+        ]
+    return {}
+
 
 
 def sanitize_document(value):
