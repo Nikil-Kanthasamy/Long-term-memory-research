@@ -569,18 +569,31 @@ def main():
         help="optional private sidecar with hashed QA/context IDs and correctness scores only",
     )
     args = parser.parse_args()
-    if args.paired_scores_output:
-        paired_path = Path(args.paired_scores_output).resolve()
-        protected_paths = {
-            Path(args.prepared).resolve(),
-            Path(args.predictions).resolve(),
-            Path(args.output).resolve(),
-        }
-        if paired_path in protected_paths:
-            parser.error("--paired-scores-output must differ from prepared, predictions, and report paths")
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     manifest_path = Path(args.manifest) if args.manifest else Path(str(args.predictions) + ".manifest.json")
+    named_paths = [
+        ("prepared input", Path(args.prepared)),
+        ("prediction input", Path(args.predictions)),
+        ("reader manifest", manifest_path),
+        ("report output", Path(args.output)),
+    ]
+    if args.paired_scores_output:
+        named_paths.append(("paired-score output", Path(args.paired_scores_output)))
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(
+                    f"{label} must refer to a different file than {previous_label}"
+                )
+        resolved.append((label, original, path))
     reader_manifest = None
     if args.manifest or manifest_path.exists():
         reader_manifest = validate_reader_manifest(manifest_path, args.prepared, args.predictions)
