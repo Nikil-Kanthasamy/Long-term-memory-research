@@ -103,6 +103,9 @@ class MemoryStore:
             CREATE INDEX IF NOT EXISTS idx_memory_sources_user_turn
                 ON memory_sources(user_id, source_turn_id);
             """)
+            # Serialize additive schema migrations across concurrent processes.
+            # The lock makes the column check + ALTER TABLE sequence atomic.
+            db.execute("BEGIN IMMEDIATE")
             # Additive migrations preserve databases created by Phase 1.
             # Backfill the many-to-many provenance table from the legacy
             # source_turn_id column. INSERT OR IGNORE makes startup idempotent.
@@ -119,6 +122,7 @@ class MemoryStore:
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE memories ADD COLUMN {name} {declaration}")
+            db.execute("COMMIT")
             # Triggers enforce same-user provenance and supersession links even
             # for direct SQL writers that bypass MemoryStore's API checks.
             db.executescript("""
