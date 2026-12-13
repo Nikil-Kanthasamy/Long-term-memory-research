@@ -59,6 +59,20 @@ class LocalArtifactInventoryTests(unittest.TestCase):
             self.assertNotIn(str(root), rendered)
             self.assertIn(str(secret_file), writer.call_args.args[1])
 
+    def test_inventory_refuses_to_overwrite_existing_report_by_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "scan"
+            root.mkdir()
+            output = Path(directory) / "inventory.json"
+            output.write_text("preserve-me", encoding="utf-8")
+            with patch("sys.argv", [
+                "inventory_local_artifacts", "--root", str(root),
+                "--output", str(output),
+            ]), patch("sys.stderr", new_callable=io.StringIO):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+
     def test_inventory_classifies_backups_reports_and_generated_content(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
