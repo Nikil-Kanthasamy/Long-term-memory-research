@@ -35,6 +35,25 @@ class CliPathSafetyTests(unittest.TestCase):
             self.assertEqual(dataset.read_text(encoding="utf-8"), "{}")
             self.assertFalse(database.exists())
 
+    def test_evaluate_rejects_hard_link_alias_to_dataset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "cases.json"
+            alias = Path(directory) / "cases-alias.json"
+            dataset.write_text("[]", encoding="utf-8")
+            try:
+                alias.hardlink_to(dataset)
+            except OSError as exc:
+                self.skipTest(f"hard links are unavailable: {exc}")
+            database = Path(directory) / "not-created.sqlite3"
+            with patch("sys.argv", [
+                "ltm", "evaluate", "--user", "alice",
+                "--dataset", str(dataset), "--output", str(alias),
+            ]), patch("src.ltm.cli.db_path", return_value=str(database)):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(dataset.read_text(encoding="utf-8"), "[]")
+            self.assertFalse(database.exists())
+
     def test_content_rating_rejects_output_aliasing_ratings(self):
         with tempfile.TemporaryDirectory() as directory:
             ratings = Path(directory) / "ratings.csv"
