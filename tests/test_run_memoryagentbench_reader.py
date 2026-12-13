@@ -17,6 +17,7 @@ from run_memoryagentbench_reader import (
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
     ensure_fresh_output_paths,
     validate_experiment_paths,
+    validate_or_write_resume_lock,
     validate_resume_artifact_pair,
     validate_extraction_chunk_indices,
     validate_extraction_pending_index,
@@ -27,6 +28,58 @@ from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_in_progress_resume_lock_freezes_settings_before_provider_work(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "predictions.jsonl"
+            manifest = root / "predictions.manifest.json"
+            lock = root / "predictions.jsonl.resume.json"
+            configuration = {
+                "schema_version": 1,
+                "model": "gemini-2.5-flash",
+                "conditions": ["oracle", "bm25"],
+                "top_k": 5,
+            }
+            validate_or_write_resume_lock(
+                lock, configuration, resume=False,
+                destination=output, manifest_path=manifest,
+            )
+            self.assertTrue(lock.exists())
+            validate_or_write_resume_lock(
+                lock, configuration, resume=True,
+                destination=output, manifest_path=manifest,
+            )
+            changed = {**configuration, "top_k": 10}
+            with self.assertRaisesRegex(ValueError, "resume settings differ"):
+                validate_or_write_resume_lock(
+                    lock, changed, resume=True,
+                    destination=output, manifest_path=manifest,
+                )
+
+    def test_partial_prediction_checkpoint_without_settings_lock_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "predictions.jsonl"
+            output.write_text("{}\\n", encoding="utf-8")
+            lock = root / "predictions.jsonl.resume.json"
+            with self.assertRaisesRegex(ValueError, "no frozen in-progress settings lock"):
+                validate_or_write_resume_lock(
+                    lock, {"schema_version": 1}, resume=True,
+                    destination=output, manifest_path=root / "manifest.json",
+                )
+            self.assertFalse(lock.exists())
+
+    def test_fresh_output_guard_includes_resume_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = root / "predictions.resume.json"
+            lock.write_text("{}\\n", encoding="utf-8")
+            with self.assertRaisesRegex(FileExistsError, "resume settings lock"):
+                ensure_fresh_output_paths(
+                    root / "predictions.jsonl", root / "manifest.json",
+                    resume=False, resume_lock_path=lock,
+                )
+
     def test_resume_rejects_manifest_without_prediction_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
