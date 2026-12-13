@@ -117,7 +117,7 @@ def main():
     }
     summary_path = output_dir / "joint-span-seed-summary.json"
     from src.ltm.secure_io import write_private_text
-    write_private_text(summary_path, json.dumps(summary, indent=2) + "\n")
+    write_private_text(summary_path, json.dumps(summary, indent=2) + "\n", overwrite=args.overwrite)
     print(json.dumps(summary, indent=2))
 
 
