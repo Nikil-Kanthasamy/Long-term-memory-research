@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_torch_checkpoint
+from src.ltm.tiny_lm_eval_utils import training_window_count, write_private_json
 from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
@@ -30,7 +31,9 @@ def validate_explicit_validation_source(training_path, validation_path, training
 
 
 def batches(data, batch_size, block_size, device):
-    starts = torch.randint(0, len(data) - block_size - 1, (batch_size,))
+    starts = torch.randint(
+        0, training_window_count(len(data), block_size), (batch_size,)
+    )
     x = torch.stack([data[i:i + block_size] for i in starts]).to(device)
     y = torch.stack([data[i + 1:i + block_size + 1] for i in starts]).to(device)
     return x, y
@@ -77,8 +80,13 @@ def main():
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
 
-    if args.steps < 1 or args.batch_size < 1 or args.block_size < 8:
-        parser.error("steps and batch-size must be positive; block-size must be >= 8")
+    if (
+        args.steps < 1 or args.batch_size < 1 or args.block_size < 8
+        or args.eval_interval < 1
+    ):
+        parser.error(
+            "steps, batch-size, and eval-interval must be positive; block-size must be >= 8"
+        )
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     if args.device == "cuda" and not torch.cuda.is_available():
