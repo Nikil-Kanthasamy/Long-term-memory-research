@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 SCALES = (
     "relevance", "personalization", "factual_consistency",
@@ -206,7 +206,20 @@ def main():
     parser.add_argument("--ratings", required=True, help="Completed ratings CSV")
     parser.add_argument("--manifest", required=True, help="Private manifest.jsonl")
     parser.add_argument("--output", help="Optional JSON output path")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing output file",
+    )
     args = parser.parse_args()
+    if args.output:
+        try:
+            validate_distinct_output_paths(
+                {"ratings": args.ratings, "manifest": args.manifest},
+                {"report": args.output},
+                overwrite=args.overwrite,
+            )
+        except (FileExistsError, ValueError) as exc:
+            parser.error(str(exc))
     report = analyze_ratings(args.ratings, args.manifest)
     rendered = json.dumps(report, indent=2)
     if args.output:
