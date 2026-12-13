@@ -25,6 +25,16 @@ class ForgetUserCliTests(unittest.TestCase):
             self.assertEqual(len(store.active_memories("alice")), 1)
             self.assertEqual(len(store.search_turns("alice", "private")), 1)
 
+    def test_rejected_confirmation_does_not_create_or_migrate_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "not-created.sqlite3"
+            with patch("sys.argv", ["ltm", "forget-user", "--user", "alice",
+                                    "--confirm-user", "bob"]), \
+                 patch("src.ltm.cli.db_path", return_value=str(database)):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertFalse(database.exists())
+
     def test_forget_user_reports_deleted_counts_after_confirmation(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "memory.sqlite3"
