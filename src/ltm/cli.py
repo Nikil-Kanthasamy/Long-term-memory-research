@@ -1,5 +1,6 @@
 """Command-line interface for the memory research baseline."""
 import argparse
+from pathlib import Path
 from .config import db_path, load_env_file, top_k
 from .llm import generate
 from .memory import answer, remember, retrieve
