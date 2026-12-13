@@ -30,7 +30,7 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
     destination = Path(output_dir) / FILES[variant]
     manifest_path = Path(str(destination) + ".manifest.json")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists() or manifest_path.exists():
+    if os.path.lexists(destination) or os.path.lexists(manifest_path):
         raise FileExistsError(
             f"{destination} or its provenance manifest already exists; "
             "move or remove both before downloading again"
@@ -45,7 +45,7 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
         downloader(url, temporary)
         digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
         size = temporary.stat().st_size
-        os.replace(temporary, destination)
+        # Hard-link publication is atomic and refuses a path created after preflight.\n        os.link(temporary, destination)\n        temporary.unlink()
         manifest = {
             "schema_version": 1,
             "dataset_id": DATASET_ID,
@@ -56,7 +56,7 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
             "sha256": digest,
             "bytes": size,
         }
-        write_private_json(manifest_path, manifest)
+        write_private_json(manifest_path, manifest, overwrite=False)
     except BaseException:
         temporary.unlink(missing_ok=True)
         destination.unlink(missing_ok=True)
