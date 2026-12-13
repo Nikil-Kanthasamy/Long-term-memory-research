@@ -12,6 +12,34 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_store_rejects_coerced_memory_and_turn_identifiers(self):
+        turn_id = self.store.add_turn("alice", "Source turn")
+        memory_id = self.store.add_memory(
+            "alice", "Sourced fact", source_turn_id=turn_id
+        )
+        invalid_ids = (True, False, 0.5, "1", 0)
+        for value in invalid_ids:
+            with self.subTest(operation="source_turn_id", value=value):
+                with self.assertRaisesRegex(ValueError, "source_turn_id"):
+                    self.store.add_memory("alice", "New fact", source_turn_id=value)
+            with self.subTest(operation="supersedes_id", value=value):
+                with self.assertRaisesRegex(ValueError, "supersedes_id"):
+                    self.store.add_memory("alice", "Correction", supersedes_id=value)
+            with self.subTest(operation="memory_history", value=value):
+                with self.assertRaisesRegex(ValueError, "memory_id"):
+                    self.store.memory_history("alice", value)
+            with self.subTest(operation="delete_memory", value=value):
+                with self.assertRaisesRegex(ValueError, "memory_id"):
+                    self.store.delete_memory("alice", value)
+            with self.subTest(operation="delete_turn", value=value):
+                with self.assertRaisesRegex(ValueError, "turn_id"):
+                    self.store.delete_turn("alice", value)
+        self.assertEqual(
+            [row["content"] for row in self.store.active_memories("alice")],
+            ["Sourced fact"],
+        )
+        self.assertTrue(self.store.memory_history("alice", memory_id))
+
     def test_memory_importance_and_confidence_require_finite_unit_interval(self):
         invalid_values = (True, False, float("nan"), float("inf"), -0.01, 1.01, "0.5")
         for field in ("importance", "confidence"):
