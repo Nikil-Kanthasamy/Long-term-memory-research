@@ -19,3 +19,14 @@ def byte_cross_entropy_metric(mean_loss, token_count, byte_count, tokenizer_meta
     if byte_count < 1 or token_count != byte_count:
         return None
     return float(mean_loss)
+
+def training_window_count(token_count, block_size):
+    """Return the number of valid next-token training windows."""
+    if isinstance(token_count, bool) or not isinstance(token_count, int):
+        raise ValueError("token_count must be an integer")
+    if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1:
+        raise ValueError("block_size must be a positive integer")
+    count = token_count - block_size
+    if count < 1:
+        raise ValueError("training corpus must contain at least block_size + 1 tokens")
+    return count
