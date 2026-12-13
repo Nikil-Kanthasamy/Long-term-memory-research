@@ -108,6 +108,11 @@ def main():
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
+    for index, row in enumerate(rows):
+        try:
+            encode_example(row["prompt"], row["response"], model.config.block_size, tokenizer)
+        except (KeyError, TypeError, ValueError) as exc:
+            parser.error(f"invalid SFT example at row {index + 1}: {exc}")
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     model.train()
     for step in range(1, args.steps + 1):
