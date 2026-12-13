@@ -151,7 +151,7 @@ def main():
     }
     path = output_dir / "paired-key-ablation-summary.json"
     from src.ltm.secure_io import write_private_text
-    write_private_text(path, json.dumps(summary, indent=2) + "\n")
+    write_private_text(path, json.dumps(summary, indent=2) + "\n", overwrite=args.overwrite)
     print(json.dumps(summary, indent=2))
 
 
