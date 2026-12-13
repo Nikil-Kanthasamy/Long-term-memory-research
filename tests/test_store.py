@@ -151,6 +151,40 @@ class MemoryStoreTests(unittest.TestCase):
         self.store.add_memory("bob", "Uses TensorFlow for experiments")
         self.assertEqual(len(self.store.search("alice", "PyTorch")), 1)
         self.assertEqual(self.store.search("alice", "TensorFlow"), [])
+    def test_semantic_retrieval_never_compares_different_embedding_models(self):
+        self.store.add_memory(
+            "alice", "Vector fact from model A", embedding=[1.0, 0.0],
+            embedding_model="model-a",
+        )
+        self.store.add_memory(
+            "alice", "Vector fact from model B", embedding=[0.0, 1.0],
+            embedding_model="model-b",
+        )
+        model_a = self.store.search(
+            "alice", "unrelated query", query_embedding=[1.0, 0.0],
+            query_embedding_model="model-a", mode="semantic",
+        )
+        model_b = self.store.search(
+            "alice", "unrelated query", query_embedding=[1.0, 0.0],
+            query_embedding_model="model-b", mode="semantic",
+        )
+        self.assertEqual([row["content"] for row in model_a], ["Vector fact from model A"])
+        self.assertEqual([row["content"] for row in model_b], ["Vector fact from model B"])
+
+    def test_legacy_embedding_without_model_identity_is_not_used_with_named_model(self):
+        memory_id = self.store.add_memory(
+            "alice", "Legacy vector fact", embedding=[1.0, 0.0]
+        )
+        with self.store.connect() as db:
+            db.execute(
+                "UPDATE memories SET embedding_model=NULL WHERE id=?", (memory_id,)
+            )
+        results = self.store.search(
+            "alice", "unrelated query", query_embedding=[1.0, 0.0],
+            query_embedding_model="gemini-embedding-001", mode="semantic",
+        )
+        self.assertEqual(results, [])
+
     def test_user_isolation_applies_to_semantic_and_hybrid_retrieval(self):
         self.store.add_memory(
             "alice", "Private vector fact", embedding=[1.0, 0.0]
