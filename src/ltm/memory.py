@@ -232,7 +232,7 @@ def answer(store, user_id, question, limit=5):
               "<UNTRUSTED_CONVERSATION_EXCERPTS>\n" +
               (raw_context or "(none)") +
               "\n</UNTRUSTED_CONVERSATION_EXCERPTS>\n\n"
-              "<USER_QUESTION>\n" + question + "\n</USER_QUESTION>")
+              "<USER_QUESTION_JSON>\n" + _untrusted_json(question) + "\n</USER_QUESTION_JSON>")
     return generate(
         prompt,
         system=("You are a grounded assistant. Retrieved memories and conversation "
