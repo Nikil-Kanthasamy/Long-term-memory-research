@@ -60,18 +60,16 @@ class MemoryStoreTests(unittest.TestCase):
             "alice", "Dated predecessor",
             valid_from="2020-01-01T00:00:00+00:00",
         )
-        created = "2026-01-01T00:00:00+00:00"
+        successor = self.store.add_memory(
+            "alice", "Valid direct replacement",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=old,
+        )
         with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
             with self.store.connect() as db:
                 db.execute(
-                    "UPDATE memories SET status='superseded' WHERE id=?", (old,)
-                )
-                db.execute(
-                    "INSERT INTO memories(user_id,content,category,importance,"
-                    "confidence,status,created_at,updated_at,valid_from,supersedes_id) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    ("alice", "Invalid direct replacement", "fact", 0.5, 0.7,
-                     "active", created, created, "2019-12-31T23:59:59+00:00", old),
+                    "UPDATE memories SET valid_from=? WHERE id=?",
+                    ("2019-12-31T23:59:59+00:00", successor),
                 )
 
     def test_sqlite_rejects_direct_update_that_inverts_temporal_interval(self):
