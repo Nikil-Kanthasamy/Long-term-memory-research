@@ -166,44 +166,6 @@ class MemoryStore:
                 SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
             END;
 
-            DROP TRIGGER IF EXISTS memories_validate_temporal_update;
-            CREATE TRIGGER memories_validate_temporal_update
-            BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
-            WHEN
-                (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
-                OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
-                OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
-                OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
-                    AND (
-                        julianday(NEW.valid_from) > julianday(NEW.valid_until)
-                        OR NEW.valid_from = NEW.valid_until
-                    ))
-                OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM memories AS previous
-                    WHERE previous.id=NEW.supersedes_id
-                      AND previous.user_id=NEW.user_id
-                      AND previous.valid_from IS NOT NULL
-                      AND NEW.valid_from IS NOT NULL
-                      AND (
-                          julianday(NEW.valid_from) < julianday(previous.valid_from)
-                          OR NEW.valid_from = previous.valid_from
-                      )
-                ))
-                OR EXISTS (
-                    SELECT 1 FROM memories AS successor
-                    WHERE successor.supersedes_id=OLD.id
-                      AND successor.user_id=NEW.user_id
-                      AND successor.valid_from IS NOT NULL
-                      AND NEW.valid_from IS NOT NULL
-                      AND (
-                          julianday(NEW.valid_from) > julianday(successor.valid_from)
-                          OR NEW.valid_from = successor.valid_from
-                      )
-                )
-            BEGIN
-                SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
-            END;
-
             CREATE TRIGGER IF NOT EXISTS memories_validate_status_insert
             BEFORE INSERT ON memories
             WHEN NEW.status NOT IN ('active', 'superseded')
@@ -310,6 +272,61 @@ class MemoryStore:
             BEGIN
                 SELECT RAISE(ABORT, 'cannot delete a memory while source links remain');
             END;
+            """)
+            # Replace the temporal update trigger only when its definition is
+            # stale. Avoid rewriting the database on every open: durable
+            # extraction checkpoints hash the SQLite file, and concurrent
+            # initializers must serialize this migration.
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                trigger = db.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='trigger' "
+                    "AND name='memories_validate_temporal_update'"
+                ).fetchone()
+                if trigger is None or "successor" not in trigger["sql"]:
+                    db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_update")
+                    db.execute("""CREATE TRIGGER memories_validate_temporal_update
+BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
+WHEN
+    (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
+    OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
+    OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+    OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
+        AND (
+            julianday(NEW.valid_from) > julianday(NEW.valid_until)
+            OR NEW.valid_from = NEW.valid_until
+        ))
+    OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM memories AS previous
+        WHERE previous.id=NEW.supersedes_id
+          AND previous.user_id=NEW.user_id
+          AND previous.valid_from IS NOT NULL
+          AND NEW.valid_from IS NOT NULL
+          AND (
+              julianday(NEW.valid_from) < julianday(previous.valid_from)
+              OR NEW.valid_from = previous.valid_from
+          )
+    ))
+    OR EXISTS (
+        SELECT 1 FROM memories AS successor
+        WHERE successor.supersedes_id=OLD.id
+          AND successor.user_id=NEW.user_id
+          AND successor.valid_from IS NOT NULL
+          AND NEW.valid_from IS NOT NULL
+          AND (
+              julianday(NEW.valid_from) > julianday(successor.valid_from)
+              OR NEW.valid_from = successor.valid_from
+          )
+    )
+BEGIN
+    SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
+END;
+
+""")
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
             """)
         # SQLite database files contain personal memory and conversation data.
         # Tighten existing and newly-created database permissions on POSIX.
