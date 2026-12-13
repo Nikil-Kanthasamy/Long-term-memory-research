@@ -20,6 +20,10 @@ def main():
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--input", required=True, help="Held-out UTF-8 text file")
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    parser.add_argument(
+        "--legacy-byte-tokenizer", action="store_true",
+        help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
+    )
     args = parser.parse_args()
 
     if args.device == "cuda" and not torch.cuda.is_available():
@@ -28,7 +32,7 @@ def main():
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     raw = Path(args.input).read_bytes()
-    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     tokens = torch.tensor(tokenizer.encode(raw.decode("utf-8", errors="replace")), dtype=torch.long)
     block = model.config.block_size
     if len(tokens) <= block:
