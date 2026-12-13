@@ -93,9 +93,10 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     write_private_text(
         output,
-        "".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows),
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
         overwrite=args.overwrite,
     )
+    print(json.dumps({
         "base_examples": len(base),
         "generated_grounding_examples": len(rows) - len(base),
         "total_examples": len(rows),
