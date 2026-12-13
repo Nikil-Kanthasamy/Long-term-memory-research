@@ -218,6 +218,43 @@ class MemoryStore:
                 SELECT RAISE(ABORT, 'memory provenance and supersession must remain user-scoped');
             END;
 
+            CREATE TRIGGER IF NOT EXISTS memories_validate_lineage_insert
+            BEFORE INSERT ON memories
+            WHEN NEW.supersedes_id IS NOT NULL AND (
+                NOT EXISTS (
+                    SELECT 1 FROM memories AS previous
+                    WHERE previous.id=NEW.supersedes_id
+                      AND previous.user_id=NEW.user_id
+                      AND previous.status='superseded'
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories AS existing_successor
+                    WHERE existing_successor.supersedes_id=NEW.supersedes_id
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'supersession lineage must remain linear');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_lineage_update
+            BEFORE UPDATE OF supersedes_id, user_id ON memories
+            WHEN NEW.supersedes_id IS NOT NULL AND (
+                NOT EXISTS (
+                    SELECT 1 FROM memories AS previous
+                    WHERE previous.id=NEW.supersedes_id
+                      AND previous.user_id=NEW.user_id
+                      AND previous.status='superseded'
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories AS existing_successor
+                    WHERE existing_successor.supersedes_id=NEW.supersedes_id
+                      AND existing_successor.id<>OLD.id
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'supersession lineage must remain linear');
+            END;
+
             CREATE TRIGGER IF NOT EXISTS memory_sources_validate_insert
             BEFORE INSERT ON memory_sources
             WHEN
