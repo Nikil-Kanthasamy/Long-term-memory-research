@@ -65,6 +65,8 @@ def main():
         help="explicitly replace existing export and manifest files",
     )
     args = parser.parse_args()
+    if len(set(args.splits)) != len(args.splits):
+        parser.error("split names must be unique")
 
     try:
         from datasets import load_dataset
