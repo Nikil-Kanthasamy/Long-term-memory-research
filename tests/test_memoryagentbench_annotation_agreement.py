@@ -73,6 +73,19 @@ class AnnotationAgreementTests(unittest.TestCase):
         self.assertNotIn("q-1", serialized)
 
 
+    def test_requires_full_prepared_question_coverage_by_default(self):
+        prepared, a, b = fixture()
+        with self.assertRaisesRegex(ValueError, "cover every prepared QA identity"):
+            analyze_agreement(prepared, a[:2], b[:2])
+        report = analyze_agreement(
+            prepared, a[:2], b[:2], allow_partial_coverage=True
+        )
+        self.assertEqual(report["prepared_questions"], 3)
+        self.assertEqual(report["questions_labeled_by_both"], 2)
+        self.assertEqual(report["unannotated_questions"], 1)
+        self.assertAlmostEqual(report["annotation_coverage_fraction"], 2 / 3)
+        self.assertTrue(report["partial_coverage_allowed"])
+
     def test_cohen_kappa_is_null_when_only_one_answerability_class_is_used(self):
         prepared, a, b = fixture()
         for rows in (a, b):
