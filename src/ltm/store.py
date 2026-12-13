@@ -34,6 +34,18 @@ def _validate_embedding(value, field="embedding"):
     return normalized
 
 
+def _validate_supersession_interval(previous_valid_from, replacement_valid_from):
+    """Prevent a replacement from closing its predecessor before it began."""
+    if previous_valid_from is None:
+        return
+    previous_start = _parse_aware_timestamp(previous_valid_from, "stored valid_from")
+    replacement_start = _parse_aware_timestamp(replacement_valid_from, "valid_from")
+    if replacement_start <= previous_start:
+        raise ValueError(
+            "A superseding memory must start after the memory it supersedes"
+        )
+
+
 def _validate_unit_interval(value, field):
     """Validate finite numeric confidence/importance values in the closed unit interval."""
     if (
@@ -409,10 +421,11 @@ class MemoryStore:
                     raise ValueError("The source turn does not exist for this user")
             if supersedes_id is not None:
                 old = db.execute(
-                    "SELECT id FROM memories WHERE id=? AND user_id=? AND status='active'",
+                    "SELECT id, valid_from FROM memories WHERE id=? AND user_id=? AND status='active'",
                     (supersedes_id, user_id)).fetchone()
                 if old is None:
                     raise ValueError("The memory to supersede does not exist or is not active for this user")
+                _validate_supersession_interval(old["valid_from"], valid_from)
                 db.execute("UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
                            (valid_from, timestamp, supersedes_id))
             else:
@@ -514,16 +527,18 @@ class MemoryStore:
                 record_valid_until = parsed_until.isoformat() if parsed_until else None
                 if supersedes_id is not None:
                     old = db.execute(
-                        "SELECT id FROM memories WHERE id=? AND user_id=? AND status='active'",
+                        "SELECT id, valid_from FROM memories WHERE id=? AND user_id=? AND status='active'",
                         (supersedes_id, user_id),
                     ).fetchone()
                     if old is None:
                         raise ValueError(
                             "The memory to supersede does not exist or is not active for this user"
                         )
+                    replacement_start = record_valid_from or timestamp
+                    _validate_supersession_interval(old["valid_from"], replacement_start)
                     db.execute(
                         "UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
-                        (record_valid_from or timestamp, timestamp, supersedes_id),
+                        (replacement_start, timestamp, supersedes_id),
                     )
                 else:
                     old = db.execute(
