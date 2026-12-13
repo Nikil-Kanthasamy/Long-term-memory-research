@@ -13,7 +13,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_torch_checkpoint
-from src.ltm.tiny_lm_eval_utils import training_window_count, write_private_json
+from src.ltm.tiny_lm_eval_utils import (
+    deterministic_window_starts, training_window_count,
+), write_private_json
 from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
@@ -131,16 +133,40 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     best_val = float("inf")
 
-    def estimate(data_source, count=20):
+    validation_starts = deterministic_window_starts(
+        len(val_data), args.block_size, max_windows=20 * args.batch_size
+    )
+
+    def estimate(data_source, count=20, fixed_starts=None):
         model.eval()
-        values = []
+        weighted_loss = 0.0
+        token_count = 0
+        if fixed_starts is None:
+            start_batches = [
+                torch.randint(
+                    0, training_window_count(len(data_source), args.block_size),
+                    (args.batch_size,),
+                )
+                for _ in range(count)
+            ]
+        else:
+            start_batches = [
+                torch.tensor(fixed_starts[index:index + args.batch_size], dtype=torch.long)
+                for index in range(0, len(fixed_starts), args.batch_size)
+            ]
         with torch.no_grad():
-            for _ in range(count):
-                x, y = batches(data_source, args.batch_size, args.block_size, device)
+            for starts in start_batches:
+                x = torch.stack([
+                    data_source[index:index + args.block_size] for index in starts
+                ]).to(device)
+                y = torch.stack([
+                    data_source[index + 1:index + args.block_size + 1] for index in starts
+                ]).to(device)
                 _, loss = model(x, y)
-                values.append(float(loss))
+                weighted_loss += float(loss) * y.numel()
+                token_count += y.numel()
         model.train()
-        return sum(values) / len(values)
+        return weighted_loss / token_count
 
     print(json.dumps({
         "device": device, "training_bytes": len(raw), "validation_bytes": len(validation_raw),
@@ -161,7 +187,7 @@ def main():
         optimizer.step()
         if step == 1 or step % args.eval_interval == 0 or step == args.steps:
             train_loss = estimate(train_data, count=5)
-            val_loss = estimate(val_data, count=10)
+            val_loss = estimate(val_data, fixed_starts=validation_starts)
             print(f"step={step} train_loss={train_loss:.4f} val_loss={val_loss:.4f}")
             if val_loss < best_val:
                 best_val = val_loss
