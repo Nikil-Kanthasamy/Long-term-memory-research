@@ -119,6 +119,19 @@ class PrivateOutputTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(list(path.parent.glob(".*.tmp")), [])
 
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
+    def test_private_torch_checkpoint_writer_no_clobber(self):
+        import torch
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoint.pt"
+            write_private_torch_checkpoint({"step": 1}, path)
+            with self.assertRaises(FileExistsError):
+                write_private_torch_checkpoint(
+                    {"step": 2}, path, overwrite=False
+                )
+            restored = torch.load(path, map_location="cpu", weights_only=True)
+            self.assertEqual(restored["step"], 1)
+
     def test_replacement_does_not_follow_existing_symlink(self):
         if not hasattr(os, "symlink"):
             self.skipTest("symlinks unavailable")
