@@ -1,6 +1,7 @@
 """Memory extraction, versioning, retrieval, and grounded answering."""
 import json
 import logging
+import math
 import re
 from .llm import embed, generate
 from .config import setting
@@ -44,7 +45,48 @@ def extract_memories(text, existing=None):
         "\n</UNTRUSTED_NEW_CONVERSATION_JSON>"
     )
     data = _json_payload(generate(prompt, system=EXTRACTION_SYSTEM))
-    return [x for x in data if isinstance(x, dict) and str(x.get("content", "")).strip()]
+    if not isinstance(data, list):
+        raise ValueError("Extractor response must be a JSON array")
+    allowed_categories = {
+        "profile", "preference", "goal", "project", "event", "procedure", "fact"
+    }
+    validated = []
+    for index, item in enumerate(data):
+        if not isinstance(item, dict):
+            raise ValueError(f"Extractor item {index} must be an object")
+        required = {"content", "category", "importance", "confidence", "supersedes_id"}
+        missing = required - item.keys()
+        if missing:
+            raise ValueError(
+                f"Extractor item {index} is missing required fields: {', '.join(sorted(missing))}"
+            )
+        content = item["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError(f"Extractor item {index} content must be a non-empty string")
+        if item["category"] not in allowed_categories:
+            raise ValueError(f"Extractor item {index} has an unsupported category")
+        for field in ("importance", "confidence"):
+            value = item[field]
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0.0 <= value <= 1.0
+            ):
+                raise ValueError(
+                    f"Extractor item {index} {field} must be a finite number between 0 and 1"
+                )
+        supersedes = item["supersedes_id"]
+        if supersedes is not None and (
+            isinstance(supersedes, bool)
+            or not isinstance(supersedes, int)
+            or supersedes < 1
+        ):
+            raise ValueError(
+                f"Extractor item {index} supersedes_id must be a positive integer or null"
+            )
+        validated.append(item)
+    return validated
 
 def _bounded(value, default=0.5):
     try:
