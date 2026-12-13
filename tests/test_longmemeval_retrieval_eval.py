@@ -29,6 +29,45 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         self.assertEqual(cases, [])
         self.assertEqual(summary["skipped_by_reason"]["evidence_not_in_haystack"], 1)
 
+    def test_rejects_blank_and_duplicate_question_ids(self):
+        valid = {
+            "question_id": "q1", "question": "Where did I move?",
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
+        }
+        blank = {**valid, "question_id": " "}
+        with self.assertRaisesRegex(ValueError, "question_id must be a non-empty"):
+            build_retrieval_cases([blank])
+        with self.assertRaisesRegex(ValueError, "duplicate question_id"):
+            build_retrieval_cases([valid, dict(valid)])
+
+    def test_rejects_duplicate_session_ids_and_partial_evidence_mappings(self):
+        duplicate_sessions = {
+            "question_id": "q1", "question": "Where did I move?",
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1", "s1"],
+            "haystack_sessions": [
+                [{"role": "user", "content": "I moved to Oslo."}],
+                [{"role": "user", "content": "I moved to Oslo."}],
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "session IDs must be non-empty and unique"):
+            build_retrieval_cases([duplicate_sessions])
+
+        partial_evidence = {
+            "question_id": "q2", "question": "Where did I move?",
+            "answer_session_ids": ["s1", "s2"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
+        }
+        cases, summary = build_retrieval_cases([partial_evidence])
+        self.assertEqual(cases, [])
+        self.assertEqual(
+            summary["skipped_by_reason"]["evidence_not_in_haystack"], 1
+        )
+
+    def test_dataset_rows_must_be_objects(self):
+        with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
+            build_retrieval_cases(["not-an-object"])
+
     def test_retrieval_metrics_and_rank(self):
         sessions = [
             {"session_id": "a", "text": "I enjoy tea and coffee", "relevant": False},
