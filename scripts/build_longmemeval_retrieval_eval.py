@@ -169,9 +169,9 @@ def evaluate(cases, ks=(1, 3, 5, 10), ranker=rank_sessions):
                "mrr": sum(1 / x for x in ranks if x is not None) / count if count else 0.0,
                "median_first_relevant_rank": sorted(x for x in ranks if x is not None)[(sum(x is not None for x in ranks)-1)//2] if any(x is not None for x in ranks) else None}
     for k in ks:
-        metrics[f"recall_at_{k}"] = sum(x is not None and x <= k for x in ranks) / count if count else 0.0
+        metrics[f"hit_rate_at_{k}"] = sum(x is not None and x <= k for x in ranks) / count if count else 0.0
     metrics["by_question_type"] = {
-        key: {"questions": len(values), "recall_at_5": sum(x is not None and x <= 5 for x in values) / len(values),
+        key: {"questions": len(values), "hit_rate_at_5": sum(x is not None and x <= 5 for x in values) / len(values),
               "mrr": sum(1 / x for x in values if x is not None) / len(values)}
         for key, values in sorted(per_type.items())
     }
