@@ -24,7 +24,7 @@ class WikiTextPreparationTests(unittest.TestCase):
                 write_dataset_outputs(dataset, directory, "3.3.2")
             self.assertEqual(existing.read_text(encoding="utf-8"), "preserve")
             write_dataset_outputs(dataset, directory, "3.3.2", overwrite=True)
-            self.assertEqual(existing.read_text(encoding="utf-8"), "replacement\\n")
+            self.assertEqual(existing.read_text(encoding="utf-8"), "replacement\n")
 
     def test_pins_dataset_revision_and_fingerprints_each_output_split(self):
         dataset = {
