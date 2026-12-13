@@ -5,6 +5,7 @@ from pathlib import Path
 
 from src.ltm.config import db_path
 from src.ltm.store import MemoryStore
+from src.ltm.secure_io import validate_distinct_output_paths
 
 
 def main():
@@ -41,7 +42,16 @@ def main():
     # The store batch method validates all records and commits them in one
     # transaction, so a late invalid importance/confidence cannot leave a
     # partially seeded pilot database.
-    store = MemoryStore(db_path())
+    database_path = Path(db_path()).expanduser()
+    try:
+        validate_distinct_output_paths(
+            {"seed_file": args.memories},
+            {"database": database_path},
+            overwrite=True,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    store = MemoryStore(database_path)
     ids = store.add_memories_batch(args.user, normalized_records)
     print(json.dumps({
         "user_id": args.user,
