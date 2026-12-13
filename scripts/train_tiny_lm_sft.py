@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint
+from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
 def load_examples(path):
@@ -96,7 +96,7 @@ def main():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
     rows = load_examples(args.input)
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(\1)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
