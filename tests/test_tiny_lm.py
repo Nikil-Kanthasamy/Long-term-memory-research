@@ -8,6 +8,27 @@ except ImportError:
     TORCH_AVAILABLE = False
 
 
+class TinyLMCheckpointSecurityTests(unittest.TestCase):
+    def test_tiny_lm_scripts_never_enable_unrestricted_checkpoint_loading(self):
+        from pathlib import Path
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        tiny_lm_scripts = (
+            "chat_tiny_lm.py",
+            "evaluate_tiny_lm.py",
+            "evaluate_tiny_lm_joint_span_penalties.py",
+            "evaluate_tiny_lm_memory_qa.py",
+            "train_tiny_lm_boundary_span.py",
+            "train_tiny_lm_joint_span.py",
+            "train_tiny_lm_sft.py",
+            "train_tiny_lm_span_copy.py",
+        )
+        for name in tiny_lm_scripts:
+            source = (scripts / name).read_text(encoding="utf-8")
+            with self.subTest(script=name):
+                self.assertNotIn("weights_only=False", source)
+                self.assertIn("load_checkpoint(", source)
+
+
 @unittest.skipUnless(TORCH_AVAILABLE, "optional PyTorch dependency is not installed")
 class TinyLanguageModelTests(unittest.TestCase):
     def test_tiny_lm_checkpoint_loads_with_weights_only_mode(self):
