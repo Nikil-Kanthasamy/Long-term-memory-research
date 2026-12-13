@@ -34,6 +34,23 @@ class RetrievalEvaluationTests(unittest.TestCase):
         self.assertEqual(report["metrics"]["recall_at_k"], 1.0)
         self.assertEqual(report["results"][0]["retrieved_ids"], [relevant])
 
+    def test_evaluation_uses_explicit_embedding_model_identity(self):
+        first = self.store.add_memory(
+            "alice", "Vector fact A", embedding=[1.0, 0.0],
+            embedding_model="model-a",
+        )
+        self.store.add_memory(
+            "alice", "Vector fact B", embedding=[0.0, 1.0],
+            embedding_model="model-b",
+        )
+        report = evaluate_cases(
+            self.store,
+            [{"query": "unrelated", "relevant_memory_ids": [first]}],
+            user_id="alice", mode="semantic", k=1,
+            embed_fn=lambda _: [1.0, 0.0], embedding_model="model-a",
+        )
+        self.assertEqual(report["results"][0]["retrieved_ids"], [first])
+
     def test_importance_does_not_rescue_zero_overlap(self):
         self.store.add_memory("alice", "A completely unrelated gardening fact", importance=1.0)
         self.assertEqual(self.store.search("alice", "quantum computing", mode="lexical"), [])
