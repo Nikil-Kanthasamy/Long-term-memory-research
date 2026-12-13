@@ -247,6 +247,20 @@ class MemoryStoreTests(unittest.TestCase):
                     (999999, "alice", alice_turn, "2026-01-01T00:00:00+00:00"),
                 )
 
+    def test_sqlite_triggers_prevent_direct_deletion_with_live_provenance(self):
+        turn_id = self.store.add_turn("alice", "Source turn")
+        memory_id = self.store.add_memory(
+            "alice", "Sourced fact", source_turn_id=turn_id
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.connect() as db:
+                db.execute("DELETE FROM turns WHERE id=?", (turn_id,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.connect() as db:
+                db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
+        self.assertTrue(self.store.delete_turn("alice", turn_id))
+        self.assertEqual(self.store.active_memories("alice"), [])
+
     def test_memory_source_turn_must_belong_to_same_user(self):
         alice_turn = self.store.add_turn("alice", "Alice private source")
         with self.assertRaisesRegex(ValueError, "source turn does not exist for this user"):
