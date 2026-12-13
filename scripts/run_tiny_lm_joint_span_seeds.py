@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -34,6 +35,8 @@ def main():
     args = parser.parse_args()
     if not args.seeds or len(set(args.seeds)) != len(args.seeds):
         parser.error("seeds must be non-empty and unique")
+    if args.steps < 1 or args.batch_size < 1:
+        parser.error("steps and batch-size must be positive")
 
     output_dir = Path(args.output_dir).expanduser()
     output_names = [
