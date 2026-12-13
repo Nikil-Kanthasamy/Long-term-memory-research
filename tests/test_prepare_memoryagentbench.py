@@ -43,6 +43,24 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                     main()
             self.assertEqual(source.read_text(encoding="utf-8"), "keep source\\n")
 
+
+    def test_prepare_cli_refuses_existing_output_without_overwrite(self):
+        from unittest.mock import patch
+        from prepare_memoryagentbench import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            destination = Path(directory) / "prepared.jsonl"
+            source.write_text("{}", encoding="utf-8")
+            destination.write_text("preserve", encoding="utf-8")
+            with patch("sys.argv", [
+                "prepare_memoryagentbench.py", str(source),
+                "--split", "Accurate_Retrieval", "--output", str(destination),
+            ]):
+                with self.assertRaises(FileExistsError):
+                    main()
+            self.assertEqual(destination.read_text(encoding="utf-8"), "preserve")
+
     def test_prepare_rows_rejects_non_object_rows_and_metadata(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
             prepare_rows(["not-an-object"], "Accurate_Retrieval")
