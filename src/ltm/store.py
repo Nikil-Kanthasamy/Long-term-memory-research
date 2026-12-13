@@ -123,8 +123,21 @@ class MemoryStore:
             }
             if not {"id", "user_id", "text", "created_at"}.issubset(turn_columns):
                 raise ValueError("Database snapshot has an unsupported turns schema")
-            if not {"id", "user_id", "content", "status", "created_at", "updated_at"}.issubset(memory_columns):
+            required_memory_columns = {
+                "id", "user_id", "content", "category", "importance",
+                "confidence", "embedding", "source_turn_id", "status",
+                "created_at", "updated_at", "valid_from", "valid_until",
+                "supersedes_id",
+            }
+            if not required_memory_columns.issubset(memory_columns):
                 raise ValueError("Database snapshot has an unsupported memories schema")
+            if "memory_sources" not in tables:
+                raise ValueError("Database snapshot is missing required memory_sources table")
+            source_columns = {
+                row[1] for row in db.execute("PRAGMA table_info(memory_sources)")
+            }
+            if not {"memory_id", "user_id", "source_turn_id", "created_at"}.issubset(source_columns):
+                raise ValueError("Database snapshot has an unsupported memory_sources schema")
 
     @staticmethod
     def _temporary_database_path(destination):
