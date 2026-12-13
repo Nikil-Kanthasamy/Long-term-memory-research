@@ -1,0 +1,58 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.download_longmemeval import (
+    DATASET_REVISION,
+    download_dataset_file,
+)
+
+
+class LongMemEvalDownloadTests(unittest.TestCase):
+    def test_download_uses_pinned_revision_and_writes_file_fingerprint(self):
+        payload = b'{"question_id":"q1"}\\n'
+        seen = {}
+
+        def downloader(url, destination):
+            seen["url"] = url
+            Path(destination).write_bytes(payload)
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination, manifest_path, manifest = download_dataset_file(
+                "s", directory, downloader=downloader
+            )
+            self.assertIn(DATASET_REVISION, seen["url"])
+            self.assertEqual(destination.read_bytes(), payload)
+            self.assertEqual(manifest["revision"], DATASET_REVISION)
+            self.assertEqual(manifest["sha256"], hashlib.sha256(payload).hexdigest())
+            self.assertEqual(manifest["bytes"], len(payload))
+            self.assertEqual(json.loads(manifest_path.read_text(encoding="utf-8")), manifest)
+            self.assertEqual(list(Path(directory).glob(".*.download")), [])
+
+    def test_interrupted_download_leaves_no_partial_destination(self):
+        def interrupted(_url, destination):
+            Path(destination).write_bytes(b"partial")
+            raise OSError("network interrupted")
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "longmemeval_s_cleaned.json"
+            manifest = Path(str(destination) + ".manifest.json")
+            with self.assertRaisesRegex(OSError, "network interrupted"):
+                download_dataset_file("s", directory, downloader=interrupted)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+            self.assertEqual(list(Path(directory).glob(".*.download")), [])
+
+    def test_existing_dataset_or_manifest_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "longmemeval_s_cleaned.json"
+            destination.write_bytes(b"keep")
+            with self.assertRaises(FileExistsError):
+                download_dataset_file("s", directory, downloader=lambda *_: self.fail())
+            self.assertEqual(destination.read_bytes(), b"keep")
+
+
+if __name__ == "__main__":
+    unittest.main()
