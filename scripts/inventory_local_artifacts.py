@@ -104,7 +104,12 @@ def main():
     if args.output:
         from src.ltm.secure_io import write_private_text
         write_private_text(args.output, rendered)
-    print(rendered, end="")
+        print(
+            f"Saved private artifact inventory to {args.output} "
+            f"({report['file_count']} file(s))."
+        )
+    else:
+        print(rendered, end="")
 
 
 if __name__ == "__main__":
