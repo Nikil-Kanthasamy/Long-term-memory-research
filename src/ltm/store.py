@@ -176,6 +176,14 @@ class MemoryStore:
                       AND NEW.valid_from IS NOT NULL
                       AND julianday(NEW.valid_from) <= julianday(previous.valid_from)
                 ))
+                OR EXISTS (
+                    SELECT 1 FROM memories AS successor
+                    WHERE successor.supersedes_id=OLD.id
+                      AND successor.user_id=NEW.user_id
+                      AND successor.valid_from IS NOT NULL
+                      AND NEW.valid_from IS NOT NULL
+                      AND julianday(NEW.valid_from) >= julianday(successor.valid_from)
+                )
             BEGIN
                 SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
             END;
