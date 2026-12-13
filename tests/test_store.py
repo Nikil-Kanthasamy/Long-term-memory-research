@@ -686,7 +686,10 @@ class MemoryStoreTests(unittest.TestCase):
                 query_embedding_model="model-a",
             )
     def test_backdated_supersession_uses_effective_start_for_previous_version(self):
-        old = self.store.add_memory("alice", "My role is analyst")
+        old = self.store.add_memory(
+            "alice", "My role is analyst",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
         effective_start = "2024-06-01T00:00:00+00:00"
         new = self.store.add_memory(
             "alice", "My role is manager", supersedes_id=old,
