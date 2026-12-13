@@ -28,7 +28,7 @@ def main():
     args = parser.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = load_checkpoint(\1)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     store = MemoryStore(args.database)
     memories = store.search(args.user, args.question, limit=args.top_k, mode="lexical")
