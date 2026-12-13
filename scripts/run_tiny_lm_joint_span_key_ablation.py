@@ -83,7 +83,9 @@ def main():
                 log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
                 0o600 if os.name == "posix" else 0o666,
             )
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                 subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
             payload = json.loads(result.read_text(encoding="utf-8"))
             metrics[mode] = payload["after_joint_span_supervision"]
