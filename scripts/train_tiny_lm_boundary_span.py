@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel
+from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, load_checkpoint
 from scripts.train_tiny_lm_span_copy import PROMPT_RE, fit_memory_prompt, load_jsonl, locate_answer_span
 
 
@@ -166,7 +166,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(\1)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
