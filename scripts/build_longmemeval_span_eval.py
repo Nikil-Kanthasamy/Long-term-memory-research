@@ -140,8 +140,8 @@ def main():
         raise SystemExit("No extractive LongMemEval cases fit the configured context")
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.summary).parent.mkdir(parents=True, exist_ok=True)
-    write_private_text(args.output, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
-    write_private_json(args.summary, summary)
+    write_private_text(args.output, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), overwrite=args.overwrite)
+    write_private_json(args.summary, summary, overwrite=args.overwrite)
     print(json.dumps(summary, sort_keys=True))
 
 
