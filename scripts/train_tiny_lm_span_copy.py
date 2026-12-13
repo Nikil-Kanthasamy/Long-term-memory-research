@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.secure_io import write_private_torch_checkpoint, write_private_json
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, load_checkpoint
 
 
@@ -236,12 +237,12 @@ def main():
     })
     output_checkpoint = Path(args.output_checkpoint)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output_checkpoint)
+    write_private_torch_checkpoint(payload, output_checkpoint)
     print(f"Saved span-supervised checkpoint to {output_checkpoint}")
     if eval_cases:
         trained_metrics = evaluate(model, eval_cases, device, model.config.block_size)
         report = {"baseline_before_supervision": baseline_metrics, "after_span_supervision": trained_metrics}
-        Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        write_private_json(args.output, report)
         print("After span supervision: " + json.dumps({key: value for key, value in trained_metrics.items() if key != "per_case"}, indent=2))
 
 
