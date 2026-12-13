@@ -28,6 +28,16 @@ def row(source, context, questions, answers):
 
 
 class MemoryAgentBenchPreparationTests(unittest.TestCase):
+    def test_prepare_rows_rejects_non_object_rows_and_metadata(self):
+        with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
+            prepare_rows(["not-an-object"], "Accurate_Retrieval")
+        malformed = row("eventqa_demo", "A fact.", ["Q"], [["A"]])
+        malformed["metadata"] = ["not", "an", "object"]
+        with self.assertRaisesRegex(ValueError, "metadata must be an object"):
+            prepare_rows([malformed], "Accurate_Retrieval")
+        with self.assertRaisesRegex(ValueError, "must be a JSON array"):
+            prepare_rows({"not": "a list"}, "Accurate_Retrieval")
+
     def test_prepared_benchmark_output_uses_private_permissions(self):
         from unittest.mock import patch
         from prepare_memoryagentbench import main
