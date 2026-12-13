@@ -8,6 +8,7 @@ while retaining aggregate metrics and protocol metadata.
 """
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 
@@ -90,6 +91,7 @@ def aggregate_only(value, key=None):
                     if metric_key in AGGREGATE_MEMORY_METRIC_KEYS
                     and isinstance(metric_value, (int, float))
                     and not isinstance(metric_value, bool)
+                    and math.isfinite(metric_value)
                 }
                 if metrics:
                     safe["relevant_memory"] = metrics
@@ -122,8 +124,9 @@ def aggregate_only(value, key=None):
                 continue
             if isinstance(item, (int, float)):
                 if (
-                    normalized_key in SAFE_NUMERIC_KEYS
-                    or METRIC_KEY_PATTERN.fullmatch(normalized_key)
+                    (normalized_key in SAFE_NUMERIC_KEYS
+                     or METRIC_KEY_PATTERN.fullmatch(normalized_key))
+                    and math.isfinite(item)
                 ):
                     safe[raw_key] = item
                 continue
