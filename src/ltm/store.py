@@ -554,7 +554,7 @@ class MemoryStore:
                     """INSERT INTO memories
                     (user_id,content,category,importance,confidence,embedding,embedding_model,
                      source_turn_id,status,created_at,updated_at,valid_from,valid_until,supersedes_id)
-                    VALUES(?,?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
+                    VALUES(?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
                     (
                         user_id, content, str(record.get("category", "session")),
                         importance, confidence,
