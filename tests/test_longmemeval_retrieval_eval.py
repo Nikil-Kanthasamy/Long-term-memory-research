@@ -1,6 +1,9 @@
+from unittest.mock import patch
+from pathlib import Path
+import tempfile
 import unittest
 
-from scripts.build_longmemeval_retrieval_eval import build_retrieval_cases, evaluate, rank_sessions, rank_sessions_bm25
+from scripts.build_longmemeval_retrieval_eval import build_retrieval_cases, evaluate, rank_sessions, rank_sessions_bm25, main
 
 
 class LongMemEvalRetrievalTests(unittest.TestCase):
@@ -67,6 +70,21 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
     def test_dataset_rows_must_be_objects(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
             build_retrieval_cases(["not-an-object"])
+
+    def test_builder_rejects_output_aliasing_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "dataset.json"
+            summary = Path(directory) / "summary.json"
+            source.write_text("[]", encoding="utf-8")
+            with patch("sys.argv", [
+                "build_longmemeval_retrieval_eval",
+                "--input", str(source), "--output-cases", str(source),
+                "--output-summary", str(summary),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(source.read_text(encoding="utf-8"), "[]")
+            self.assertFalse(summary.exists())
 
     def test_retrieval_metrics_and_rank(self):
         sessions = [
