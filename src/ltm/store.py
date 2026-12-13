@@ -102,6 +102,20 @@ class MemoryStore:
             # Triggers enforce same-user provenance and supersession links even
             # for direct SQL writers that bypass MemoryStore's API checks.
             db.executescript("""
+            CREATE TRIGGER IF NOT EXISTS memories_validate_status_insert
+            BEFORE INSERT ON memories
+            WHEN NEW.status NOT IN ('active', 'superseded')
+            BEGIN
+                SELECT RAISE(ABORT, 'memory status must be active or superseded');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_status_update
+            BEFORE UPDATE OF status ON memories
+            WHEN NEW.status NOT IN ('active', 'superseded')
+            BEGIN
+                SELECT RAISE(ABORT, 'memory status must be active or superseded');
+            END;
+
             CREATE TRIGGER IF NOT EXISTS memories_validate_relations_insert
             BEFORE INSERT ON memories
             WHEN
