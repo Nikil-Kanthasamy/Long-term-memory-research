@@ -710,6 +710,40 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertNotIn(old, [row["id"] for row in after])
         self.assertIn(new, [row["id"] for row in after])
 
+    def test_supersession_rejects_replacement_before_predecessor_start(self):
+        old = self.store.add_memory(
+            "alice", "Original dated fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        with self.assertRaisesRegex(ValueError, "must start after"):
+            self.store.add_memory(
+                "alice", "Backdated replacement", supersedes_id=old,
+                valid_from="2019-12-31T23:59:59+00:00",
+            )
+        history = self.store.memory_history("alice", old)
+        self.assertEqual([row["id"] for row in history], [old])
+        self.assertEqual(history[0]["status"], "active")
+        self.assertIsNone(history[0]["valid_until"])
+
+    def test_batch_supersession_rejects_replacement_before_predecessor_start_atomically(self):
+        old = self.store.add_memory(
+            "alice", "Original batch fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        with self.assertRaisesRegex(ValueError, "must start after"):
+            self.store.add_memories_batch(
+                "alice",
+                [{
+                    "content": "Backdated batch replacement",
+                    "supersedes_id": old,
+                    "valid_from": "2019-12-31T23:59:59+00:00",
+                }],
+            )
+        history = self.store.memory_history("alice", old)
+        self.assertEqual([row["id"] for row in history], [old])
+        self.assertEqual(history[0]["status"], "active")
+        self.assertIsNone(history[0]["valid_until"])
+
     def test_supersede_preserves_history(self):
         old = self.store.add_memory("alice", "Uses TensorFlow", category="project")
         new = self.store.add_memory("alice", "Uses PyTorch", category="project", supersedes_id=old)
