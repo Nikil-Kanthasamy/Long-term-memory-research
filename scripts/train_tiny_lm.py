@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -86,7 +87,10 @@ def main():
 
     if (
         args.steps < 1 or args.batch_size < 1 or args.block_size < 8
-        or args.eval_interval < 1
+        or args.eval_interval < 1 or not math.isfinite(args.learning_rate)
+        or args.learning_rate <= 0 or args.d_model < 1 or args.layers < 1
+        or args.heads < 1 or args.d_model % args.heads != 0
+        or args.vocab_size < 256
     ):
         parser.error(
             "steps, batch-size, and eval-interval must be positive; block-size must be >= 8"
