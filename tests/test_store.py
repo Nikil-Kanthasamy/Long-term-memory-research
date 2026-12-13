@@ -327,6 +327,36 @@ class MemoryStoreTests(unittest.TestCase):
             "Keep existing database",
         )
 
+    def test_restore_rejects_incomplete_application_schema_without_replacing_destination(self):
+        incomplete_path = Path(self.tmp.name) / "incomplete.sqlite3"
+        destination = Path(self.tmp.name) / "existing.sqlite3"
+        with sqlite3.connect(incomplete_path) as db:
+            db.executescript("""
+                CREATE TABLE turns (
+                    id INTEGER PRIMARY KEY, user_id TEXT NOT NULL,
+                    text TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE memories (
+                    id INTEGER PRIMARY KEY, user_id TEXT NOT NULL,
+                    content TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE TABLE memory_sources (
+                    memory_id INTEGER NOT NULL, user_id TEXT NOT NULL,
+                    source_turn_id INTEGER NOT NULL, created_at TEXT NOT NULL
+                );
+            """)
+        existing = MemoryStore(str(destination))
+        existing.add_memory("alice", "Keep destination intact")
+        with self.assertRaisesRegex(ValueError, "unsupported memories schema"):
+            MemoryStore.restore_from_backup(
+                incomplete_path, destination, overwrite=True
+            )
+        self.assertEqual(
+            [row["content"] for row in MemoryStore(str(destination)).active_memories("alice")],
+            ["Keep destination intact"],
+        )
+
     def test_backup_and_restore_reject_same_source_and_destination(self):
         with self.assertRaisesRegex(ValueError, "must differ"):
             self.store.backup(self.store.path)
