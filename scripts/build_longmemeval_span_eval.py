@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json, write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json, write_private_text
 
 
 def _eligible_turn(question, answer, turns, block_size):
@@ -121,24 +121,15 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--summary", required=True)
     parser.add_argument("--block-size", type=int, default=128)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace existing output artifacts")
     args = parser.parse_args()
-    named_paths = [
-        ("input", Path(args.input)),
-        ("output", Path(args.output)),
-        ("summary", Path(args.summary)),
-    ]
-    resolved = []
-    for label, original in named_paths:
-        path = original.expanduser().resolve()
-        for previous_label, previous_original, previous_path in resolved:
-            same_path = path == previous_path
-            same_file = (
-                original.exists() and previous_original.exists()
-                and original.samefile(previous_original)
-            )
-            if same_path or same_file:
-                parser.error(f"--{label} must refer to a different file than --{previous_label}")
-        resolved.append((label, original, path))
+    try:
+        validate_distinct_output_paths(
+            {"input": args.input}, {"output": args.output, "summary": args.summary},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.block_size < 8:
         parser.error("block-size must be at least 8")
     dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
