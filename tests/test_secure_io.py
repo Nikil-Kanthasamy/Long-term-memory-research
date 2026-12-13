@@ -119,9 +119,14 @@ class PrivateOutputTests(unittest.TestCase):
                 handle.write("first")
             with self.assertRaises(FileExistsError):
                 open_private_log(path)
-            with open_private_log(path, overwrite=True) as handle:
-                handle.write("second")
-            self.assertEqual(path.read_text(encoding="utf-8"), "second")
+            if getattr(os, "O_NOFOLLOW", 0):
+                with open_private_log(path, overwrite=True) as handle:
+                    handle.write("second")
+                self.assertEqual(path.read_text(encoding="utf-8"), "second")
+            else:
+                with self.assertRaisesRegex(OSError, "safe log overwrite"):
+                    open_private_log(path, overwrite=True)
+                self.assertEqual(path.read_text(encoding="utf-8"), "first")
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
