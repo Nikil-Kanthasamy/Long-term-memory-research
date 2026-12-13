@@ -15,6 +15,14 @@ from score_memoryagentbench import (
 
 
 class MemoryAgentBenchScoringTests(unittest.TestCase):
+    def test_atomic_report_writer_refuses_existing_output_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            path.write_text('{"keep": true}', encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_json_atomic(path, {"replace": True}, overwrite=False)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"keep": True})
+
     def test_report_output_cannot_overwrite_reader_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
