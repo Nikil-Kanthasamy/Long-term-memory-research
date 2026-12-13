@@ -58,9 +58,22 @@ def build_locomo_cases(dataset):
     counts = Counter()
     if not isinstance(dataset, list):
         raise ValueError("LoCoMo input must be a JSON array")
+    seen_sample_ids = set()
 
-    for sample in dataset:
-        sample_id = str(sample.get("sample_id", "unknown"))
+    for row_number, sample in enumerate(dataset, start=1):
+        if not isinstance(sample, dict):
+            raise ValueError(f"LoCoMo row {row_number}: expected an object")
+        raw_sample_id = sample.get("sample_id")
+        if (
+            isinstance(raw_sample_id, bool)
+            or not isinstance(raw_sample_id, (str, int))
+            or not str(raw_sample_id).strip()
+        ):
+            raise ValueError(f"LoCoMo row {row_number}: sample_id must be a non-empty string or integer")
+        sample_id = str(raw_sample_id).strip()
+        if sample_id in seen_sample_ids:
+            raise ValueError(f"LoCoMo row {row_number}: duplicate sample_id {sample_id!r}")
+        seen_sample_ids.add(sample_id)
         conversation = sample.get("conversation")
         if not isinstance(conversation, dict):
             counts["invalid_conversation"] += len(sample.get("qa") or [])
@@ -101,10 +114,10 @@ def build_locomo_cases(dataset):
                 counts["invalid_qa"] += 1
                 continue
             category = qa.get("category")
-            try:
-                category_num = int(category)
-            except (TypeError, ValueError):
-                category_num = 0
+            if isinstance(category, bool) or not isinstance(category, int):
+                counts["invalid_category"] += 1
+                continue
+            category_num = category
             if category_num == 5 or not qa.get("answer"):
                 counts["abstention_or_adversarial"] += 1
                 continue
@@ -116,9 +129,21 @@ def build_locomo_cases(dataset):
             if not isinstance(evidence, list) or not evidence:
                 counts["missing_evidence"] += 1
                 continue
-            evidence_ids = {str(value) for value in evidence}
+            normalized_evidence = [
+                str(value).strip()
+                for value in evidence
+                if not isinstance(value, bool) and isinstance(value, (str, int))
+            ]
+            if (
+                len(normalized_evidence) != len(evidence)
+                or any(not value for value in normalized_evidence)
+                or len(set(normalized_evidence)) != len(normalized_evidence)
+            ):
+                counts["invalid_evidence_ids"] += 1
+                continue
+            evidence_ids = set(normalized_evidence)
             found_evidence = evidence_ids & turn_ids
-            if not found_evidence:
+            if not evidence_ids.issubset(turn_ids):
                 counts["evidence_id_not_found"] += 1
                 continue
 
