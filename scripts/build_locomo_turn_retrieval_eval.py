@@ -79,16 +79,33 @@ def build_locomo_cases(dataset):
             counts["invalid_conversation"] += len(sample.get("qa") or [])
             continue
 
-        sessions = sorted(
-            ((number, key, value) for key, value in conversation.items()
-             if (number := _session_number(key)) is not None and isinstance(value, list)),
-            key=lambda item: item[0],
-        )
+        session_entries = []
+        seen_session_numbers = set()
+        for key, value in conversation.items():
+            number = _session_number(key)
+            if number is None:
+                continue
+            if number < 1 or number in seen_session_numbers:
+                raise ValueError(
+                    f"LoCoMo sample {sample_id!r}: invalid or duplicate session number {number}"
+                )
+            seen_session_numbers.add(number)
+            if not isinstance(value, list):
+                raise ValueError(
+                    f"LoCoMo sample {sample_id!r}: {key} must be a list of turns"
+                )
+            session_entries.append((number, key, value))
+        sessions = sorted(session_entries, key=lambda item: item[0])
         turns = []
         seen_turn_ids = set()
         for number, key, session_turns in sessions:
-            date = str(conversation.get(f"{key}_date_time", ""))
-            for turn in session_turns:
+            raw_date = conversation.get(f"{key}_date_time")
+            if not isinstance(raw_date, str) or not raw_date.strip():
+                raise ValueError(
+                    f"LoCoMo sample {sample_id!r}: {key}_date_time must be a non-empty string"
+                )
+            date = raw_date.strip()
+            for turn_index, turn in enumerate(session_turns):
                 if not isinstance(turn, dict):
                     continue
                 text = turn.get("text")
@@ -107,7 +124,7 @@ def build_locomo_cases(dataset):
                     "turn_id": turn_id,
                     "session_id": key,
                     "session_index": number - 1,
-                    "turn_index": len(turns),
+                    "turn_index": turn_index,
                     "role": str(turn.get("speaker", "unknown")),
                     "date": date,
                     "text": text.strip(),
@@ -127,8 +144,15 @@ def build_locomo_cases(dataset):
                 counts["invalid_category"] += 1
                 continue
             category_num = category
-            if category_num == 5 or not qa.get("answer"):
+            if category_num not in CATEGORY_NAMES:
+                counts["invalid_category"] += 1
+                continue
+            if category_num == 5:
                 counts["abstention_or_adversarial"] += 1
+                continue
+            answer = qa.get("answer")
+            if not isinstance(answer, str) or not answer.strip():
+                counts["invalid_answer"] += 1
                 continue
             question = qa.get("question")
             if not isinstance(question, str) or not question.strip():
