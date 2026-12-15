@@ -32,6 +32,7 @@ The LoCoMo builder now:
 
 - Rejects malformed `session_N` values, non-positive session numbers, and duplicate numeric session numbers (including aliases such as `session_01` and `session_1`).
 - Requires a non-empty timestamp string for each session.
+- Rejects non-object turns, blank/non-string turn text, invalid dialog IDs, and missing/blank speakers instead of silently dropping malformed dialogue.
 - Records each turn's zero-based index within its own session, not a conversation-global index.
 - Accepts only the official QA categories 1–5.
 - Requires non-adversarial QA answers to be non-empty strings.
