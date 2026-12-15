@@ -84,6 +84,7 @@ def build_turn_cases(dataset):
         )
         sessions = item.get("haystack_sessions")
         session_ids = item.get("haystack_session_ids")
+        answer_session_ids = item.get("answer_session_ids")
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
             skipped["invalid_session_alignment"] += 1
             continue
@@ -119,7 +120,27 @@ def build_turn_cases(dataset):
             raise ValueError(
                 f"dataset row {row_number}: haystack session dates cannot be after question_date"
             )
+        if not isinstance(answer_session_ids, list):
+            raise ValueError(f"dataset row {row_number}: answer_session_ids must be a list")
+        normalized_answer_ids = [
+            str(session_id).strip()
+            for session_id in answer_session_ids
+            if not isinstance(session_id, bool) and isinstance(session_id, (str, int))
+        ]
+        if (
+            len(normalized_answer_ids) != len(answer_session_ids)
+            or any(not session_id for session_id in normalized_answer_ids)
+            or len(set(normalized_answer_ids)) != len(normalized_answer_ids)
+        ):
+            raise ValueError(
+                f"dataset row {row_number}: answer_session_ids must be non-empty and unique"
+            )
+        if not set(normalized_answer_ids).issubset(set(normalized_session_ids)):
+            raise ValueError(
+                f"dataset row {row_number}: answer_session_ids must refer to haystack sessions"
+            )
         turns = []
+        labeled_evidence_session_ids = set()
         for session_index, (session_id, session) in enumerate(zip(normalized_session_ids, sessions)):
             if not isinstance(session, list):
                 raise ValueError(
@@ -131,6 +152,12 @@ def build_turn_cases(dataset):
                         f"dataset row {row_number}: session {session_index + 1} "
                         f"turn {turn_index + 1} must be an object"
                     )
+                if "has_answer" in turn and not isinstance(turn["has_answer"], bool):
+                    raise ValueError(
+                        f"dataset row {row_number}: has_answer must be a boolean when present"
+                    )
+                if turn.get("has_answer") is True:
+                    labeled_evidence_session_ids.add(session_id)
                 content = turn.get("content")
                 if not isinstance(content, str) or not content.strip():
                     continue
@@ -144,6 +171,10 @@ def build_turn_cases(dataset):
                     "text": content.strip(),
                     "relevant": turn.get("has_answer") is True,
                 })
+        if labeled_evidence_session_ids != set(normalized_answer_ids):
+            raise ValueError(
+                f"dataset row {row_number}: has_answer turn labels must match answer_session_ids"
+            )
         gold_count = sum(turn["relevant"] for turn in turns)
         if not turns:
             skipped["no_nonempty_turns"] += 1
