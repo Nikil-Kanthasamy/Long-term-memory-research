@@ -378,7 +378,7 @@ def _validate_adjudications(path, mapping):
 
 def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                              bootstrap_resamples=10000, bootstrap_seed=2026,
-                             adjudications_path=None):
+                             adjudications_path=None, overwrite=False):
     """Validate ratings and compare conditions using matched case-level drafts.
 
     Reviewer scores are averaged within each draft first. Draft means are then
@@ -560,5 +560,5 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         ],
     }
     if output_path is not None:
-        write_private_text(output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        write_private_text(output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n", overwrite=overwrite)
     return report
