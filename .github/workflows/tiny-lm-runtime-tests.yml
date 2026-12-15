@@ -61,6 +61,7 @@ jobs:
       - name: Run TinyLM and secure checkpoint runtime tests
         run: |
           python -m unittest discover -s tests -p 'test_tiny_lm.py' -v
+          python -m unittest discover -s tests -p 'test_tiny_lm_eval_utils.py' -v
           python -m unittest discover -s tests -p 'test_tiny_lm_span_copy.py' -v
           python -m unittest discover -s tests -p 'test_tiny_lm_boundary_span.py' -v
           python -m unittest discover -s tests -p 'test_tiny_lm_joint_span.py' -v
