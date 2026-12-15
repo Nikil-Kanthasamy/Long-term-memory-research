@@ -9,6 +9,8 @@ import argparse
 import json
 import sys
 from collections import Counter
+from datetime import datetime, timezone
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +18,26 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json, write_private_text
+
+
+def _parse_dataset_datetime(value, field_name, row_number):
+    """Parse documented LongMemEval timestamp forms to comparable UTC instants."""
+    cleaned = re.sub(r"\s*\([A-Za-z]{3}\)\s*", " ", value).strip()
+    for fmt in ("%Y/%m/%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d", "%Y-%m-%d"):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    try:
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(
+            f"dataset row {row_number}: {field_name} has an unsupported date format"
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def _eligible_turn(question, answer, turns, block_size):
@@ -76,8 +98,45 @@ def build_cases(dataset, block_size=128):
         answer = item.get("answer")
         question = item.get("question")
         sessions = item.get("haystack_sessions")
+        session_ids = item.get("haystack_session_ids")
+        dates = item.get("haystack_dates")
+        question_date = item.get("question_date")
         if not isinstance(sessions, list):
             raise ValueError(f"dataset row {row_number}: haystack_sessions must be a list")
+        if not isinstance(session_ids, list) or len(session_ids) != len(sessions):
+            raise ValueError(
+                f"dataset row {row_number}: haystack_session_ids must align one-to-one with haystack_sessions"
+            )
+        normalized_session_ids = [
+            str(session_id).strip()
+            for session_id in session_ids
+            if not isinstance(session_id, bool) and isinstance(session_id, (str, int))
+        ]
+        if (
+            len(normalized_session_ids) != len(session_ids)
+            or any(not session_id for session_id in normalized_session_ids)
+            or len(set(normalized_session_ids)) != len(normalized_session_ids)
+        ):
+            raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
+        if not isinstance(question_date, str) or not question_date.strip():
+            raise ValueError(f"dataset row {row_number}: question_date must be a non-empty string")
+        question_datetime = _parse_dataset_datetime(question_date, "question_date", row_number)
+        if not isinstance(dates, list) or len(dates) != len(sessions):
+            raise ValueError(
+                f"dataset row {row_number}: haystack_dates must align one-to-one with haystack_sessions"
+            )
+        if any(not isinstance(date, str) or not date.strip() for date in dates):
+            raise ValueError(
+                f"dataset row {row_number}: every haystack_dates entry must be a non-empty string"
+            )
+        parsed_dates = [
+            _parse_dataset_datetime(date, f"haystack_dates[{index}]", row_number)
+            for index, date in enumerate(dates)
+        ]
+        if any(date > question_datetime for date in parsed_dates):
+            raise ValueError(
+                f"dataset row {row_number}: haystack session dates cannot be after question_date"
+            )
         all_turns = []
         for session_index, session in enumerate(sessions, start=1):
             if not isinstance(session, list):
@@ -98,6 +157,7 @@ def build_cases(dataset, block_size=128):
             "id": qid,
             "fact_cluster_id": qid,
             "question": question,
+            "question_date": question_date.strip(),
             "memories": [evidence],
             "expected_answer": answer,
             "question_type": qtype,
