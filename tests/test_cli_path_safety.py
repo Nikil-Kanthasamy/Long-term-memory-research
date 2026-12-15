@@ -89,6 +89,22 @@ class CliPathSafetyTests(unittest.TestCase):
             self.assertEqual(dataset.read_text(encoding="utf-8"), "[]")
             self.assertFalse(database.exists())
 
+    def test_evaluate_refuses_existing_report_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "cases.json"
+            output = Path(directory) / "report.json"
+            database = Path(directory) / "not-created.sqlite3"
+            dataset.write_text("[]", encoding="utf-8")
+            output.write_text("preserve-me", encoding="utf-8")
+            with patch("sys.argv", [
+                "ltm", "evaluate", "--user", "alice",
+                "--dataset", str(dataset), "--output", str(output),
+            ]), patch("src.ltm.cli.db_path", return_value=str(database)):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+            self.assertFalse(database.exists())
+
     def test_longmemeval_rejects_prediction_output_aliasing_dataset(self):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "dataset.json"
