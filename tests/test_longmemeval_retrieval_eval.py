@@ -16,9 +16,9 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
             "answer_session_ids": ["s2", "s3"],
             "haystack_session_ids": ["s1", "s2", "s3"],
             "haystack_sessions": [
-                [{"role": "user", "content": "I like tea."}],
-                [{"role": "user", "content": "I moved to Oslo."}],
-                [{"role": "assistant", "content": "Your new home is Oslo."}],
+                [{"role": "user", "content": "I like tea.", "has_answer": False}],
+                [{"role": "user", "content": "I moved to Oslo.", "has_answer": True}],
+                [{"role": "assistant", "content": "Your new home is Oslo.", "has_answer": True}],
             ],
         }]
         cases, summary = build_retrieval_cases(data)
@@ -53,7 +53,7 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
             "question_id": "q1", "question": "Where did I move?",
             "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
             "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
-            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
+            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo.", "has_answer": True}]],
         }
         blank = {**valid, "question_id": " "}
         with self.assertRaisesRegex(ValueError, "question_id must be a non-empty"):
@@ -73,6 +73,21 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
             build_retrieval_cases([item])
         item["haystack_dates"] = []
         with self.assertRaisesRegex(ValueError, "align one-to-one"):
+            build_retrieval_cases([item])
+
+    def test_session_builder_requires_session_and_turn_evidence_labels_to_match(self):
+        item = {
+            "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{
+                "role": "user", "content": "I moved to Oslo.", "has_answer": False,
+            }]],
+        }
+        with self.assertRaisesRegex(ValueError, "has_answer turn labels must match"):
+            build_retrieval_cases([item])
+        item["haystack_sessions"][0][0]["has_answer"] = "true"
+        with self.assertRaisesRegex(ValueError, "has_answer must be a boolean"):
             build_retrieval_cases([item])
 
     def test_rejects_duplicate_session_ids_and_partial_evidence_mappings(self):
