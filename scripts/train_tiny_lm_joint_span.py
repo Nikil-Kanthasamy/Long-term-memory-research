@@ -248,6 +248,7 @@ def main():
     payload = {
         "model": model.checkpoint(),
         "joint_span_head": head.state_dict(),
+        "tokenizer": "utf8-byte-v1",
         "stage": "answer_length_free_joint_span_supervision",
         "steps": args.steps,
         "training_examples": len(prepared),
