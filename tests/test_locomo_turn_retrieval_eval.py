@@ -81,6 +81,27 @@ class LoCoMoRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "session_1_date_time must be a non-empty string"):
             build_locomo_cases([sample])
 
+    def test_builder_rejects_malformed_dialog_turn_records(self):
+        sample = self.fixture()[0]
+        sample["conversation"]["session_1"][0] = "not-a-turn"
+        with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
+            build_locomo_cases([sample])
+
+        sample = self.fixture()[0]
+        sample["conversation"]["session_1"][0]["text"] = " "
+        with self.assertRaisesRegex(ValueError, "text must be a non-empty string"):
+            build_locomo_cases([sample])
+
+        sample = self.fixture()[0]
+        sample["conversation"]["session_1"][0]["dia_id"] = True
+        with self.assertRaisesRegex(ValueError, "dia_id must be a non-empty"):
+            build_locomo_cases([sample])
+
+        sample = self.fixture()[0]
+        sample["conversation"]["session_1"][0]["speaker"] = ""
+        with self.assertRaisesRegex(ValueError, "speaker must be a non-empty string"):
+            build_locomo_cases([sample])
+
     def test_builder_rejects_duplicate_dialog_ids(self):
         sample = self.fixture()[0]
         sample["conversation"]["session_2"][0]["dia_id"] = "D1:2"
