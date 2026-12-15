@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.tiny_lm_eval_utils import file_fingerprint
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
 )
@@ -221,6 +222,16 @@ def main():
         parser.error("no extractive training examples fit the context")
     eval_cases = load_jsonl(args.eval_cases)
     baseline = evaluate(model, head, eval_cases, device, model.config.block_size, memory_key_mode=args.memory_key_mode)
+    training_metadata = {
+        "seed": args.seed,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "device": device,
+        "training_data": file_fingerprint(args.input),
+        "base_checkpoint": file_fingerprint(args.checkpoint),
+        "evaluation_cases": file_fingerprint(args.eval_cases),
+    }
     print("Before joint-span training: " + json.dumps({k: v for k, v in baseline.items() if k != "per_case"}))
     params = list(model.parameters()) + list(head.parameters())
     optimizer = torch.optim.AdamW(params, lr=args.learning_rate)
@@ -254,11 +265,13 @@ def main():
         "training_examples": len(prepared),
         "objective": "cross_entropy_over_all_valid_ordered_start_end_pairs",
         "memory_key_mode": args.memory_key_mode,
+        "training_metadata": training_metadata,
     }
     output = Path(args.output_checkpoint)
     output.parent.mkdir(parents=True, exist_ok=True)
     write_private_torch_checkpoint(payload, output, overwrite=args.overwrite)
     write_private_json(args.output, {
+        "training_metadata": training_metadata,
         "baseline_before_supervision": baseline,
         "after_joint_span_supervision": trained,
     }, overwrite=args.overwrite)
