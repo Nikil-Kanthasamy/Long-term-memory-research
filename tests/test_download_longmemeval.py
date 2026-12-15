@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from unittest.mock import patch
+import scripts.download_longmemeval as downloader_module
 from pathlib import Path
 
 from scripts.download_longmemeval import (
