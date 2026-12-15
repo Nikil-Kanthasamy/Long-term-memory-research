@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
+import src.ltm.content_eval as content_eval_module
+
 from src.ltm.content_eval import (
     load_content_cases, run_content_evaluation, validate_content_ratings, RATING_FIELDS,
 )
@@ -38,6 +40,29 @@ class ContentEvaluationTests(unittest.TestCase):
                 )
             generator.assert_not_called()
             self.assertIn("OLD", (output / "manifest.jsonl").read_text(encoding="utf-8"))
+
+    def test_content_eval_no_clobber_closes_preflight_race(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original_writer = content_eval_module.write_private_text
+            created = []
+
+            def racing_writer(path, text, overwrite=True):
+                if not created:
+                    Path(path).write_text("created by competing process", encoding="utf-8")
+                    created.append(str(path))
+                return original_writer(path, text, overwrite=overwrite)
+
+            with patch("src.ltm.content_eval.write_private_text", side_effect=racing_writer):
+                with self.assertRaises(FileExistsError):
+                    run_content_evaluation(
+                        object(), "alice", [{"topic": "A topic"}], tmp,
+                        generator=Mock(return_value="draft"),
+                        retriever=Mock(return_value=[]), include_review=False,
+                    )
+            self.assertEqual(
+                Path(created[0]).read_text(encoding="utf-8"),
+                "created by competing process",
+            )
 
     def test_content_eval_overwrite_clears_old_manifest_before_new_drafts(self):
         with tempfile.TemporaryDirectory() as tmp:
