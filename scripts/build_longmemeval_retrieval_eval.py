@@ -135,6 +135,7 @@ def build_retrieval_cases(dataset):
             continue
         evidence_ids = set(normalized_evidence_ids)
         docs = []
+        labeled_evidence_session_ids = set()
         for session_index, (normalized_sid, session, session_date) in enumerate(
             zip(normalized_session_ids, sessions, dates), start=1
         ):
@@ -147,6 +148,12 @@ def build_retrieval_cases(dataset):
                     raise ValueError(
                         f"dataset row {row_number}: session {session_index} turn {turn_index} must be an object"
                     )
+                if "has_answer" in turn and not isinstance(turn["has_answer"], bool):
+                    raise ValueError(
+                        f"dataset row {row_number}: has_answer must be a boolean when present"
+                    )
+                if turn.get("has_answer") is True:
+                    labeled_evidence_session_ids.add(normalized_sid)
             text = _session_text(session)
             if text:
                 docs.append({"session_id": normalized_sid, "date": session_date, "text": text, "relevant": normalized_sid in evidence_ids})
@@ -157,6 +164,10 @@ def build_retrieval_cases(dataset):
         if not evidence_ids.issubset(available_ids):
             skipped["evidence_not_in_haystack"] += 1
             continue
+        if labeled_evidence_session_ids != evidence_ids:
+            raise ValueError(
+                f"dataset row {row_number}: has_answer turn labels must match answer_session_ids"
+            )
         cases.append({"id": qid, "question": question, "question_date": question_date.strip(),
                       "evidence_session_ids": sorted(evidence_ids), "sessions": docs,
                       "question_type": str(item.get("question_type", "unknown"))})
