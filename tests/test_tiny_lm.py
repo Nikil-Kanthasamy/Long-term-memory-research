@@ -276,7 +276,7 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.jsonl"
-            path.write_text('"scalar"\\n', encoding="utf-8")
+            path.write_text('"scalar"\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "line 1: expected a JSON object"):
                 load_examples(path)
 
