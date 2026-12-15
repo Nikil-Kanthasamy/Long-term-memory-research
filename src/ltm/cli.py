@@ -111,6 +111,10 @@ def main():
             except (ValueError, FileExistsError) as exc:
                 parser.error(str(exc))
     elif args.command == "longmemeval":
+        _reject_path_aliases(parser, [
+            ("dataset", args.dataset), ("output", args.output),
+            ("predictions", args.predictions),
+        ])
         outputs = {"report": args.output}
         if args.generate_answers:
             outputs["predictions"] = args.predictions
