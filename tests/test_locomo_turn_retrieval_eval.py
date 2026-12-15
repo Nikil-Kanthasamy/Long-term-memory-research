@@ -65,6 +65,12 @@ class LoCoMoRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate sample_id"):
             build_locomo_cases([rows[0], dict(rows[0])])
 
+    def test_builder_rejects_duplicate_dialog_ids(self):
+        sample = self.fixture()[0]
+        sample["conversation"]["session_2"][0]["dia_id"] = "D1:2"
+        with self.assertRaisesRegex(ValueError, "duplicate dialog ID 'D1:2'"):
+            build_locomo_cases([sample])
+
     def test_builder_requires_complete_evidence_and_integer_categories(self):
         sample = self.fixture()[0]
         sample["qa"] = [
