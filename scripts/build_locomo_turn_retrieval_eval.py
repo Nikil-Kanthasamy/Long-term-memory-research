@@ -107,14 +107,29 @@ def build_locomo_cases(dataset):
             date = raw_date.strip()
             for turn_index, turn in enumerate(session_turns):
                 if not isinstance(turn, dict):
-                    continue
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} must be an object"
+                    )
                 text = turn.get("text")
                 dia_id = turn.get("dia_id")
-                if not isinstance(text, str) or not text.strip() or dia_id is None:
-                    continue
+                speaker = turn.get("speaker")
+                if not isinstance(text, str) or not text.strip():
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} text must be a non-empty string"
+                    )
+                if (
+                    isinstance(dia_id, bool)
+                    or not isinstance(dia_id, (str, int))
+                    or not str(dia_id).strip()
+                ):
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} dia_id must be a non-empty string or integer"
+                    )
+                if not isinstance(speaker, str) or not speaker.strip():
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} speaker must be a non-empty string"
+                    )
                 turn_id = str(dia_id).strip()
-                if not turn_id:
-                    continue
                 if turn_id in seen_turn_ids:
                     raise ValueError(
                         f"LoCoMo sample {sample_id!r}: duplicate dialog ID {turn_id!r}"
