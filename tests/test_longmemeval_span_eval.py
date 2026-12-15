@@ -12,14 +12,14 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
             "question_id": "q1", "question_type": "single-session-user",
             "question": "Which city?", "answer": "Oslo",
             "question_date": "2024/03/01", "haystack_dates": [],
-            "haystack_session_ids": [], "haystack_sessions": [],
+            "haystack_session_ids": [], "answer_session_ids": [], "haystack_sessions": [],
         }
         with self.assertRaisesRegex(ValueError, "haystack_sessions must be a list"):
             build_cases([{**base, "haystack_sessions": "not-a-list"}])
         with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
-            build_cases([{**base, "haystack_sessions": ["not-a-session"], "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s1"]}])
+            build_cases([{**base, "haystack_sessions": ["not-a-session"], "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s1"], "answer_session_ids": []}])
         with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
-            build_cases([{**base, "haystack_sessions": [["not-a-turn"]], "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s1"]}])
+            build_cases([{**base, "haystack_sessions": [["not-a-turn"]], "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s1"], "answer_session_ids": []}])
 
     def test_builder_rejects_non_object_rows_and_duplicate_question_ids(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
@@ -28,7 +28,7 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
             "question_id": "q1", "question_type": "single-session-user",
             "question": "Which city?", "answer": "Oslo",
             "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
-            "haystack_session_ids": ["s1"], "haystack_sessions": [[{
+            "haystack_session_ids": ["s1"], "answer_session_ids": ["s1"], "haystack_sessions": [[{
                 "role": "user", "content": "I visited Oslo.", "has_answer": True,
             }]],
         }
@@ -54,7 +54,7 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
             "question_id": "q1", "question": "Which city?", "answer": "Oslo",
             "question_date": "2024/03/01 (Fri) 12:00",
             "haystack_dates": ["2024/03/01 (Fri) 12:01"],
-            "haystack_session_ids": ["s1"],
+            "haystack_session_ids": ["s1"], "answer_session_ids": ["s1"],
             "haystack_sessions": [[{
                 "role": "user", "content": "I moved to Oslo.", "has_answer": True,
             }]],
@@ -65,6 +65,22 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "align one-to-one"):
             build_cases([item])
 
+    def test_span_builder_requires_session_and_turn_evidence_labels_to_match(self):
+        item = {
+            "question_id": "q1", "question": "Which city?", "answer": "Oslo",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "haystack_session_ids": ["s1"], "answer_session_ids": ["s2"],
+            "haystack_sessions": [[{
+                "role": "user", "content": "I moved to Oslo.", "has_answer": True,
+            }]],
+        }
+        with self.assertRaisesRegex(ValueError, "answer_session_ids must refer"):
+            build_cases([item])
+        item["answer_session_ids"] = ["s1"]
+        item["haystack_sessions"][0][0]["has_answer"] = "true"
+        with self.assertRaisesRegex(ValueError, "has_answer must be a boolean"):
+            build_cases([item])
+
     def test_uses_only_labeled_turns_and_keeps_exact_answer(self):
         data = [{
             "question_id": "q1",
@@ -72,7 +88,7 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
             "question": "Which city was mentioned?",
             "answer": "Oslo",
             "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
-            "haystack_session_ids": ["s1"], "haystack_sessions": [[
+            "haystack_session_ids": ["s1"], "answer_session_ids": ["s1"], "haystack_sessions": [[
                 {"role": "user", "content": "I visited Paris.", "has_answer": False},
                 {"role": "assistant", "content": "Your trip to Oslo sounded lovely.", "has_answer": True},
             ]],
@@ -98,7 +114,7 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
                 "question": "What is the answer?",
                 "answer": "New York",
                 "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
-                "haystack_session_ids": ["s1"], "haystack_sessions": [[
+                "haystack_session_ids": ["s1"], "answer_session_ids": ["s1"], "haystack_sessions": [[
                     {"role": "user", "content": "I moved to NYC.", "has_answer": True},
                 ]],
             },
@@ -115,7 +131,7 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
             "question": "x" * 200,
             "answer": "Oslo",
             "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
-            "haystack_session_ids": ["s1"], "haystack_sessions": [[
+            "haystack_session_ids": ["s1"], "answer_session_ids": ["s1"], "haystack_sessions": [[
                 {"role": "user", "content": "Oslo", "has_answer": True},
             ]],
         }]
