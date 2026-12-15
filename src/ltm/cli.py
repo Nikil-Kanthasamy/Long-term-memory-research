@@ -91,6 +91,7 @@ def main():
     content_rate.add_argument("--bootstrap-resamples", type=int, default=10000)
     content_rate.add_argument("--bootstrap-seed", type=int, default=2026)
     content_rate.add_argument("--adjudications", help="Optional separate adjudication CSV; never overwrites original ratings")
+    content_rate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing aggregate report")
     args = parser.parse_args()
 
     # Validate irreversible-operation confirmation before constructing the
@@ -218,7 +219,7 @@ def main():
             from .content_eval import validate_content_ratings
             report = validate_content_ratings(args.ratings, args.manifest, args.output,
                 bootstrap_resamples=args.bootstrap_resamples, bootstrap_seed=args.bootstrap_seed,
-                adjudications_path=args.adjudications)
+                adjudications_path=args.adjudications, overwrite=args.overwrite)
             print(json.dumps({"report": args.output, "ratings_rows": report["ratings_rows"],
                 "reviewer_count": report["reviewer_count"],
                 "missing_rating_cells": report["missing_rating_cells"],
