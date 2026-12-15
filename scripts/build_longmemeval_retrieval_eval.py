@@ -10,6 +10,7 @@ import sys
 import math
 import re
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,26 @@ def _session_text(session):
     return "\n".join(parts)
 
 
+def _parse_dataset_datetime(value, field_name, row_number):
+    """Parse documented LongMemEval timestamp forms to comparable UTC instants."""
+    cleaned = re.sub(r"\s*\([A-Za-z]{3}\)\s*", " ", value).strip()
+    for fmt in ("%Y/%m/%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d", "%Y-%m-%d"):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    try:
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(
+            f"dataset row {row_number}: {field_name} has an unsupported date format"
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def build_retrieval_cases(dataset):
     if not isinstance(dataset, list):
         raise ValueError("LongMemEval dataset must be a JSON array")
@@ -58,6 +79,8 @@ def build_retrieval_cases(dataset):
         question = item.get("question")
         sessions = item.get("haystack_sessions")
         session_ids = item.get("haystack_session_ids")
+        question_date = item.get("question_date")
+        dates = item.get("haystack_dates")
         evidence = item.get("answer_session_ids", item.get("evidence"))
         if not isinstance(question, str) or not question.strip():
             skipped["invalid_question"] += 1
@@ -65,6 +88,25 @@ def build_retrieval_cases(dataset):
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
             skipped["invalid_session_alignment"] += 1
             continue
+        if not isinstance(question_date, str) or not question_date.strip():
+            raise ValueError(f"dataset row {row_number}: question_date must be a non-empty string")
+        question_datetime = _parse_dataset_datetime(question_date, "question_date", row_number)
+        if not isinstance(dates, list) or len(dates) != len(sessions):
+            raise ValueError(
+                f"dataset row {row_number}: haystack_dates must align one-to-one with haystack_sessions"
+            )
+        if any(not isinstance(date, str) or not date.strip() for date in dates):
+            raise ValueError(
+                f"dataset row {row_number}: every haystack_dates entry must be a non-empty string"
+            )
+        parsed_dates = [
+            _parse_dataset_datetime(date, f"haystack_dates[{index}]", row_number)
+            for index, date in enumerate(dates)
+        ]
+        if any(date > question_datetime for date in parsed_dates):
+            raise ValueError(
+                f"dataset row {row_number}: haystack session dates cannot be after question_date"
+            )
         normalized_session_ids = [
             str(sid).strip()
             for sid in session_ids
@@ -93,8 +135,8 @@ def build_retrieval_cases(dataset):
             continue
         evidence_ids = set(normalized_evidence_ids)
         docs = []
-        for session_index, (normalized_sid, session) in enumerate(
-            zip(normalized_session_ids, sessions), start=1
+        for session_index, (normalized_sid, session, session_date) in enumerate(
+            zip(normalized_session_ids, sessions, dates), start=1
         ):
             if not isinstance(session, list):
                 raise ValueError(
@@ -107,7 +149,7 @@ def build_retrieval_cases(dataset):
                     )
             text = _session_text(session)
             if text:
-                docs.append({"session_id": normalized_sid, "text": text, "relevant": normalized_sid in evidence_ids})
+                docs.append({"session_id": normalized_sid, "date": session_date, "text": text, "relevant": normalized_sid in evidence_ids})
         if not docs:
             skipped["no_nonempty_sessions"] += 1
             continue
@@ -115,7 +157,8 @@ def build_retrieval_cases(dataset):
         if not evidence_ids.issubset(available_ids):
             skipped["evidence_not_in_haystack"] += 1
             continue
-        cases.append({"id": qid, "question": question, "evidence_session_ids": sorted(evidence_ids), "sessions": docs,
+        cases.append({"id": qid, "question": question, "question_date": question_date.strip(),
+                      "evidence_session_ids": sorted(evidence_ids), "sessions": docs,
                       "question_type": str(item.get("question_type", "unknown"))})
     return cases, {"total_questions": len(dataset), "eligible_questions": len(cases),
                    "skipped_questions": sum(skipped.values()), "skipped_by_reason": dict(sorted(skipped.items())),
