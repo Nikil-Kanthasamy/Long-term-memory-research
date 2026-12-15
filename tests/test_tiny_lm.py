@@ -67,6 +67,24 @@ class TinyLanguageModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing tokenizer metadata"):
             byte_tokenizer_from_checkpoint({"config": {}, "state_dict": {}})
 
+    def test_tokenizer_metadata_must_match_checkpoint_model_vocabulary(self):
+        from src.ltm.tiny_lm import tokenizer_from_checkpoint
+
+        with self.assertRaisesRegex(ValueError, "does not match tokenizer metadata"):
+            tokenizer_from_checkpoint({
+                "config": {"vocab_size": 257},
+                "tokenizer": {
+                    "type": "byte-bpe-v1",
+                    "vocab_size": 256,
+                    "merges": [],
+                },
+            })
+        with self.assertRaisesRegex(ValueError, "at least 256"):
+            tokenizer_from_checkpoint({
+                "model": {"config": {"vocab_size": 255}},
+                "tokenizer": "utf8-byte-v1",
+            })
+
     def test_tiny_lm_checkpoint_loads_with_weights_only_mode(self):
         import tempfile
         import torch
