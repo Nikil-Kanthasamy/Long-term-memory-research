@@ -75,6 +75,17 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "align one-to-one"):
             build_retrieval_cases([item])
 
+    def test_session_builder_requires_official_answer_session_ids_field(self):
+        item = {
+            "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "evidence": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
+        }
+        cases, summary = build_retrieval_cases([item])
+        self.assertEqual(cases, [])
+        self.assertEqual(summary["skipped_by_reason"]["missing_evidence_ids"], 1)
+
     def test_session_builder_requires_session_and_turn_evidence_labels_to_match(self):
         item = {
             "question_id": "q1", "question": "Where did I move?",
