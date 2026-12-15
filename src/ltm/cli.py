@@ -74,9 +74,9 @@ def main():
     create.add_argument("--k", type=int, default=5)
     create.add_argument("--no-memory", action="store_true",
                         help="Skip memory retrieval and exclude stored memories (the brief is still sent to Gemini)")
-    create.add_argument("--output"); create.add_argument("--review", action="store_true", help="Request a separate editorial review")
+    create.add_argument("--output"); create.add_argument("--review", action="store_true", help="Request a separate editorial review"); create.add_argument("--overwrite", action="store_true", help="explicitly replace an existing content file")
     revise = content_sub.add_parser("revise", help="Revise an existing text or Markdown draft")
-    revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True); revise.add_argument("--output")
+    revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True); revise.add_argument("--output"); revise.add_argument("--overwrite", action="store_true", help="explicitly replace an existing revised file")
     content_eval = content_sub.add_parser("evaluate", help="Compare no-memory and memory-assisted content generation")
     content_eval.add_argument("--user", required=True); content_eval.add_argument("--dataset", required=True)
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=int, default=5)
@@ -133,6 +133,16 @@ def main():
             pass
         else:
             parser.error("--dataset must not be located inside --output-dir; overwrite could delete the input dataset")
+    elif args.command == "content" and args.content_action in {"create", "revise"}:
+        output_path = args.output
+        if output_path:
+            inputs = {"input": args.input} if args.content_action == "revise" else {}
+            try:
+                validate_distinct_output_paths(
+                    inputs, {"output": output_path}, overwrite=args.overwrite,
+                )
+            except (ValueError, FileExistsError) as exc:
+                parser.error(str(exc))
     elif args.command == "content" and args.content_action == "rate":
         _reject_path_aliases(parser, [
             ("ratings", args.ratings), ("manifest", args.manifest),
@@ -233,7 +243,7 @@ def main():
         elif args.content_action == "revise":
             source = Path(args.input).read_text(encoding="utf-8")
             revised = revise_content(source, args.instructions)
-            if args.output: print(f"Saved revised content to {write_content(revised, args.output)}")
+            if args.output: print(f"Saved revised content to {write_content(revised, args.output, overwrite=args.overwrite)}")
             else: print(revised)
         elif args.content_action == "evaluate":
             from .content_eval import load_content_cases, run_content_evaluation
