@@ -11,6 +11,7 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             "question_id": "q1",
             "question_type": "multi-session",
             "question": "Which city did I move to?",
+            "question_date": "2024/03/01 12:00",
             "haystack_session_ids": ["s1", "s2"],
             "haystack_dates": ["2024/01/01", "2024/02/01"],
             "haystack_sessions": [
@@ -37,11 +38,13 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         item = self.fixture()[0]
         item["haystack_sessions"] = ["not-a-session"]
         item["haystack_session_ids"] = ["s1"]
+        item["haystack_dates"] = ["2024/01/01"]
         with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
             build_turn_cases([item])
         item = self.fixture()[0]
         item["haystack_sessions"] = [["not-a-turn"]]
         item["haystack_session_ids"] = ["s1"]
+        item["haystack_dates"] = ["2024/01/01"]
         with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
             build_turn_cases([item])
         item = self.fixture()[0]
@@ -58,6 +61,30 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate question_id"):
             build_turn_cases([valid, dict(valid)])
 
+    def test_turn_builder_rejects_missing_or_misaligned_temporal_metadata(self):
+        item = self.fixture()[0]
+        del item["question_date"]
+        with self.assertRaisesRegex(ValueError, "question_date must be a non-empty string"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_dates"] = ["2024/01/01"]
+        with self.assertRaisesRegex(ValueError, "haystack_dates must align one-to-one"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_dates"] = ["2024/01/01", " "]
+        with self.assertRaisesRegex(ValueError, "every haystack_dates entry"):
+            build_turn_cases([item])
+
+    def test_turn_cases_preserve_question_date(self):
+        cases, _ = build_turn_cases(self.fixture())
+        self.assertEqual(cases[0]["question_date"], "2024/03/01 12:00")
+        self.assertEqual(
+            [turn["date"] for turn in cases[0]["turns"]],
+            ["2024/01/01", "2024/01/01", "2024/02/01"],
+        )
+
     def test_turn_builder_rejects_duplicate_session_ids(self):
         item = self.fixture()[0]
         item["haystack_session_ids"] = ["s1", "s1"]
@@ -69,7 +96,7 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             "question_id": "q2_abs", "question": "Unknown?", "haystack_sessions": [],
             "haystack_session_ids": [], "answer_session_ids": [],
         }, {
-            "question_id": "q3", "question": "What color?", "haystack_session_ids": ["s3"],
+            "question_id": "q3", "question": "What color?", "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s3"],
             "haystack_sessions": [[{"role": "user", "content": "The sky is blue.", "has_answer": False}]],
         }]
         cases, summary = build_turn_cases(data)
