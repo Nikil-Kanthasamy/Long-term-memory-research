@@ -4,6 +4,8 @@ import os
 import stat
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
 from src.ltm.secure_io import (
@@ -131,6 +133,22 @@ class PrivateOutputTests(unittest.TestCase):
                 )
             restored = torch.load(path, map_location="cpu", weights_only=True)
             self.assertEqual(restored["step"], 1)
+
+    def test_private_torch_checkpoint_serializes_to_exclusive_file_handle(self):
+        calls = []
+
+        def save(value, handle):
+            calls.append(handle)
+            handle.write(b"checkpoint-bytes")
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoint.pt"
+            with patch.dict("sys.modules", {"torch": SimpleNamespace(save=save)}):
+                write_private_torch_checkpoint({"step": 1}, path)
+            self.assertEqual(path.read_bytes(), b"checkpoint-bytes")
+            self.assertEqual(len(calls), 1)
+            self.assertFalse(isinstance(calls[0], (str, Path)))
+            self.assertTrue(calls[0].closed)
 
     def test_replacement_does_not_follow_existing_symlink(self):
         if not hasattr(os, "symlink"):
