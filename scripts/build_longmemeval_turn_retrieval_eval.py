@@ -159,6 +159,12 @@ def build_turn_cases(dataset):
                 if turn.get("has_answer") is True:
                     labeled_evidence_session_ids.add(session_id)
                 content = turn.get("content")
+                if turn.get("has_answer") is True and (
+                    not isinstance(content, str) or not content.strip()
+                ):
+                    raise ValueError(
+                        f"dataset row {row_number}: labeled evidence turns must have non-empty string content"
+                    )
                 if not isinstance(content, str) or not content.strip():
                     continue
                 turns.append({
