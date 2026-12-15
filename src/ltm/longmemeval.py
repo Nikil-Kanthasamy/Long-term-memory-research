@@ -245,9 +245,9 @@ def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
     }
 
 
-def write_hypotheses_jsonl(hypotheses, path):
+def write_hypotheses_jsonl(hypotheses, path, overwrite=False):
     path = Path(path)
     rendered = "".join(
         json.dumps(item, ensure_ascii=False) + "\n" for item in hypotheses
     )
-    return write_private_text(path, rendered)
+    return write_private_text(path, rendered, overwrite=overwrite)
