@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.tiny_lm_eval_utils import file_fingerprint
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
  )
@@ -210,6 +211,16 @@ def main():
         parser.error("no extractive training examples fit the context")
     eval_cases = load_jsonl(args.eval_cases)
     baseline = evaluate(model, head, eval_cases, device, model.config.block_size)
+    training_metadata = {
+        "seed": args.seed,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "device": device,
+        "training_data": file_fingerprint(args.input),
+        "base_checkpoint": file_fingerprint(args.checkpoint),
+        "evaluation_cases": file_fingerprint(args.eval_cases),
+    }
     print("Before boundary training: " + json.dumps({k: v for k, v in baseline.items() if k != "per_case"}))
     optimizer = torch.optim.AdamW(list(model.parameters()) + list(head.parameters()), lr=args.learning_rate)
     model.train()
@@ -242,11 +253,12 @@ def main():
         "steps": args.steps,
         "training_examples": len(prepared),
         "objective": "sum_of_start_and_end_boundary_cross_entropy",
+        "training_metadata": training_metadata,
     }
     output_checkpoint = Path(args.output_checkpoint)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
     write_private_torch_checkpoint(payload, output_checkpoint, overwrite=args.overwrite)
-    report = {"baseline_before_supervision": baseline, "after_boundary_supervision": trained}
+    report = {"training_metadata": training_metadata, "baseline_before_supervision": baseline, "after_boundary_supervision": trained}
     write_private_json(args.output, report, overwrite=args.overwrite)
     print("After boundary training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved boundary-supervised checkpoint to {output_checkpoint}")
