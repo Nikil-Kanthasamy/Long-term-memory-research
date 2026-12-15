@@ -136,6 +136,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             write_private_text(
                 reviewer_briefs_dir / f"{blind_id}.json",
                 json.dumps(brief, ensure_ascii=False, indent=2) + "\n",
+                overwrite=overwrite,
             )
             final_content = result["content"]
             record = {
@@ -158,6 +159,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 write_private_text(
                     pre_review_path / pre_review_filename,
                     result["content"].rstrip() + "\n",
+                    overwrite=overwrite,
                 )
                 final_content = revise_content(
                     result["content"],
@@ -172,8 +174,8 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             # Keep the reviewer-facing packet physically separate from the
             # provenance manifest and operator summary in the output root.
             draft_text = final_content.rstrip() + "\n"
-            write_private_text(drafts_dir / filename, draft_text)
-            write_private_text(reviewer_drafts_dir / filename, draft_text)
+            write_private_text(drafts_dir / filename, draft_text, overwrite=overwrite)
+            write_private_text(reviewer_drafts_dir / filename, draft_text, overwrite=overwrite)
             record["review_applied"] = condition == "memory_plus_review"
             record["draft_sha256"] = hashlib.sha256(draft_text.encode("utf-8")).hexdigest()
             records.append(record)
@@ -181,7 +183,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     manifest_text = "".join(
         json.dumps(record, ensure_ascii=False) + "\n" for record in records
     )
-    write_private_text(output / "manifest.jsonl", manifest_text)
+    write_private_text(output / "manifest.jsonl", manifest_text, overwrite=overwrite)
 
     # One row per draft is a starting template. Add one duplicate row per
     # additional reviewer and fill reviewer_id; do not share the manifest.
@@ -196,16 +198,16 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     for blind_id in rating_ids:
         writer.writerow({"reviewer_id": "", "blind_draft_id": blind_id})
     ratings_text = ratings_buffer.getvalue()
-    write_private_text(output / "ratings_template.csv", ratings_text)
-    write_private_text(reviewer_packet / "ratings_template.csv", ratings_text)
+    write_private_text(output / "ratings_template.csv", ratings_text, overwrite=overwrite)
+    write_private_text(reviewer_packet / "ratings_template.csv", ratings_text, overwrite=overwrite)
     adjudication_buffer = io.StringIO(newline="")
     adjudication_writer = csv.DictWriter(
         adjudication_buffer,
         fieldnames=["blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"],
     )
     adjudication_writer.writeheader()
-    write_private_text(output / "adjudications_template.csv", adjudication_buffer.getvalue())
-    write_private_text(reviewer_packet / "RUBRIC.md", RATING_RUBRIC)
+    write_private_text(output / "adjudications_template.csv", adjudication_buffer.getvalue(), overwrite=overwrite)
+    write_private_text(reviewer_packet / "RUBRIC.md", RATING_RUBRIC, overwrite=overwrite)
 
     write_private_text(
         reviewer_packet / "README.txt",
@@ -218,6 +220,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         "in ratings_template.csv; duplicate a draft row if multiple ratings are "
         "requested from you. Do not rename draft files or add condition labels. "
         "Return the completed ratings sheet separately from the drafts.\n",
+        overwrite=overwrite,
     )
 
     summary = {
@@ -236,7 +239,8 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         ),
     }
     write_private_text(
-        output / "summary.json", json.dumps(summary, indent=2) + "\n"
+        output / "summary.json", json.dumps(summary, indent=2) + "\n",
+        overwrite=overwrite
     )
     return summary
 
