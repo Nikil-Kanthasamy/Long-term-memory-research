@@ -10,6 +10,7 @@ import sys
 import math
 import re
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,31 @@ from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 def terms(text):
     return [term for term in re.findall(r"[a-z0-9]+", str(text).lower()) if len(term) > 1]
+
+
+def _parse_dataset_datetime(value, field_name, row_number):
+    """Parse documented LongMemEval timestamp forms to comparable UTC instants."""
+    cleaned = value.split("(", 1)[0].strip() if "(" in value else value.strip()
+    for fmt in (
+        "%Y/%m/%d %H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y/%m/%d",
+        "%Y-%m-%d",
+    ):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    try:
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(
+            f"dataset row {row_number}: {field_name} has an unsupported date format"
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def build_turn_cases(dataset):
@@ -53,6 +79,9 @@ def build_turn_cases(dataset):
         question_date = item.get("question_date")
         if not isinstance(question_date, str) or not question_date.strip():
             raise ValueError(f"dataset row {row_number}: question_date must be a non-empty string")
+        question_datetime = _parse_dataset_datetime(
+            question_date, "question_date", row_number
+        )
         sessions = item.get("haystack_sessions")
         session_ids = item.get("haystack_session_ids")
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
@@ -81,6 +110,14 @@ def build_turn_cases(dataset):
         if any(not isinstance(date, str) or not date.strip() for date in dates):
             raise ValueError(
                 f"dataset row {row_number}: every haystack_dates entry must be a non-empty string"
+            )
+        parsed_session_dates = [
+            _parse_dataset_datetime(date, f"haystack_dates[{index}]", row_number)
+            for index, date in enumerate(dates)
+        ]
+        if any(date > question_datetime for date in parsed_session_dates):
+            raise ValueError(
+                f"dataset row {row_number}: haystack session dates cannot be after question_date"
             )
         turns = []
         for session_index, (session_id, session) in enumerate(zip(normalized_session_ids, sessions)):
