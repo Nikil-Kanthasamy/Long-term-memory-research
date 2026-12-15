@@ -250,6 +250,23 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIsNotNone(model.copy_gate.weight.grad)
         self.assertGreater(float(model.copy_query.weight.grad.abs().sum()), 0.0)
 
+    def test_tiny_lm_config_rejects_invalid_dimensions_and_dropout(self):
+        from src.ltm.tiny_lm import TinyLMConfig
+
+        invalid = [
+            ({"n_heads": 0}, "n_heads must be a positive integer"),
+            ({"d_model": 15, "n_heads": 4}, "d_model must be divisible by n_heads"),
+            ({"vocab_size": 255}, "vocab_size must be at least 256"),
+            ({"block_size": True}, "block_size must be a positive integer"),
+            ({"dropout": float("nan")}, "dropout must be finite"),
+            ({"dropout": 1.1}, "dropout must be finite"),
+            ({"copy_enabled": 1}, "copy_enabled must be a boolean"),
+        ]
+        for overrides, message in invalid:
+            with self.subTest(overrides=overrides):
+                with self.assertRaisesRegex(ValueError, message):
+                    TinyLMConfig(**overrides)
+
     def test_tiny_lm_checkpoint_format_version_and_legacy_compatibility(self):
         from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
 
