@@ -22,6 +22,16 @@ class ContentCreationTests(unittest.TestCase):
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
+    def test_generated_content_writer_requires_explicit_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "draft.md"
+            path.write_text("preserve-me\n", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_content("replacement", path)
+            self.assertEqual(path.read_text(encoding="utf-8"), "preserve-me\n")
+            write_content("replacement", path, overwrite=True)
+            self.assertEqual(path.read_text(encoding="utf-8"), "replacement\n")
+
     def test_supported_content_formats(self):
         self.assertEqual(set(CONTENT_TYPES), {"blog", "article", "social", "email", "newsletter", "report", "script", "product"})
 
