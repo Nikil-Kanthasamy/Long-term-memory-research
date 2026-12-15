@@ -203,6 +203,17 @@ def load_checkpoint(path, map_location="cpu"):
         ) from error
 
 
+def byte_tokenizer_from_checkpoint(checkpoint):
+    """Require the UTF-8 byte encoding used by extractive span experiments."""
+    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    if not isinstance(tokenizer, ByteTokenizer):
+        raise ValueError(
+            "this experiment requires a utf8-byte-v1 checkpoint; "
+            "byte-BPE checkpoints use incompatible token IDs"
+        )
+    return tokenizer
+
+
 def tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=False):
     """Restore an explicitly recorded tokenizer; require opt-in for legacy byte checkpoints."""
     if not isinstance(checkpoint, dict):
