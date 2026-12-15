@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ltm.tiny_lm_eval_utils import file_fingerprint
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
 )
@@ -155,6 +156,15 @@ def main():
         "base_checkpoint_step": checkpoint.get("step"),
         "sft_steps": args.steps,
         "training_examples": len(rows),
+        "training_metadata": {
+            "seed": args.seed,
+            "steps": args.steps,
+            "batch_size": args.batch_size,
+            "learning_rate": args.learning_rate,
+            "device": device,
+            "training_data": file_fingerprint(args.input),
+            "base_checkpoint": file_fingerprint(args.checkpoint),
+        },
         "loss_mask": "prompt_bytes_ignored",
     })
     output = Path(args.output)
