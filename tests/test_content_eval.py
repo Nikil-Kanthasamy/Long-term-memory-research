@@ -451,6 +451,24 @@ class ContentEvaluationTests(unittest.TestCase):
                 validate([{**row, "decision_date": "yesterday"}])
 
 
+    def test_rating_report_requires_explicit_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "blind_draft_id": "D1", "case_id": "case-a", "condition": "memory"
+            }) + "\n", encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                csv.DictWriter(handle, fieldnames=fields).writeheader()
+            output = Path(tmp) / "report.json"
+            output.write_text("preserve-me", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                validate_content_ratings(ratings, manifest, output)
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+            report = validate_content_ratings(ratings, manifest, output, overwrite=True)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), report)
+
     def test_rating_and_adjudication_csv_accept_utf8_bom(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "manifest.jsonl"
