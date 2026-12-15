@@ -15,11 +15,11 @@ class TinyLMEvaluationUtilityTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "dataset.jsonl"
-            path.write_bytes(b'{"id":1}\\n')
+            path.write_bytes(b'{"id":1}\n')
             self.assertEqual(
                 file_fingerprint(path),
                 {
-                    "sha256": hashlib.sha256(b'{"id":1}\\n').hexdigest(),
+                    "sha256": hashlib.sha256(b'{"id":1}\n').hexdigest(),
                     "size_bytes": 9,
                 },
             )
