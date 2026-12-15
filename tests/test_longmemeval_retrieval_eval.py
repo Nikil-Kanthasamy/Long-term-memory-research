@@ -90,6 +90,11 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has_answer must be a boolean"):
             build_retrieval_cases([item])
 
+        item["haystack_sessions"][0][0]["has_answer"] = True
+        item["haystack_sessions"][0][0]["content"] = None
+        with self.assertRaisesRegex(ValueError, "labeled evidence turns must have non-empty string content"):
+            build_retrieval_cases([item])
+
     def test_rejects_duplicate_session_ids_and_partial_evidence_mappings(self):
         duplicate_sessions = {
             "question_id": "q1", "question": "Where did I move?",
