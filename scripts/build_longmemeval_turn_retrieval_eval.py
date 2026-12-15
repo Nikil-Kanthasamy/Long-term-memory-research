@@ -50,6 +50,9 @@ def build_turn_cases(dataset):
         if not isinstance(question, str) or not question.strip():
             skipped["invalid_question"] += 1
             continue
+        question_date = item.get("question_date")
+        if not isinstance(question_date, str) or not question_date.strip():
+            raise ValueError(f"dataset row {row_number}: question_date must be a non-empty string")
         sessions = item.get("haystack_sessions")
         session_ids = item.get("haystack_session_ids")
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
@@ -71,6 +74,14 @@ def build_turn_cases(dataset):
             dates = []
         if not isinstance(dates, list):
             raise ValueError(f"dataset row {row_number}: haystack_dates must be a list")
+        if len(dates) != len(sessions):
+            raise ValueError(
+                f"dataset row {row_number}: haystack_dates must align one-to-one with haystack_sessions"
+            )
+        if any(not isinstance(date, str) or not date.strip() for date in dates):
+            raise ValueError(
+                f"dataset row {row_number}: every haystack_dates entry must be a non-empty string"
+            )
         turns = []
         for session_index, (session_id, session) in enumerate(zip(normalized_session_ids, sessions)):
             if not isinstance(session, list):
@@ -92,7 +103,7 @@ def build_turn_cases(dataset):
                     "session_index": session_index,
                     "turn_index": turn_index,
                     "role": str(turn.get("role", "unknown")),
-                    "date": str(dates[session_index]) if session_index < len(dates) else "",
+                    "date": dates[session_index],
                     "text": content.strip(),
                     "relevant": turn.get("has_answer") is True,
                 })
@@ -106,6 +117,7 @@ def build_turn_cases(dataset):
         cases.append({
             "id": qid,
             "question": question,
+            "question_date": question_date.strip(),
             "question_type": str(item.get("question_type", "unknown")),
             "gold_turn_count": gold_count,
             "turns": turns,
