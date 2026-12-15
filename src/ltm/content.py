@@ -164,6 +164,6 @@ def editorial_review(text, generator=None):
     return {"editorial_notes": str(raw).strip(), "structured": False}
 
 
-def write_content(text, output_path):
+def write_content(text, output_path, overwrite=False):
     path = Path(output_path)
-    return write_private_text(path, text.rstrip() + "\n")
+    return write_private_text(path, text.rstrip() + "\n", overwrite=overwrite)
