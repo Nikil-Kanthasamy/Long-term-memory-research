@@ -1,0 +1,60 @@
+# Repository assessment follow-up — 15 December 2026
+
+## Scope and status
+
+- Repository: `Nikil-Kanthasamy/Long-term-memory-research`
+- Working branch: `fix/repository-assessment-remediation`
+- Pull request: [#4](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/pull/4)
+- Exact reviewed head: `6c072c7512840ef397df84171303983f3e1ae2fc`
+- PR #4 remains open, draft, and unmerged. This follow-up does not authorize merge, release, paid benchmark generation, or changes to branch protection.
+
+This is a focused continuation of the repository assessment, not a declaration that the project is complete or production-ready.
+
+## LongMemEval benchmark integrity
+
+The official LongMemEval schema includes `question_date`, `haystack_dates`, `haystack_session_ids`, `haystack_sessions`, turn-level `has_answer` labels, and session-level `answer_session_ids`.
+
+The session, turn, and oracle-span builders now enforce the following:
+
+1. `question_date` is present and parseable; each session has exactly one non-empty, parseable date aligned with its session ID and content.
+2. Supported documented date forms include weekday-decorated LongMemEval timestamps and ISO-8601 values. Comparisons are normalized to UTC.
+3. A haystack session dated after its question is rejected. Histories need not be sorted, preserving support for the official unsorted oracle variant.
+4. The set of sessions containing turns labeled `has_answer=true` must exactly match `answer_session_ids`.
+5. A present `has_answer` field must be boolean. A turn marked true must have non-empty string content.
+6. The session builder accepts the official `answer_session_ids` field rather than a generic `evidence` fallback.
+7. Generated session/turn cases retain the question timestamp and the aligned session timestamps where applicable.
+
+Regression coverage exercises missing and misaligned date arrays, malformed dates, same-day future evidence, weekday and ISO-8601 parsing, unsorted histories, cross-level evidence-label mismatches, malformed labels, and empty labeled evidence content.
+
+## LoCoMo benchmark integrity
+
+The LoCoMo builder now:
+
+- Rejects malformed `session_N` values, non-positive session numbers, and duplicate numeric session numbers (including aliases such as `session_01` and `session_1`).
+- Requires a non-empty timestamp string for each session.
+- Records each turn's zero-based index within its own session, not a conversation-global index.
+- Accepts only the official QA categories 1–5.
+- Requires non-adversarial QA answers to be non-empty strings.
+- Retains the earlier duplicate dialog-ID and complete evidence-ID checks.
+
+## Exact-head verification
+
+For exact head `6c072c7512840ef397df84171303983f3e1ae2fc`:
+
+- [Standard push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49467402820): passed on Python 3.11, 3.12, and 3.13; 579 tests per version.
+- [Standard PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49467407895): passed on Python 3.11, 3.12, and 3.13; 579 tests per version.
+- [CPU-PyTorch runtime workflow](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49467407945): passed, including focused TinyLM joint-span and PyTorch-backed secure-I/O runtime tests.
+
+The standard suite still skips optional PyTorch-dependent tests when PyTorch is absent. The dedicated CPU-PyTorch workflow covers selected runtime paths; it is not a full TinyLM training run.
+
+## Limits and remaining release gates
+
+- The full pinned LongMemEval corpus was not downloaded or re-evaluated as part of this code-only remediation. Tests use deterministic fixtures; the schema and date rules were checked against the official published format.
+- No paid/provider-backed benchmark generation or full TinyLM training was run.
+- Human content ratings and independent MemoryAgentBench evidence annotation/adjudication remain outstanding.
+- Project license selection and third-party dataset/source-rights review remain unresolved.
+- Deployment security/privacy review, external installation/deployment validation, deletion/backup operational guarantees, verified branch-protection/ruleset configuration, independent PR review, and owner approval remain outstanding.
+- The repository's earlier branch-protection inspection reported `main` and the integration base as unprotected. Required checks and review rules must be configured and verified by the owner before merge.
+- TinyLM remains an experimental research prototype, not an approved default generator.
+
+Green CI demonstrates regression-suite health only. It does not establish benchmark quality, human validity, legal rights, deployment security, or release readiness.
