@@ -65,6 +65,22 @@ class LoCoMoRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate sample_id"):
             build_locomo_cases([rows[0], dict(rows[0])])
 
+    def test_builder_rejects_malformed_or_duplicate_session_entries(self):
+        sample = self.fixture()[0]
+        sample["conversation"]["session_2"] = "not-a-session"
+        with self.assertRaisesRegex(ValueError, "session_2 must be a list of turns"):
+            build_locomo_cases([sample])
+
+        sample = self.fixture()[0]
+        sample["conversation"]["session_01"] = []
+        with self.assertRaisesRegex(ValueError, "invalid or duplicate session number 1"):
+            build_locomo_cases([sample])
+
+        sample = self.fixture()[0]
+        del sample["conversation"]["session_1_date_time"]
+        with self.assertRaisesRegex(ValueError, "session_1_date_time must be a non-empty string"):
+            build_locomo_cases([sample])
+
     def test_builder_rejects_duplicate_dialog_ids(self):
         sample = self.fixture()[0]
         sample["conversation"]["session_2"][0]["dia_id"] = "D1:2"
@@ -80,11 +96,18 @@ class LoCoMoRetrievalTests(unittest.TestCase):
              "evidence": ["D1:2"], "category": "1"},
             {"question": "Which city?", "answer": "Oslo",
              "evidence": ["D1:2"], "category": True},
+            {"question": "Which city?", "answer": "Oslo",
+             "evidence": ["D1:2"], "category": 0},
+            {"question": "Which city?", "answer": "Oslo",
+             "evidence": ["D1:2"], "category": 6},
+            {"question": "Which city?", "answer": ["Oslo"],
+             "evidence": ["D1:2"], "category": 1},
         ]
         cases, summary = build_locomo_cases([sample])
         self.assertEqual(cases, [])
         self.assertEqual(summary["excluded_by_reason"]["evidence_id_not_found"], 1)
-        self.assertEqual(summary["excluded_by_reason"]["invalid_category"], 2)
+        self.assertEqual(summary["excluded_by_reason"]["invalid_category"], 4)
+        self.assertEqual(summary["excluded_by_reason"]["invalid_answer"], 1)
 
     def test_builds_session_turns_and_maps_evidence_ids(self):
         cases, summary = build_locomo_cases(self.fixture())
@@ -98,6 +121,9 @@ class LoCoMoRetrievalTests(unittest.TestCase):
         self.assertEqual([turn["turn_id"] for turn in gold], ["D1:2"])
         self.assertEqual(gold[0]["session_id"], "session_1")
         self.assertEqual(gold[0]["date"], "2023-01-01")
+        self.assertEqual(gold[0]["turn_index"], 1)
+        later = next(turn for turn in case["turns"] if turn["session_id"] == "session_2")
+        self.assertEqual(later["turn_index"], 0)
 
     def test_frozen_stopword_ablation_is_callable_on_locomo_cases(self):
         cases, _ = build_locomo_cases(self.fixture())
