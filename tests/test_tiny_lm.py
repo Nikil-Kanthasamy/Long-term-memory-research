@@ -42,7 +42,7 @@ class TinyLanguageModelTests(unittest.TestCase):
             tokenizer_from_checkpoint({"config": {}, "state_dict": {}})
         self.assertIsInstance(
             tokenizer_from_checkpoint(
-                {"config": {}, "state_dict": {}}, allow_legacy_missing=True
+                {"config": {"vocab_size": 256}, "state_dict": {}}, allow_legacy_missing=True
             ),
             ByteTokenizer,
         )
