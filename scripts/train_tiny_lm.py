@@ -17,7 +17,7 @@ from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
 )
 from src.ltm.tiny_lm_eval_utils import (
-    deterministic_window_starts, training_window_count,
+    deterministic_window_starts, file_fingerprint, training_window_count,
 )
 from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
@@ -130,6 +130,22 @@ def main():
     train_data = torch.tensor(train_ids, dtype=torch.long)
     val_data = torch.tensor(val_ids, dtype=torch.long)
     validation_sha256 = hashlib.sha256(validation_raw).hexdigest()
+    training_metadata = {
+        "seed": args.seed,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "eval_interval": args.eval_interval,
+        "device": device,
+        "training_data": {
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "size_bytes": len(raw),
+        },
+        "validation_data": {
+            "sha256": validation_sha256,
+            "size_bytes": len(validation_raw),
+        },
+    }
 
     config = TinyLMConfig(vocab_size=tokenizer.vocab_size, block_size=args.block_size,
                           d_model=args.d_model, n_heads=args.heads, n_layers=args.layers,
@@ -182,6 +198,7 @@ def main():
         "config": config.__dict__, "tokenizer": tokenizer_metadata,
         "corpus_sha256": hashlib.sha256(raw).hexdigest(),
         "validation_sha256": validation_sha256,
+        "training_metadata": training_metadata,
     }, indent=2))
     best_checkpoint_written = False
     for step in range(1, args.steps + 1):
@@ -203,7 +220,8 @@ def main():
                      "best_val_loss": best_val,
                      "corpus_sha256": hashlib.sha256(raw).hexdigest(),
                      "validation_sha256": validation_sha256,
-                     "tokenizer": tokenizer_metadata},
+                     "tokenizer": tokenizer_metadata,
+                     "training_metadata": training_metadata},
                     output_dir / "best.pt",
                     overwrite=args.overwrite or best_checkpoint_written,
                 )
@@ -211,7 +229,8 @@ def main():
     write_private_torch_checkpoint({**model.checkpoint(), "step": args.steps, "best_val_loss": best_val,
                 "corpus_sha256": hashlib.sha256(raw).hexdigest(),
                 "validation_sha256": validation_sha256,
-                "tokenizer": tokenizer_metadata}, output_dir / "final.pt",
+                "tokenizer": tokenizer_metadata,
+                "training_metadata": training_metadata}, output_dir / "final.pt",
                 overwrite=args.overwrite)
     print(f"Saved checkpoints to {output_dir}")
 
