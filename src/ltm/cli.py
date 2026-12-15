@@ -107,6 +107,15 @@ def main():
             ("dataset", args.dataset), ("output", args.output),
             ("predictions", args.predictions),
         ])
+    elif args.command == "content" and args.content_action == "evaluate":
+        dataset_path = Path(args.dataset).expanduser().resolve()
+        output_directory = Path(args.output_dir).expanduser().resolve()
+        try:
+            dataset_path.relative_to(output_directory)
+        except ValueError:
+            pass
+        else:
+            parser.error("--dataset must not be located inside --output-dir; overwrite could delete the input dataset")
     elif args.command == "content" and args.content_action == "rate":
         _reject_path_aliases(parser, [
             ("ratings", args.ratings), ("manifest", args.manifest),
