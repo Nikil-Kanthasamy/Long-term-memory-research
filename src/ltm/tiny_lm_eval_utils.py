@@ -1,5 +1,19 @@
 """Pure helpers for TinyLM text-evaluation windowing and metric validity."""
 
+import hashlib
+from pathlib import Path
+
+
+def file_fingerprint(path):
+    """Return a stable SHA-256 and byte count for a training/evaluation input."""
+    digest = hashlib.sha256()
+    size_bytes = 0
+    with Path(path).expanduser().open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+            size_bytes += len(chunk)
+    return {"sha256": digest.hexdigest(), "size_bytes": size_bytes}
+
 
 def iter_next_token_windows(token_count, block_size):
     """Yield (start, end) input slices that cover every next-token target once."""
