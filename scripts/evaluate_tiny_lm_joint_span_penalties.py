@@ -16,7 +16,7 @@ from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 from scripts.train_tiny_lm_joint_span import JointSpanHead, evaluate
 from scripts.train_tiny_lm_span_copy import load_jsonl
-from src.ltm.tiny_lm import TinyLanguageModel, load_checkpoint
+from src.ltm.tiny_lm import TinyLanguageModel, byte_tokenizer_from_checkpoint, load_checkpoint
 
 
 def main():
@@ -41,6 +41,10 @@ def main():
         parser.error("CUDA requested but unavailable")
 
     checkpoint = load_checkpoint(args.checkpoint, map_location=args.device)
+    try:
+        byte_tokenizer_from_checkpoint(checkpoint)
+    except ValueError as error:
+        parser.error(str(error))
     model = TinyLanguageModel.from_checkpoint(checkpoint["model"], map_location=args.device)
     head = JointSpanHead(model.config.d_model).to(args.device)
     head.load_state_dict(checkpoint["joint_span_head"])
