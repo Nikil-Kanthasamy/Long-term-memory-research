@@ -174,6 +174,11 @@ def build_cases(dataset, block_size=128):
                         f"dataset row {row_number}: has_answer must be a boolean when present"
                     )
                 if turn.get("has_answer") is True:
+                    content = turn.get("content")
+                    if not isinstance(content, str) or not content.strip():
+                        raise ValueError(
+                            f"dataset row {row_number}: labeled evidence turns must have non-empty string content"
+                        )
                     labeled_evidence_session_ids.add(normalized_session_ids[session_index - 1])
                 all_turns.append(turn)
         if labeled_evidence_session_ids != set(normalized_answer_ids):
