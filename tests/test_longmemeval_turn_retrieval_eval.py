@@ -13,6 +13,7 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             "question": "Which city did I move to?",
             "question_date": "2024/03/01 12:00",
             "haystack_session_ids": ["s1", "s2"],
+            "answer_session_ids": ["s1"],
             "haystack_dates": ["2024/01/01", "2024/02/01"],
             "haystack_sessions": [
                 [
@@ -105,6 +106,17 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
             build_turn_cases([item])
 
+    def test_turn_builder_requires_session_and_turn_evidence_labels_to_match(self):
+        item = self.fixture()[0]
+        item["answer_session_ids"] = ["s2"]
+        with self.assertRaisesRegex(ValueError, "has_answer turn labels must match"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][1]["has_answer"] = "true"
+        with self.assertRaisesRegex(ValueError, "has_answer must be a boolean"):
+            build_turn_cases([item])
+
     def test_turn_cases_preserve_question_date(self):
         cases, _ = build_turn_cases(self.fixture())
         self.assertEqual(cases[0]["question_date"], "2024/03/01 12:00")
@@ -124,7 +136,7 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             "question_id": "q2_abs", "question": "Unknown?", "haystack_sessions": [],
             "haystack_session_ids": [], "answer_session_ids": [],
         }, {
-            "question_id": "q3", "question": "What color?", "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s3"],
+            "question_id": "q3", "question": "What color?", "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s3"], "answer_session_ids": [],
             "haystack_sessions": [[{"role": "user", "content": "The sky is blue.", "has_answer": False}]],
         }]
         cases, summary = build_turn_cases(data)
