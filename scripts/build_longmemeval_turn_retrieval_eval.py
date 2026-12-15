@@ -26,7 +26,7 @@ def terms(text):
 
 def _parse_dataset_datetime(value, field_name, row_number):
     """Parse documented LongMemEval timestamp forms to comparable UTC instants."""
-    cleaned = re.sub(r"\\s*\\([A-Za-z]{3}\\)\\s*", " ", value).strip()
+    cleaned = re.sub(r"\s*\([A-Za-z]{3}\)\s*", " ", value).strip()
     for fmt in (
         "%Y/%m/%d %H:%M",
         "%Y-%m-%d %H:%M:%S",
