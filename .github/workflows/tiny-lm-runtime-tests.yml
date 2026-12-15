@@ -9,6 +9,7 @@ on:
       - fix/repository-assessment-remediation
       - integration/research-audit-2026-12-05
     paths:
+      - ".github/workflows/tiny-lm-runtime-tests.yml"
       - "src/ltm/tiny_lm.py"
       - "src/ltm/bpe_tokenizer.py"
       - "src/ltm/secure_io.py"
