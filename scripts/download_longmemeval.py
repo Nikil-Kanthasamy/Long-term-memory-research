@@ -61,7 +61,12 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
             "bytes": size,
         }
         write_private_json(manifest_path, manifest, overwrite=False)
-        temporary.unlink()
+        # The dataset and manifest are now a valid published pair. Failure to
+        # remove the private temporary hard link must not roll back that pair.
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
     except BaseException:
         # Keep the temporary hard link alive until after the identity check so
         # the published inode cannot be recycled and mistaken for a replacement.
