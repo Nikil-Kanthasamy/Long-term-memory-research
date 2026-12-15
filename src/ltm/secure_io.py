@@ -84,9 +84,13 @@ def write_private_torch_checkpoint(value, path, overwrite=True):
     try:
         if os.name == "posix":
             os.fchmod(descriptor, 0o600)
-        os.close(descriptor)
-        torch.save(value, temporary)
-        with temporary.open("rb") as handle:
+        # Keep the original exclusive file descriptor throughout serialization.
+        # Reopening the temporary pathname would introduce a symlink/replacement
+        # race in a directory writable by another local principal.
+        with os.fdopen(descriptor, "wb") as handle:
+            descriptor = None
+            torch.save(value, handle)
+            handle.flush()
             os.fsync(handle.fileno())
         if overwrite:
             os.replace(temporary, destination)
@@ -100,10 +104,11 @@ def write_private_torch_checkpoint(value, path, overwrite=True):
             finally:
                 os.close(directory_fd)
     except BaseException:
-        try:
-            os.close(descriptor)
-        except OSError:
-            pass
+        if descriptor is not None:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
         temporary.unlink(missing_ok=True)
         raise
     return str(destination)
