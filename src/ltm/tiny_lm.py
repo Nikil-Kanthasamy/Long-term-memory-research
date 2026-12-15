@@ -5,6 +5,7 @@ byte tokenizer deliberately has a fixed 256-token vocabulary, avoiding any
 pretrained tokenizer or downloaded model weights.
 """
 from dataclasses import asdict, dataclass
+import math
 
 import torch
 from torch import nn
@@ -20,6 +21,25 @@ class TinyLMConfig:
     n_layers: int = 4
     dropout: float = 0.1
     copy_enabled: bool = False
+
+    def __post_init__(self):
+        for name in ("vocab_size", "block_size", "d_model", "n_heads", "n_layers"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if self.vocab_size < 256:
+            raise ValueError("vocab_size must be at least 256")
+        if self.d_model % self.n_heads:
+            raise ValueError("d_model must be divisible by n_heads")
+        if (
+            isinstance(self.dropout, bool)
+            or not isinstance(self.dropout, (int, float))
+            or not math.isfinite(self.dropout)
+            or not 0 <= self.dropout <= 1
+        ):
+            raise ValueError("dropout must be finite and between 0 and 1")
+        if type(self.copy_enabled) is not bool:
+            raise ValueError("copy_enabled must be a boolean")
 
 
 class ByteTokenizer:
