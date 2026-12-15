@@ -85,6 +85,7 @@ def build_locomo_cases(dataset):
             key=lambda item: item[0],
         )
         turns = []
+        seen_turn_ids = set()
         for number, key, session_turns in sessions:
             date = str(conversation.get(f"{key}_date_time", ""))
             for turn in session_turns:
@@ -94,8 +95,16 @@ def build_locomo_cases(dataset):
                 dia_id = turn.get("dia_id")
                 if not isinstance(text, str) or not text.strip() or dia_id is None:
                     continue
+                turn_id = str(dia_id).strip()
+                if not turn_id:
+                    continue
+                if turn_id in seen_turn_ids:
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: duplicate dialog ID {turn_id!r}"
+                    )
+                seen_turn_ids.add(turn_id)
                 turns.append({
-                    "turn_id": str(dia_id),
+                    "turn_id": turn_id,
                     "session_id": key,
                     "session_index": number - 1,
                     "turn_index": len(turns),
