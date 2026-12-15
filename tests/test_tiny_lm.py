@@ -60,7 +60,7 @@ class TinyLanguageModelTests(unittest.TestCase):
             byte_tokenizer_from_checkpoint({
                 "tokenizer": {
                     "type": "byte-bpe-v1",
-                    "vocab_size": 257,
+                    "vocab_size": 256,
                     "merges": [],
                 }
             })
