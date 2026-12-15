@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
  )
-from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, load_checkpoint
+from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, byte_tokenizer_from_checkpoint, load_checkpoint
 
 
 PROMPT_RE = re.compile(r"M:(.*?)\nQ:(.*?)\nA:", re.DOTALL)
@@ -219,6 +219,10 @@ def main():
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
+    try:
+        byte_tokenizer_from_checkpoint(checkpoint)
+    except ValueError as error:
+        parser.error(str(error))
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
     tokenizer = ByteTokenizer()
