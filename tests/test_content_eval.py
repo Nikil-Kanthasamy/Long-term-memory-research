@@ -41,6 +41,46 @@ class ContentEvaluationTests(unittest.TestCase):
             generator.assert_not_called()
             self.assertIn("OLD", (output / "manifest.jsonl").read_text(encoding="utf-8"))
 
+    def test_content_eval_treats_dangling_symlink_as_existing_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            link = output / "manifest.jsonl"
+            try:
+                link.symlink_to(output / "missing-target")
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
+            generator = Mock()
+            with self.assertRaises(FileExistsError):
+                run_content_evaluation(
+                    object(), "alice", [{"topic": "A topic"}], tmp,
+                    generator=generator, retriever=Mock(return_value=[]),
+                    include_review=False,
+                )
+            generator.assert_not_called()
+            self.assertTrue(link.is_symlink())
+
+    def test_content_eval_overwrite_unlinks_output_symlink_without_touching_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "output"
+            external = root / "external"
+            output.mkdir()
+            external.mkdir()
+            sentinel = external / "keep.txt"
+            sentinel.write_text("preserve external data", encoding="utf-8")
+            try:
+                (output / "drafts").symlink_to(external, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks unavailable: {exc}")
+            run_content_evaluation(
+                object(), "alice", [{"topic": "A topic"}], output,
+                generator=Mock(side_effect=["No-memory", "Memory"]),
+                retriever=Mock(return_value=[]), include_review=False, overwrite=True,
+            )
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "preserve external data")
+            self.assertFalse((output / "drafts").is_symlink())
+            self.assertTrue((output / "drafts").is_dir())
+
     def test_content_eval_no_clobber_closes_preflight_race(self):
         with tempfile.TemporaryDirectory() as tmp:
             original_writer = content_eval_module.write_private_text
