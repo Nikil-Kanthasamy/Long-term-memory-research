@@ -81,7 +81,7 @@ def build_retrieval_cases(dataset):
         session_ids = item.get("haystack_session_ids")
         question_date = item.get("question_date")
         dates = item.get("haystack_dates")
-        evidence = item.get("answer_session_ids", item.get("evidence"))
+        evidence = item.get("answer_session_ids")
         if not isinstance(question, str) or not question.strip():
             skipped["invalid_question"] += 1
             continue
