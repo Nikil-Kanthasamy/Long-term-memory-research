@@ -98,6 +98,13 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         cases, _ = build_turn_cases([item])
         self.assertEqual(len(cases), 1)
 
+        item["haystack_dates"] = [
+            "2024/01/01 (Mon) 09:30",
+            "2024/03/01 (Fri) 12:01",
+        ]
+        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
+            build_turn_cases([item])
+
     def test_turn_cases_preserve_question_date(self):
         cases, _ = build_turn_cases(self.fixture())
         self.assertEqual(cases[0]["question_date"], "2024/03/01 12:00")
