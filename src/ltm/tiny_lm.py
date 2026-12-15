@@ -177,13 +177,31 @@ class TinyLanguageModel(nn.Module):
         return input_ids
 
     def checkpoint(self):
-        return {"config": asdict(self.config), "state_dict": self.state_dict()}
+        return {
+            "format_version": 1,
+            "config": asdict(self.config),
+            "state_dict": self.state_dict(),
+        }
 
     @classmethod
     def from_checkpoint(cls, checkpoint, map_location="cpu"):
-        config = TinyLMConfig(**checkpoint["config"])
-        model = cls(config)
-        model.load_state_dict(checkpoint["state_dict"])
+        if not isinstance(checkpoint, dict):
+            raise ValueError("model checkpoint must be an object")
+        version = checkpoint.get("format_version", 1)
+        if type(version) is not int or version != 1:
+            raise ValueError(f"unsupported TinyLM checkpoint format version: {version!r}")
+        config_data = checkpoint.get("config")
+        state_dict = checkpoint.get("state_dict")
+        if not isinstance(config_data, dict):
+            raise ValueError("checkpoint config must be an object")
+        if not isinstance(state_dict, dict):
+            raise ValueError("checkpoint state_dict must be an object")
+        try:
+            config = TinyLMConfig(**config_data)
+            model = cls(config)
+            model.load_state_dict(state_dict)
+        except (TypeError, ValueError, RuntimeError) as error:
+            raise ValueError(f"invalid TinyLM checkpoint contents: {error}") from error
         return model.to(map_location)
 
 
