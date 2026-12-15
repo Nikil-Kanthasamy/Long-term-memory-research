@@ -7,6 +7,23 @@ from src.ltm.tiny_lm_eval_utils import (
 
 
 class TinyLMEvaluationUtilityTests(unittest.TestCase):
+    def test_file_fingerprint_records_content_hash_and_byte_count(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        from src.ltm.tiny_lm_eval_utils import file_fingerprint
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dataset.jsonl"
+            path.write_bytes(b'{"id":1}\\n')
+            self.assertEqual(
+                file_fingerprint(path),
+                {
+                    "sha256": hashlib.sha256(b'{"id":1}\\n').hexdigest(),
+                    "size_bytes": 9,
+                },
+            )
+
     def test_next_token_windows_cover_every_target_including_final_partial_window(self):
         token_count = 513
         block_size = 256
