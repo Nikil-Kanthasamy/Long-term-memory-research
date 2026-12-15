@@ -45,6 +45,50 @@ class LongMemEvalDownloadTests(unittest.TestCase):
             self.assertFalse(manifest.exists())
             self.assertEqual(list(Path(directory).glob(".*.download")), [])
 
+    def test_manifest_race_does_not_delete_competing_manifest(self):
+        payload = b'{"question_id":"q1"}\\n'
+
+        def downloader(_url, destination):
+            Path(destination).write_bytes(payload)
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "longmemeval_s_cleaned.json"
+            manifest = Path(str(destination) + ".manifest.json")
+
+            def competing_writer(path, _value, overwrite):
+                self.assertFalse(overwrite)
+                Path(path).write_text('{"owner":"other-process"}', encoding="utf-8")
+                raise FileExistsError("manifest created concurrently")
+
+            with patch.object(downloader_module, "write_private_json", competing_writer):
+                with self.assertRaisesRegex(FileExistsError, "concurrently"):
+                    download_dataset_file("s", directory, downloader=downloader)
+            self.assertFalse(destination.exists())
+            self.assertEqual(
+                json.loads(manifest.read_text(encoding="utf-8")),
+                {"owner": "other-process"},
+            )
+
+    def test_rollback_does_not_delete_replaced_dataset_entry(self):
+        payload = b'{"question_id":"q1"}\\n'
+
+        def downloader(_url, destination):
+            Path(destination).write_bytes(payload)
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "longmemeval_s_cleaned.json"
+
+            def competing_writer(_path, _value, overwrite):
+                self.assertFalse(overwrite)
+                destination.unlink()
+                destination.write_bytes(b"replacement from another process")
+                raise FileExistsError("manifest created concurrently")
+
+            with patch.object(downloader_module, "write_private_json", competing_writer):
+                with self.assertRaisesRegex(FileExistsError, "concurrently"):
+                    download_dataset_file("s", directory, downloader=downloader)
+            self.assertEqual(destination.read_bytes(), b"replacement from another process")
+
     def test_dangling_dataset_symlink_is_treated_as_existing(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "longmemeval_s_cleaned.json"
