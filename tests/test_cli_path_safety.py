@@ -122,6 +122,23 @@ class CliPathSafetyTests(unittest.TestCase):
             self.assertEqual(dataset.read_text(encoding="utf-8"), "[]")
             self.assertFalse(database.exists())
 
+    def test_content_evaluation_rejects_dataset_inside_output_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_dir = Path(directory) / "results"
+            output_dir.mkdir()
+            dataset = output_dir / "manifest.jsonl"
+            dataset.write_text("[]\n", encoding="utf-8")
+            database = Path(directory) / "not-created.sqlite3"
+            with patch("sys.argv", [
+                "ltm", "content", "evaluate", "--user", "alice",
+                "--dataset", str(dataset), "--output-dir", str(output_dir),
+                "--overwrite",
+            ]), patch("src.ltm.cli.db_path", return_value=str(database)):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(dataset.read_text(encoding="utf-8"), "[]\n")
+            self.assertFalse(database.exists())
+
     def test_content_rating_rejects_output_aliasing_ratings(self):
         with tempfile.TemporaryDirectory() as directory:
             ratings = Path(directory) / "ratings.csv"
