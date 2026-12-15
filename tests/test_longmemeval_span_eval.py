@@ -81,6 +81,11 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has_answer must be a boolean"):
             build_cases([item])
 
+        item["haystack_sessions"][0][0]["has_answer"] = True
+        item["haystack_sessions"][0][0]["content"] = None
+        with self.assertRaisesRegex(ValueError, "labeled evidence turns must have non-empty string content"):
+            build_cases([item])
+
     def test_uses_only_labeled_turns_and_keeps_exact_answer(self):
         data = [{
             "question_id": "q1",
