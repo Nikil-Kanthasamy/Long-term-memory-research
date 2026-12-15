@@ -10,6 +10,24 @@ from src.ltm.longmemeval import run_longmemeval, write_hypotheses_jsonl
 
 
 class LongMemEvalAdapterTests(unittest.TestCase):
+    def test_hypothesis_jsonl_writer_refuses_overwrite_without_explicit_permission(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "predictions.jsonl"
+            path.write_text("preserve-me\n", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_hypotheses_jsonl(
+                    [{"question_id": "q1", "hypothesis": "replacement"}], path
+                )
+            self.assertEqual(path.read_text(encoding="utf-8"), "preserve-me\n")
+            write_hypotheses_jsonl(
+                [{"question_id": "q1", "hypothesis": "replacement"}],
+                path, overwrite=True,
+            )
+            self.assertEqual(
+                json.loads(path.read_text(encoding="utf-8"))["hypothesis"],
+                "replacement",
+            )
+
     def test_hypothesis_jsonl_output_has_private_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "predictions" / "hypotheses.jsonl"
