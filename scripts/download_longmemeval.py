@@ -41,12 +41,15 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
     )
     os.close(descriptor)
     temporary = Path(temporary_name)
+    published_destination_identity = None
     try:
         downloader(url, temporary)
         digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
         size = temporary.stat().st_size
         # Hard-link publication is atomic and refuses a path created after preflight.
         os.link(temporary, destination)
+        published_stat = os.stat(temporary, follow_symlinks=False)
+        published_destination_identity = (published_stat.st_dev, published_stat.st_ino)
         temporary.unlink()
         manifest = {
             "schema_version": 1,
@@ -61,8 +64,17 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
         write_private_json(manifest_path, manifest, overwrite=False)
     except BaseException:
         temporary.unlink(missing_ok=True)
-        destination.unlink(missing_ok=True)
-        manifest_path.unlink(missing_ok=True)
+        # Only roll back the dataset directory entry if it is still the exact
+        # inode this process published. Another process may have replaced it.
+        if published_destination_identity is not None:
+            try:
+                current = os.stat(destination, follow_symlinks=False)
+                if (current.st_dev, current.st_ino) == published_destination_identity:
+                    destination.unlink()
+            except FileNotFoundError:
+                pass
+        # Never unlink the manifest on failure: no-clobber publication may
+        # have failed because another process created it after preflight.
         raise
     return destination, manifest_path, manifest
 
