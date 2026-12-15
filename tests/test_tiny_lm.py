@@ -49,6 +49,24 @@ class TinyLanguageModelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
             tokenizer_from_checkpoint({"tokenizer": {"type": "unknown"}})
 
+    def test_byte_only_span_pipeline_rejects_bpe_and_missing_tokenizer_metadata(self):
+        from src.ltm.tiny_lm import ByteTokenizer, byte_tokenizer_from_checkpoint
+
+        self.assertIsInstance(
+            byte_tokenizer_from_checkpoint({"tokenizer": "utf8-byte-v1"}),
+            ByteTokenizer,
+        )
+        with self.assertRaisesRegex(ValueError, "byte-BPE checkpoints"):
+            byte_tokenizer_from_checkpoint({
+                "tokenizer": {
+                    "type": "byte-bpe-v1",
+                    "vocab_size": 257,
+                    "merges": [],
+                }
+            })
+        with self.assertRaisesRegex(ValueError, "missing tokenizer metadata"):
+            byte_tokenizer_from_checkpoint({"config": {}, "state_dict": {}})
+
     def test_tiny_lm_checkpoint_loads_with_weights_only_mode(self):
         import tempfile
         import torch
