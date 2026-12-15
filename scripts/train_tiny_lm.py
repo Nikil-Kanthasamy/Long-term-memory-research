@@ -17,7 +17,7 @@ from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
 )
 from src.ltm.tiny_lm_eval_utils import (
-    deterministic_window_starts, file_fingerprint, training_window_count,
+    deterministic_window_starts, training_window_count,
 )
 from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
