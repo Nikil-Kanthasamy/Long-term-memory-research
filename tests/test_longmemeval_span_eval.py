@@ -11,14 +11,15 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
         base = {
             "question_id": "q1", "question_type": "single-session-user",
             "question": "Which city?", "answer": "Oslo",
-            "haystack_sessions": [],
+            "question_date": "2024/03/01", "haystack_dates": [],
+            "haystack_session_ids": [], "haystack_sessions": [],
         }
         with self.assertRaisesRegex(ValueError, "haystack_sessions must be a list"):
             build_cases([{**base, "haystack_sessions": "not-a-list"}])
         with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
-            build_cases([{**base, "haystack_sessions": ["not-a-session"]}])
+            build_cases([{**base, "haystack_sessions": ["not-a-session"], "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s1"]}])
         with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
-            build_cases([{**base, "haystack_sessions": [["not-a-turn"]]}])
+            build_cases([{**base, "haystack_sessions": [["not-a-turn"]], "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s1"]}])
 
     def test_builder_rejects_non_object_rows_and_duplicate_question_ids(self):
         with self.assertRaisesRegex(ValueError, "row 1: expected an object"):
@@ -26,7 +27,8 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
         valid = {
             "question_id": "q1", "question_type": "single-session-user",
             "question": "Which city?", "answer": "Oslo",
-            "haystack_sessions": [[{
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "haystack_session_ids": ["s1"], "haystack_sessions": [[{
                 "role": "user", "content": "I visited Oslo.", "has_answer": True,
             }]],
         }
@@ -47,13 +49,30 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
                     main()
             self.assertEqual(source.read_text(encoding="utf-8"), "[]")
 
+    def test_span_builder_rejects_future_and_misaligned_temporal_metadata(self):
+        item = {
+            "question_id": "q1", "question": "Which city?", "answer": "Oslo",
+            "question_date": "2024/03/01 (Fri) 12:00",
+            "haystack_dates": ["2024/03/01 (Fri) 12:01"],
+            "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{
+                "role": "user", "content": "I moved to Oslo.", "has_answer": True,
+            }]],
+        }
+        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
+            build_cases([item])
+        item["haystack_dates"] = []
+        with self.assertRaisesRegex(ValueError, "align one-to-one"):
+            build_cases([item])
+
     def test_uses_only_labeled_turns_and_keeps_exact_answer(self):
         data = [{
             "question_id": "q1",
             "question_type": "single-session-user",
             "question": "Which city was mentioned?",
             "answer": "Oslo",
-            "haystack_sessions": [[
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "haystack_session_ids": ["s1"], "haystack_sessions": [[
                 {"role": "user", "content": "I visited Paris.", "has_answer": False},
                 {"role": "assistant", "content": "Your trip to Oslo sounded lovely.", "has_answer": True},
             ]],
@@ -78,7 +97,8 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
                 "question_type": "multi-session",
                 "question": "What is the answer?",
                 "answer": "New York",
-                "haystack_sessions": [[
+                "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+                "haystack_session_ids": ["s1"], "haystack_sessions": [[
                     {"role": "user", "content": "I moved to NYC.", "has_answer": True},
                 ]],
             },
@@ -94,7 +114,8 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
             "question_type": "single-session-user",
             "question": "x" * 200,
             "answer": "Oslo",
-            "haystack_sessions": [[
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "haystack_session_ids": ["s1"], "haystack_sessions": [[
                 {"role": "user", "content": "Oslo", "has_answer": True},
             ]],
         }]
