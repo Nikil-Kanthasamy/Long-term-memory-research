@@ -215,20 +215,43 @@ def byte_tokenizer_from_checkpoint(checkpoint):
 
 
 def tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=False):
-    """Restore an explicitly recorded tokenizer; require opt-in for legacy byte checkpoints."""
+    """Restore tokenizer metadata and verify its vocabulary matches the model."""
     if not isinstance(checkpoint, dict):
         raise ValueError("model checkpoint must be an object")
     if "tokenizer" not in checkpoint:
         if allow_legacy_missing:
-            return ByteTokenizer()
-        raise ValueError(
-            "checkpoint is missing tokenizer metadata; pass "
-            "--legacy-byte-tokenizer only for a known legacy byte-tokenizer checkpoint"
-        )
-    metadata = checkpoint["tokenizer"]
-    if metadata == "utf8-byte-v1":
-        return ByteTokenizer()
-    if isinstance(metadata, dict) and metadata.get("type") == "byte-bpe-v1":
-        from src.ltm.bpe_tokenizer import ByteBPETokenizer
-        return ByteBPETokenizer.from_dict(metadata)
-    raise ValueError("checkpoint contains unsupported or malformed tokenizer metadata")
+            tokenizer = ByteTokenizer()
+        else:
+            raise ValueError(
+                "checkpoint is missing tokenizer metadata; pass "
+                "--legacy-byte-tokenizer only for a known legacy byte-tokenizer checkpoint"
+            )
+    else:
+        metadata = checkpoint["tokenizer"]
+        if metadata == "utf8-byte-v1":
+            tokenizer = ByteTokenizer()
+        elif isinstance(metadata, dict) and metadata.get("type") == "byte-bpe-v1":
+            from src.ltm.bpe_tokenizer import ByteBPETokenizer
+            tokenizer = ByteBPETokenizer.from_dict(metadata)
+        else:
+            raise ValueError("checkpoint contains unsupported or malformed tokenizer metadata")
+
+    model_checkpoint = checkpoint
+    if "config" not in model_checkpoint and isinstance(checkpoint.get("model"), dict):
+        model_checkpoint = checkpoint["model"]
+    if "config" in model_checkpoint:
+        config = model_checkpoint["config"]
+        if not isinstance(config, dict):
+            raise ValueError("checkpoint model config must be an object")
+        model_vocab_size = config.get("vocab_size")
+        if (
+            isinstance(model_vocab_size, bool)
+            or not isinstance(model_vocab_size, int)
+            or model_vocab_size < 256
+        ):
+            raise ValueError("checkpoint model vocabulary size must be an integer of at least 256")
+        if not isinstance(tokenizer, ByteTokenizer) and model_vocab_size != tokenizer.vocab_size:
+            raise ValueError(
+                "checkpoint model vocabulary size does not match tokenizer metadata"
+            )
+    return tokenizer
