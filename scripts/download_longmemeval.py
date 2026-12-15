@@ -50,7 +50,6 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
         os.link(temporary, destination)
         published_stat = os.stat(temporary, follow_symlinks=False)
         published_destination_identity = (published_stat.st_dev, published_stat.st_ino)
-        temporary.unlink()
         manifest = {
             "schema_version": 1,
             "dataset_id": DATASET_ID,
@@ -62,10 +61,10 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
             "bytes": size,
         }
         write_private_json(manifest_path, manifest, overwrite=False)
+        temporary.unlink()
     except BaseException:
-        temporary.unlink(missing_ok=True)
-        # Only roll back the dataset directory entry if it is still the exact
-        # inode this process published. Another process may have replaced it.
+        # Keep the temporary hard link alive until after the identity check so
+        # the published inode cannot be recycled and mistaken for a replacement.
         if published_destination_identity is not None:
             try:
                 current = os.stat(destination, follow_symlinks=False)
@@ -73,6 +72,7 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
                     destination.unlink()
             except FileNotFoundError:
                 pass
+        temporary.unlink(missing_ok=True)
         # Never unlink the manifest on failure: no-clobber publication may
         # have failed because another process created it after preflight.
         raise
