@@ -6,7 +6,7 @@ from .llm import generate
 from .memory import answer, remember, retrieve
 from .eval import evaluate_cases, load_cases
 from .store import MemoryStore
-from .secure_io import write_private_text
+from .secure_io import validate_distinct_output_paths, write_private_text
 
 
 def _reject_path_aliases(parser, named_paths):
@@ -56,8 +56,8 @@ def main():
     restore = sub.add_parser("restore", help="Restore a validated SQLite database backup")
     restore.add_argument("--input", required=True, help="Existing backup file")
     restore.add_argument("--force", action="store_true", help="Replace the configured live database")
-    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output")
-    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl")
+    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
+    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
     content = sub.add_parser("content", help="Create or revise multi-format content using long-term memory")
     content_sub = content.add_subparsers(dest="content_action", required=True)
     create = content_sub.add_parser(
@@ -102,11 +102,24 @@ def main():
     # Refuse path aliases before any command opens storage or writes output.
     if args.command == "evaluate":
         _reject_path_aliases(parser, [("dataset", args.dataset), ("output", args.output)])
+        if args.output:
+            try:
+                validate_distinct_output_paths(
+                    {"dataset": args.dataset}, {"report": args.output},
+                    overwrite=args.overwrite,
+                )
+            except (ValueError, FileExistsError) as exc:
+                parser.error(str(exc))
     elif args.command == "longmemeval":
-        _reject_path_aliases(parser, [
-            ("dataset", args.dataset), ("output", args.output),
-            ("predictions", args.predictions),
-        ])
+        outputs = {"report": args.output}
+        if args.generate_answers:
+            outputs["predictions"] = args.predictions
+        try:
+            validate_distinct_output_paths(
+                {"dataset": args.dataset}, outputs, overwrite=args.overwrite,
+            )
+        except (ValueError, FileExistsError) as exc:
+            parser.error(str(exc))
     elif args.command == "content" and args.content_action == "evaluate":
         dataset_path = Path(args.dataset).expanduser().resolve()
         output_directory = Path(args.output_dir).expanduser().resolve()
@@ -192,7 +205,7 @@ def main():
         )
         rendered = __import__("json").dumps(report, indent=2)
         if args.output:
-            write_private_text(args.output, rendered + "\n")
+            write_private_text(args.output, rendered + "\n", overwrite=args.overwrite)
             print(
                 f"Saved evaluation report to {args.output} "
                 f"({report.get('cases', 0)} case(s); mode={args.mode}; k={args.k})."
@@ -239,9 +252,9 @@ def main():
         report = run_longmemeval(args.dataset, k=args.k, limit=args.limit, generate_answers=args.generate_answers, retrieval_mode=args.retrieval_mode)
         hypotheses = report.pop("hypotheses")
         output = Path(args.output)
-        write_private_text(output, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        write_private_text(output, json.dumps(report, indent=2, ensure_ascii=False) + "\n", overwrite=args.overwrite)
         if args.generate_answers:
-            write_hypotheses_jsonl(hypotheses, args.predictions)
+            write_hypotheses_jsonl(hypotheses, args.predictions, overwrite=args.overwrite)
             print(f"Saved {len(hypotheses)} hypotheses to {args.predictions}")
         print(json.dumps({"metrics": report["metrics"], "questions_scored": report["questions_scored"],
             "no_gold_evidence_questions": report["no_gold_evidence_questions"], "report": str(output)}, indent=2))
