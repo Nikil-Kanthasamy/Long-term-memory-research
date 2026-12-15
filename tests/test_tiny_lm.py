@@ -250,6 +250,30 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIsNotNone(model.copy_gate.weight.grad)
         self.assertGreater(float(model.copy_query.weight.grad.abs().sum()), 0.0)
 
+    def test_tiny_lm_checkpoint_format_version_and_legacy_compatibility(self):
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
+
+        model = TinyLanguageModel(TinyLMConfig(
+            vocab_size=256, block_size=16, d_model=16,
+            n_heads=4, n_layers=1, dropout=0.0,
+        ))
+        checkpoint = model.checkpoint()
+        self.assertEqual(checkpoint["format_version"], 1)
+        self.assertEqual(TinyLanguageModel.from_checkpoint(checkpoint).config, model.config)
+
+        legacy_checkpoint = dict(checkpoint)
+        legacy_checkpoint.pop("format_version")
+        self.assertEqual(
+            TinyLanguageModel.from_checkpoint(legacy_checkpoint).config,
+            model.config,
+        )
+        unsupported = dict(checkpoint, format_version=2)
+        with self.assertRaisesRegex(ValueError, "unsupported TinyLM checkpoint format"):
+            TinyLanguageModel.from_checkpoint(unsupported)
+        malformed = dict(checkpoint, state_dict=[])
+        with self.assertRaisesRegex(ValueError, "state_dict must be an object"):
+            TinyLanguageModel.from_checkpoint(malformed)
+
     def test_copy_head_is_opt_in_and_checkpoint_config_round_trips(self):
         from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
         baseline = TinyLanguageModel(TinyLMConfig(
