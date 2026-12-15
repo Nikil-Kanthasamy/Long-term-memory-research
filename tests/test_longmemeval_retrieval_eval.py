@@ -11,6 +11,8 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         data = [{
             "question_id": "q1", "question_type": "multi-session",
             "question": "Where did I move?",
+            "question_date": "2024/03/01 12:00",
+            "haystack_dates": ["2024/01/01", "2024/02/01", "2024/02/15"],
             "answer_session_ids": ["s2", "s3"],
             "haystack_session_ids": ["s1", "s2", "s3"],
             "haystack_sessions": [
@@ -26,6 +28,7 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
     def test_rejects_invalid_nested_session_and_turn_shapes(self):
         base = {
             "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
             "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
             "haystack_sessions": [["not-a-turn"]],
         }
@@ -37,7 +40,8 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
 
     def test_skips_missing_or_unmatched_evidence(self):
         data = [{
-            "question_id": "q", "question": "Where?", "answer_session_ids": ["missing"],
+            "question_id": "q", "question": "Where?", "question_date": "2024/03/01",
+            "haystack_dates": ["2024/01/01"], "answer_session_ids": ["missing"],
             "haystack_session_ids": ["s1"], "haystack_sessions": [[{"content": "Here."}]],
         }]
         cases, summary = build_retrieval_cases(data)
@@ -47,6 +51,7 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
     def test_rejects_blank_and_duplicate_question_ids(self):
         valid = {
             "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
             "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
             "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
         }
@@ -56,9 +61,24 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate question_id"):
             build_retrieval_cases([valid, dict(valid)])
 
+    def test_session_retrieval_rejects_future_or_misaligned_dates(self):
+        item = {
+            "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01 (Fri) 12:00",
+            "haystack_dates": ["2024/03/01 (Fri) 12:01"],
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
+        }
+        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
+            build_retrieval_cases([item])
+        item["haystack_dates"] = []
+        with self.assertRaisesRegex(ValueError, "align one-to-one"):
+            build_retrieval_cases([item])
+
     def test_rejects_duplicate_session_ids_and_partial_evidence_mappings(self):
         duplicate_sessions = {
             "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01", "2024/02/01"],
             "answer_session_ids": ["s1"], "haystack_session_ids": ["s1", "s1"],
             "haystack_sessions": [
                 [{"role": "user", "content": "I moved to Oslo."}],
@@ -70,6 +90,7 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
 
         partial_evidence = {
             "question_id": "q2", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
             "answer_session_ids": ["s1", "s2"], "haystack_session_ids": ["s1"],
             "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
         }
