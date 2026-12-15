@@ -3,6 +3,7 @@ import csv
 import datetime
 import io
 import json
+import os
 import hashlib
 import random
 import shutil
@@ -93,7 +94,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         output / "adjudications_template.csv", output / "summary.json",
         drafts_dir, reviewer_packet, output / "intermediate",
     ]
-    existing_outputs = [path for path in owned_outputs if path.exists()]
+    existing_outputs = [path for path in owned_outputs if os.path.lexists(path)]
     if existing_outputs and not overwrite:
         raise FileExistsError(
             "content-evaluation output already contains artifacts; choose a fresh "
@@ -101,9 +102,11 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         )
     if overwrite:
         for path in owned_outputs:
-            if path.is_dir():
+            if path.is_symlink():
+                path.unlink()
+            elif path.is_dir():
                 shutil.rmtree(path)
-            elif path.exists():
+            elif os.path.lexists(path):
                 path.unlink()
     drafts_dir.mkdir(parents=True, exist_ok=True)
     reviewer_drafts_dir.mkdir(parents=True, exist_ok=True)
