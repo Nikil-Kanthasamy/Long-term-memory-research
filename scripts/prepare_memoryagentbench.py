@@ -38,21 +38,33 @@ def load_export_manifest(path, source_path, split):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"export manifest is unreadable: {manifest_path}") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if (not isinstance(manifest, dict)
+            or isinstance(manifest.get("schema_version"), bool)
+            or manifest.get("schema_version") != 1):
         raise ValueError("export manifest has an unsupported schema")
     if manifest.get("artifact_type") != "memoryagentbench-export":
         raise ValueError("export manifest has an invalid artifact type")
     if manifest.get("split") != split:
         raise ValueError("export manifest split does not match preparation split")
-    if manifest.get("export_jsonl_sha256") != sha256_file(source_path):
+    digest = manifest.get("export_jsonl_sha256")
+    if (not isinstance(digest, str) or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)):
+        raise ValueError("export manifest JSONL digest is invalid")
+    try:
+        source_digest = sha256_file(source_path)
+    except OSError as exc:
+        raise ValueError(f"cannot read source JSONL: {source_path}") from exc
+    if digest != source_digest:
         raise ValueError("export manifest hash does not match source JSONL")
-    if not isinstance(manifest.get("dataset_id"), str) or not manifest["dataset_id"].strip():
-        raise ValueError("export manifest dataset ID is invalid")
-    if not isinstance(manifest.get("dataset_revision"), str) or not manifest["dataset_revision"].strip():
-        raise ValueError("export manifest dataset revision is invalid")
-    if (isinstance(manifest.get("exported_rows"), bool)
-            or not isinstance(manifest.get("exported_rows"), int)
-            or manifest["exported_rows"] < 0):
+    for field, label in (
+        ("dataset_id", "dataset ID"), ("dataset_revision", "dataset revision"),
+    ):
+        value = manifest.get(field)
+        if not isinstance(value, str) or not value.strip() or value != value.strip():
+            raise ValueError(f"export manifest {label} is invalid")
+    row_count = manifest.get("exported_rows")
+    if (isinstance(row_count, bool) or not isinstance(row_count, int)
+            or row_count < 0):
         raise ValueError("export manifest row count is invalid")
     return manifest
 
