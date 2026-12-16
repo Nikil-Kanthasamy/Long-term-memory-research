@@ -3,10 +3,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.export_memoryagentbench import export_split
+from scripts.export_memoryagentbench import export_split, sha256_file
 
 
 class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
+    def test_export_hash_streams_large_files(self):
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.jsonl"
+            content = b"benchmark-row\\n" * 100_000
+            path.write_bytes(content)
+            self.assertEqual(
+                sha256_file(path), hashlib.sha256(content).hexdigest()
+            )
+
     def test_export_refuses_existing_artifacts_without_overwrite(self):
         dataset = {"Accurate_Retrieval": [{"context": "replacement"}]}
         with tempfile.TemporaryDirectory() as directory:
