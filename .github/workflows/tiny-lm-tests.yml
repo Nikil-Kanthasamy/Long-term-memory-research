@@ -10,44 +10,6 @@ concurrency:
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - research/long-term-memory-starter
-      - integration/research-audit-2026-12-05
-    paths:
-      - "src/ltm/tiny_lm.py"
-      - "src/ltm/tiny_lm_eval_utils.py"
-      - "src/ltm/bpe_tokenizer.py"
-      - "scripts/train_tiny_lm.py"
-      - "scripts/evaluate_tiny_lm.py"
-      - "scripts/train_tiny_lm_sft.py"
-      - "scripts/generate_memory_sft.py"
-      - "scripts/evaluate_tiny_lm_memory_qa.py"
-      - "scripts/train_tiny_lm_span_copy.py"
-      - "tests/test_tiny_lm_span_copy.py"
-      - "tests/test_tiny_lm_boundary_span.py"
-      - "scripts/train_tiny_lm_boundary_span.py"
-      - "scripts/train_tiny_lm_joint_span.py"
-      - "scripts/run_tiny_lm_joint_span_seeds.py"
-      - "scripts/run_tiny_lm_joint_span_key_ablation.py"
-      - "tests/test_tiny_lm_joint_span.py"
-      - "tests/test_tiny_lm.py"
-      - "tests/test_tiny_lm_eval_utils.py"
-      - "tests/test_tiny_lm_answer_window_safety.py"
-      - "tests/test_tiny_lm_sweep_safety.py"
-      - "examples/tiny_lm_sft_demo.jsonl"
-      - "scripts/prepare_wikitext.py"
-      - "requirements-tiny-lm-data.txt"
-      - "examples/tiny_lm_memory_qa_unseen_facts.jsonl"
-      - "examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl"
-      - "examples/tiny_lm_memory_qa_independent_paraphrase_eval.jsonl"
-      - "scripts/build_longmemeval_span_eval.py"
-      - "tests/test_longmemeval_span_eval.py"
-      - "scripts/download_longmemeval.py"
-      - "scripts/sanitize_retrieval_report.py"
-      - "scripts/build_longmemeval_retrieval_eval.py"
-      - "tests/test_longmemeval_retrieval_eval.py"
-
 jobs:
   tiny-lm:
     runs-on: ubuntu-latest
