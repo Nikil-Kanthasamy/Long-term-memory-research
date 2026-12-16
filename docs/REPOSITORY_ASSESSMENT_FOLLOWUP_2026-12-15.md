@@ -195,3 +195,11 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added regression tests for boolean schema version and boolean chunk size. This aligns the reader with the stricter evidence evaluator and source-preparation checks.
 - Code commit: `71b64228307fa8b4de86ff979cd1796e1cef65a0`; test commit: `5866312042f5d963638b8ef254fd43caa6d8180a`.
 - CI for the latest PR head remains to be checked. No benchmark/provider run was started.
+
+
+## Evidence-evaluator manifest schema strictness — 2026-12-16
+
+- Aligned the evidence evaluator's prepared-manifest validation with the preparation and reader paths: boolean schema versions are rejected, and dataset identity fields must be trimmed non-empty strings.
+- Added regressions for boolean schema version and whitespace-padded dataset ID.
+- Code commit: `bae9fd6beceaa8159d40223c132da247a9b297cb`; test commit: `6792fbdf6a9404d0d908f822fbf08719aadcba76`.
+- This remains consistency/integrity validation, not cryptographic authenticity. Exact-head CI is pending.
