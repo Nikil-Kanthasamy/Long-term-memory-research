@@ -127,6 +127,17 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 load_export_manifest(manifest, source, "Accurate_Retrieval")
 
+    def test_preparation_hash_streams_large_files(self):
+        from prepare_memoryagentbench import sha256_file
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.jsonl"
+            payload = b"prepared-row\\n" * 100_000
+            path.write_bytes(payload)
+            self.assertEqual(
+                sha256_file(path), hashlib.sha256(payload).hexdigest()
+            )
+
     def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
         sentences = ["one", "two", "three", "four"]
         chunks = chunk_text_into_sentences(
