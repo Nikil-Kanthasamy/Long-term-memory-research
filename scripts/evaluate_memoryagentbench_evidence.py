@@ -393,16 +393,18 @@ def score_evidence(
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_no, line in enumerate(handle, 1):
+    with Path(path).open("rb") as handle:
+        for line_no, raw_line in enumerate(handle, 1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_no}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_no}: invalid JSON") from exc
-            except UnicodeError as exc:
-                raise ValueError(f"{path}:{line_no}: invalid UTF-8") from exc
     return rows
 
 
