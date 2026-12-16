@@ -134,6 +134,7 @@ def main():
             "evaluation_cases": _input_fingerprint(args.eval_cases),
         },
         "source_revision": os.getenv("GITHUB_SHA"),
+        "sweep_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "steps": args.steps,
         "batch_size": args.batch_size,
         "learning_rate": args.learning_rate,
