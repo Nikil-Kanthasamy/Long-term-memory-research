@@ -9,6 +9,7 @@ from scripts.run_tiny_lm_joint_span_seeds import (
     _input_fingerprint, main as run_seed_sweep,
 )
 from scripts.run_tiny_lm_joint_span_key_ablation import main as run_key_ablation
+from scripts.train_tiny_lm import runtime_provenance
 
 
 class TinyLMSweepOutputSafetyTests(unittest.TestCase):
@@ -26,6 +27,20 @@ class TinyLMSweepOutputSafetyTests(unittest.TestCase):
         for relative in paths:
             with self.subTest(path=relative):
                 ast.parse((root / relative).read_text(encoding="utf-8"), filename=relative)
+
+    def test_training_runtime_provenance_records_framework_and_execution_settings(self):
+        import torch
+        runtime = runtime_provenance("cpu")
+        self.assertEqual(runtime["device"], "cpu")
+        self.assertEqual(runtime["torch"], torch.__version__)
+        self.assertEqual(runtime["torch_cuda_runtime"], torch.version.cuda)
+        self.assertTrue(runtime["python"])
+        self.assertTrue(runtime["python_implementation"])
+        self.assertIn("deterministic_algorithms", runtime)
+        self.assertIn("cudnn_deterministic", runtime)
+        self.assertIn("cudnn_benchmark", runtime)
+        self.assertGreater(runtime["torch_num_threads"], 0)
+        self.assertIsNone(runtime["device_name"])
 
     def test_input_fingerprint_records_hash_and_size_without_copying_content(self):
         with tempfile.TemporaryDirectory() as directory:
