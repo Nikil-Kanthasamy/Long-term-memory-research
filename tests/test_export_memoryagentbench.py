@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.export_memoryagentbench import (\n    export_split, sha256_file, verify_export_manifest,\n)
+from scripts.export_memoryagentbench import (
+    export_split, sha256_file, verify_export_manifest,
+)
 from src.ltm.secure_io import write_private_text_chunks
 
 
@@ -13,7 +15,7 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "large.jsonl"
-            content = b"benchmark-row\\n" * 100_000
+            content = b"benchmark-row\n" * 100_000
             path.write_bytes(content)
             self.assertEqual(
                 sha256_file(path), hashlib.sha256(content).hexdigest()
@@ -50,7 +52,6 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             self.assertEqual(output.read_text(encoding="utf-8"), "original")
             self.assertEqual(list(Path(directory).glob(".stream.txt.*.tmp")), [])
 
-
     def test_export_manifest_verification_detects_incomplete_or_stale_pair(self):
         dataset = {"Accurate_Retrieval": [{"context": "verified"}]}
         with tempfile.TemporaryDirectory() as directory:
@@ -59,7 +60,7 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             manifest = verify_export_manifest(output)
             self.assertEqual(manifest["exported_rows"], 1)
 
-            output.write_text('{"context":"changed"}\\n', encoding="utf-8")
+            output.write_text('{"context":"changed"}\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "does not match"):
                 verify_export_manifest(output)
 
