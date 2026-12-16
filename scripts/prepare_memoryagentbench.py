@@ -36,10 +36,11 @@ def load_export_manifest(path, source_path, split):
     manifest_path = Path(path)
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"export manifest is unreadable: {manifest_path}") from exc
     if (not isinstance(manifest, dict)
             or isinstance(manifest.get("schema_version"), bool)
+            or not isinstance(manifest.get("schema_version"), int)
             or manifest.get("schema_version") != 1):
         raise ValueError("export manifest has an unsupported schema")
     if manifest.get("artifact_type") != "memoryagentbench-export":
