@@ -98,3 +98,12 @@ The benchmark protocols also disclose a substantive research limitation: MemoryA
 The MemoryAgentBench reproducibility guide estimates a large provider request/token envelope and explicitly requires budget approval before generation. This review did not invoke provider generation or run the benchmark. The pinned dataset metadata and notices are a starting inventory, not a legal opinion or complete chain-of-title determination; in particular, embedded MemoryAgentBench source passages require independent rights review, and LoCoMo/PRAGMA carry non-commercial restrictions in the documented terms.
 
 **Governance status:** no independent PR review is recorded; rulesets are absent; branch protection could not be confirmed through the available API; repository software license selection and dataset-rights review remain owner/legal decisions. PR #4 remains draft and unmerged.
+
+
+### Full TinyLM training workflow approval gate — 16 December 2026
+
+A workflow-trigger audit found that `.github/workflows/tiny-lm-tests.yml` combined regression checks with long CPU training/evaluation jobs and was configured to run automatically on pushes to the research and integration branches when selected TinyLM files changed. Several of those files are part of PR #4. Integrating the branch could therefore have launched full model training without a separate explicit training decision.
+
+The workflow now retains only its `workflow_dispatch` trigger. Standard unit CI and the targeted CPU-PyTorch runtime workflow remain the automated regression gates; the long training/evaluation workflow requires a deliberate manual dispatch. This change does not run training, download a corpus, or consume provider budget.
+
+Change commit: `f665b9a6f90a076cc7825900119b1624e689d75f`. Exact-head CI for the subsequent documentation commit is required before this workflow-gating change is considered verified. The manual workflow remains available and should only be dispatched after the owner approves the training scope and resource budget.
