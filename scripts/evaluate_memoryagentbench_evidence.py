@@ -34,6 +34,8 @@ def verify_prepared_manifest(prepared_path):
         raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
     if (
         not isinstance(manifest, dict)
+        or isinstance(manifest.get("schema_version"), bool)
+        or not isinstance(manifest.get("schema_version"), int)
         or manifest.get("schema_version") != 1
         or manifest.get("artifact_type") != "memoryagentbench-prepared"
     ):
@@ -49,7 +51,8 @@ def verify_prepared_manifest(prepared_path):
         raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
     for field in ("dataset_id", "dataset_revision", "split"):
         value = manifest.get(field)
-        if not isinstance(value, str) or not value.strip():
+        if (not isinstance(value, str) or not value.strip()
+                or value != value.strip()):
             raise ValueError(f"prepared dataset manifest {field} is invalid")
     for field in (
         "source_export_manifest_sha256", "source_export_jsonl_sha256",
