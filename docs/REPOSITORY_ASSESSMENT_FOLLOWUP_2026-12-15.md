@@ -59,3 +59,16 @@ The standard suite still skips optional PyTorch-dependent tests when PyTorch is 
 - TinyLM remains an experimental research prototype, not an approved default generator.
 
 Green CI demonstrates regression-suite health only. It does not establish benchmark quality, human validity, legal rights, deployment security, or release readiness.
+
+
+## Subsequent continuation — 16 December 2026
+
+The original review above was performed at `6c072c7512840ef397df84171303983f3e1ae2fc`. The remediation branch subsequently advanced; the latest inspected PR #4 head is `9cd90faafed83ab19a7fdf3826b2d716716877b4`. The following checks were independently re-read from GitHub Actions for that exact commit:
+
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49468195845): completed successfully.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49468203048): completed successfully.
+- [CPU-PyTorch runtime tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49468202996): completed successfully; 89 focused runtime tests.
+
+The standard workflows exercised Python 3.11, 3.12, and 3.13 with 580 tests per version. This confirms the repository's recorded exact-head verification, not a fresh benchmark run or a production-readiness assessment. No source-code changes or benchmark generation were performed in this continuation.
+
+A packaging workflow review also confirms that CI builds a wheel, installs it without optional dependencies, invokes the installed `ltm --help` from outside the checkout, and then runs the test suite. Optional PyTorch runtime coverage is kept in a separate CPU-only workflow. These checks reduce packaging and dependency-boundary risk but do not replace testing on supported deployment hosts.
