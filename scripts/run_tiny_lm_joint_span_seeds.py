@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[13, 29, 47])
     parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument(
         "--overwrite", action="store_true",
@@ -35,8 +36,11 @@ def main():
     args = parser.parse_args()
     if not args.seeds or len(set(args.seeds)) != len(args.seeds):
         parser.error("seeds must be non-empty and unique")
-    if args.steps < 1 or args.batch_size < 1:
-        parser.error("steps and batch-size must be positive")
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
 
     output_dir = Path(args.output_dir).expanduser()
     output_names = [
@@ -77,6 +81,7 @@ def main():
             "--output", str(result),
             "--steps", str(args.steps),
             "--batch-size", str(args.batch_size),
+            "--learning-rate", str(args.learning_rate),
             "--seed", str(seed),
             "--device", args.device,
         ]
@@ -106,6 +111,7 @@ def main():
         "seeds": args.seeds,
         "steps": args.steps,
         "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
         "device": args.device,
         "inputs": {
             "training_data": _input_fingerprint(args.input),
