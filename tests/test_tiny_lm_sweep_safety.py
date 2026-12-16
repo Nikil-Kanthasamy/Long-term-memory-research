@@ -30,6 +30,36 @@ class TinyLMSweepOutputSafetyTests(unittest.TestCase):
             with self.subTest(path=relative):
                 ast.parse((root / relative).read_text(encoding="utf-8"), filename=relative)
 
+    def test_finetuning_scripts_record_runtime_and_source_provenance(self):
+        root = Path(__file__).resolve().parents[1]
+        paths = [
+            "scripts/train_tiny_lm_sft.py",
+            "scripts/train_tiny_lm_joint_span.py",
+            "scripts/train_tiny_lm_boundary_span.py",
+            "scripts/train_tiny_lm_span_copy.py",
+        ]
+        for relative in paths:
+            with self.subTest(path=relative):
+                tree = ast.parse(
+                    (root / relative).read_text(encoding="utf-8"),
+                    filename=relative,
+                )
+                metadata_dicts = [
+                    node for node in ast.walk(tree)
+                    if isinstance(node, ast.Dict)
+                    and "device" in {
+                        key.value for key in node.keys
+                        if isinstance(key, ast.Constant) and isinstance(key.value, str)
+                    }
+                ]
+                self.assertTrue(metadata_dicts, "training metadata dictionary not found")
+                keys = {
+                    key.value for node in metadata_dicts for key in node.keys
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str)
+                }
+                self.assertIn("runtime", keys)
+                self.assertIn("training_script_sha256", keys)
+
     def test_training_runtime_provenance_records_framework_and_execution_settings(self):
         cudnn = SimpleNamespace(
             deterministic=True, benchmark=False, is_available=lambda: True
