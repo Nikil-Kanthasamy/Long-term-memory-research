@@ -9,7 +9,9 @@ from scripts.run_tiny_lm_joint_span_seeds import (
     _input_fingerprint, main as run_seed_sweep,
 )
 from scripts.run_tiny_lm_joint_span_key_ablation import main as run_key_ablation
-from scripts.train_tiny_lm import runtime_provenance
+from types import SimpleNamespace
+
+from src.ltm.runtime_provenance import runtime_provenance
 
 
 class TinyLMSweepOutputSafetyTests(unittest.TestCase):
@@ -29,17 +31,29 @@ class TinyLMSweepOutputSafetyTests(unittest.TestCase):
                 ast.parse((root / relative).read_text(encoding="utf-8"), filename=relative)
 
     def test_training_runtime_provenance_records_framework_and_execution_settings(self):
-        import torch
-        runtime = runtime_provenance("cpu")
+        cudnn = SimpleNamespace(
+            deterministic=True, benchmark=False, is_available=lambda: True
+        )
+        torch_module = SimpleNamespace(
+            __version__="2.test",
+            version=SimpleNamespace(cuda="test-cuda"),
+            cuda=SimpleNamespace(is_available=lambda: False),
+            backends=SimpleNamespace(cudnn=cudnn),
+            are_deterministic_algorithms_enabled=lambda: True,
+            get_num_threads=lambda: 2,
+        )
+        runtime = runtime_provenance(
+            torch_module, "Python test", "CPython", "cpu"
+        )
         self.assertEqual(runtime["device"], "cpu")
-        self.assertEqual(runtime["torch"], torch.__version__)
-        self.assertEqual(runtime["torch_cuda_runtime"], torch.version.cuda)
-        self.assertTrue(runtime["python"])
-        self.assertTrue(runtime["python_implementation"])
-        self.assertIn("deterministic_algorithms", runtime)
-        self.assertIn("cudnn_deterministic", runtime)
-        self.assertIn("cudnn_benchmark", runtime)
-        self.assertGreater(runtime["torch_num_threads"], 0)
+        self.assertEqual(runtime["torch"], "2.test")
+        self.assertEqual(runtime["torch_cuda_runtime"], "test-cuda")
+        self.assertEqual(runtime["python"], "Python test")
+        self.assertEqual(runtime["python_implementation"], "CPython")
+        self.assertTrue(runtime["deterministic_algorithms"])
+        self.assertTrue(runtime["cudnn_deterministic"])
+        self.assertFalse(runtime["cudnn_benchmark"])
+        self.assertEqual(runtime["torch_num_threads"], 2)
         self.assertIsNone(runtime["device_name"])
 
     def test_input_fingerprint_records_hash_and_size_without_copying_content(self):
