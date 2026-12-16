@@ -165,8 +165,12 @@ def audit_rows(rows):
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
+    with Path(path).open("rb") as handle:
+        for line_number, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
