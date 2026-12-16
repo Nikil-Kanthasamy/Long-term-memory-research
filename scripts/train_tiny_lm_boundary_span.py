@@ -5,6 +5,7 @@ predicts start and end byte positions independently from the question state;
 evaluation never uses answer length to construct candidate spans.
 """
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -21,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.tiny_lm_eval_utils import file_fingerprint
+from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
  )
@@ -217,6 +219,8 @@ def main():
         "batch_size": args.batch_size,
         "learning_rate": args.learning_rate,
         "device": device,
+        "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
+        "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "training_data": file_fingerprint(args.input),
         "base_checkpoint": file_fingerprint(args.checkpoint),
         "evaluation_cases": file_fingerprint(args.eval_cases),
