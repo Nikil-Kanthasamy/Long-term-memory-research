@@ -86,3 +86,15 @@ A further workflow review found that the MemoryAgentBench audit job has read-onl
 The TinyLM WikiText-2 pilot is manually dispatched, CPU-only, and limited to 100 training steps; it uploads the training log and corpus provenance, not the checkpoint or generated chat transcript. It was inspected but not run as part of this assessment.
 
 No full benchmark corpus evaluation, provider-backed generation, or full model training was started. PR #4 remains draft/open/unmerged, and the previously listed legal, human-evaluation, security, branch-protection, independent-review, and owner-approval gates remain open.
+ 
+### Governance and scientific-interpretation review — 16 December 2026
+
+The current PR #4 review endpoint returned no submitted reviews, and the repository rulesets endpoint returned an empty list. The GitHub integration could not read the branch-protection endpoint (HTTP 403), so branch protection and required-review/check enforcement are not independently verified by this pass. Do not treat successful CI as a required merge gate until repository-owner settings are confirmed directly in GitHub.
+
+The privacy threat model accurately records important limits: no encryption at rest or encrypted backup format, no formal penetration test/external security audit, no deployment-specific multi-tenant review, and no guarantee of provider-side deletion. The forget-user command purges the selected user's live SQLite rows only; backups, exports, snapshots, logs, sync copies, and provider records require separate handling.
+
+The benchmark protocols also disclose a substantive research limitation: MemoryAgentBench Conflict_Resolution temporal roles are validated but not used to score current-state versus history-question retrieval. The evidence scorer explicitly labels this analysis as not implemented. Evidence retrieval metrics must therefore not be presented as temporal correctness or answer accuracy. Its annotation protocol calls for independent blinded annotators, adjudication, and context-grouped uncertainty estimates; those steps still require completed human work and documented results before strong benchmark claims.
+
+The MemoryAgentBench reproducibility guide estimates a large provider request/token envelope and explicitly requires budget approval before generation. This review did not invoke provider generation or run the benchmark. The pinned dataset metadata and notices are a starting inventory, not a legal opinion or complete chain-of-title determination; in particular, embedded MemoryAgentBench source passages require independent rights review, and LoCoMo/PRAGMA carry non-commercial restrictions in the documented terms.
+
+**Governance status:** no independent PR review is recorded; rulesets are absent; branch protection could not be confirmed through the available API; repository software license selection and dataset-rights review remain owner/legal decisions. PR #4 remains draft and unmerged.
