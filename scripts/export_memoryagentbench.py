@@ -104,7 +104,11 @@ def verify_export_manifest(destination, manifest_path=None):
         or any(char not in "0123456789abcdef" for char in payload["export_jsonl_sha256"])
     ):
         raise ValueError("export manifest has an unsupported or malformed schema")
-    if sha256_file(path) != payload["export_jsonl_sha256"]:
+    try:
+        export_digest = sha256_file(path)
+    except OSError as exc:
+        raise ValueError(f"cannot read exported JSONL: {path}") from exc
+    if export_digest != payload["export_jsonl_sha256"]:
         raise ValueError("export JSONL does not match its provenance manifest")
     try:
         with path.open("r", encoding="utf-8") as stream:
