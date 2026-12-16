@@ -220,3 +220,10 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - The preceding raw-export manifest parser hardening passed all three standard CI jobs (Python 3.11/3.12/3.13), run [49702805397](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49702805397).
 - JSONL decoding code commits: `c8e42dd60ebf058bafdc222ff9fed0138382e9bb`, `d4321e7f5a90cd7ced6ceae57b104d3a689e94af`; regression test commits: `6cd83ab3dd9a5cdd3005fa1767021316203c0877`, `1bb4649d000f4c70d7049e71c1cdbdb76bb3f71d`.
 - CI for the current head remains pending. No benchmark corpus or provider-backed work was run.
+
+
+### UTF-8 regression-fixture correction
+
+- First CI attempt for the JSONL UTF-8 tests failed because the test fixtures contained literal backslash escape characters instead of actual newline and invalid-byte boundaries; the production readers were not the cause.
+- Corrected both fixture byte strings so the invalid byte is on a subsequent JSONL line. The failed run was [49702890241](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49702890241); rerun status for the corrected fixtures is pending.
+- Fixture corrections: `88867333a61faf0170ac3d0a82d443ebdd904e0c`, `806df9bf306f2099b414e1c472c7c972770d25cf`.
