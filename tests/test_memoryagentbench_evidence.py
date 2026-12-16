@@ -33,8 +33,8 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             prepared = Path(directory) / "prepared.jsonl"
             annotations = Path(directory) / "annotations.jsonl"
-            prepared.write_text("keep\\n", encoding="utf-8")
-            annotations.write_text("{}\\n", encoding="utf-8")
+            prepared.write_text("keep\n", encoding="utf-8")
+            annotations.write_text("{}\n", encoding="utf-8")
             with patch("sys.argv", [
                 "evaluate_memoryagentbench_evidence",
                 "--prepared", str(prepared), "--annotations", str(annotations),
@@ -42,7 +42,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
             ]):
                 with self.assertRaises(SystemExit):
                     main()
-            self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\\n")
+            self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\n")
 
 
     def test_validates_offsets_and_identity(self):
@@ -233,7 +233,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
                 "context_index": 0, "chunks": ["fact"],
                 "qa_pairs": [{"qa_pair_id": "q1", "question": "what?"}],
             }]
-            payload = (json.dumps(rows[0]) + "\\n").encode()
+            payload = (json.dumps(rows[0]) + "\n").encode()
             path.write_bytes(payload)
             manifest = {
                 "schema_version": 1,
@@ -274,7 +274,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
         from evaluate_memoryagentbench_evidence import read_jsonl
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "invalid.jsonl"
-            source.write_bytes(b'{"qa_pair_id":"q1"}\\n\\xff\\n')
+            source.write_bytes(b'{"qa_pair_id":"q1"}\n\xff\n')
             with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
                 read_jsonl(source)
 
@@ -287,7 +287,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "prepared.jsonl"
-            payload = b"{}\\n"
+            payload = b"{}\n"
             path.write_bytes(payload)
             manifest = {
                 "schema_version": True,
@@ -309,7 +309,7 @@ class EvidenceAnnotationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "prepared.jsonl"
-            payload = b"{}\\n"
+            payload = b"{}\n"
             path.write_bytes(payload)
             manifest = {
                 "schema_version": 1,
