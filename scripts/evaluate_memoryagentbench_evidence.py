@@ -5,6 +5,7 @@ aggregate counts only. Ranking JSONL records contain stable QA identifiers and
 ordered chunk indices, never retrieved text.
 """
 import argparse
+import hashlib
 import json
 import sys
 from collections import defaultdict
@@ -20,6 +21,47 @@ IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
 VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
 PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
 VALID_TEMPORAL_ROLES = {"current", "superseded", "context_only"}
+
+
+
+def verify_prepared_manifest(prepared_path):
+    """Fail closed unless prepared benchmark JSONL matches its provenance manifest."""
+    path = Path(prepared_path)
+    manifest_path = Path(str(path) + ".manifest.json")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema_version") != 1
+        or manifest.get("artifact_type") != "memoryagentbench-prepared"
+    ):
+        raise ValueError("prepared dataset manifest has an unsupported schema or artifact type")
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ValueError(f"cannot read prepared dataset: {path}") from exc
+    if manifest.get("prepared_jsonl_sha256") != digest.hexdigest():
+        raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
+    for field in ("dataset_id", "dataset_revision", "split"):
+        value = manifest.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    for field in (
+        "source_export_manifest_sha256", "source_export_jsonl_sha256",
+        "preparation_script_sha256",
+    ):
+        value = manifest.get(field)
+        if (
+            not isinstance(value, str) or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
+        ):
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    return manifest
 
 
 def _qa_id(pair):
@@ -375,7 +417,14 @@ def main():
         )
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
+    prepared_manifest = verify_prepared_manifest(args.prepared)
     prepared = read_jsonl(args.prepared)
+    if (
+        len(prepared) != prepared_manifest.get("prepared_contexts")
+        or sum(len(row.get("qa_pairs", [])) for row in prepared)
+        != prepared_manifest.get("prepared_questions")
+    ):
+        raise ValueError("prepared dataset counts do not match its provenance manifest")
     annotations = read_jsonl(args.annotations)
     if args.rankings:
         report = score_evidence(
