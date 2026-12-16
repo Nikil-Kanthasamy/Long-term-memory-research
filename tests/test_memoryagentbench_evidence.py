@@ -268,6 +268,56 @@ class EvidenceAnnotationTests(unittest.TestCase):
             (1, 1),
         )
 
+    def test_prepared_manifest_rejects_boolean_schema_version(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            payload = b"{}\\n"
+            path.write_bytes(payload)
+            manifest = {
+                "schema_version": True,
+                "artifact_type": "memoryagentbench-prepared",
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "unsupported schema"):
+                verify_prepared_manifest(path)
+
+    def test_prepared_manifest_rejects_whitespace_padded_identity(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            payload = b"{}\\n"
+            path.write_bytes(payload)
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+                "dataset_id": " ai-hyz/MemoryAgentBench",
+                "dataset_revision": "revision",
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "dataset_id is invalid"):
+                verify_prepared_manifest(path)
+
     def test_prepared_manifest_rejects_missing_manifest(self):
         import tempfile
         from pathlib import Path
