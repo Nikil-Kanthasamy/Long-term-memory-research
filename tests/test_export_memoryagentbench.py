@@ -68,6 +68,21 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "cannot read export"):
                 verify_export_manifest(output)
 
+    def test_export_manifest_rejects_boolean_schema_and_row_count(self):
+        dataset = {"Accurate_Retrieval": [{"context": "verified"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "Accurate_Retrieval.jsonl"
+            export_split(dataset, "Accurate_Retrieval", output)
+            manifest_path = Path(str(output) + ".manifest.json")
+            original = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for field in ("schema_version", "exported_rows"):
+                payload = dict(original)
+                payload[field] = True
+                manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(field=field):
+                    with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
+                        verify_export_manifest(output)
+
     def test_export_refuses_existing_artifacts_without_overwrite(self):
         dataset = {"Accurate_Retrieval": [{"context": "replacement"}]}
         with tempfile.TemporaryDirectory() as directory:
