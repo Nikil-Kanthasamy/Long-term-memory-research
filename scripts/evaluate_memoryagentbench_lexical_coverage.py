@@ -208,8 +208,12 @@ def main():
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
     rows = []
-    with Path(args.prepared).open(encoding="utf-8") as handle:
-        for line_no, line in enumerate(handle, start=1):
+    with Path(args.prepared).open("rb") as handle:
+        for line_no, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{args.prepared}:{line_no}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
