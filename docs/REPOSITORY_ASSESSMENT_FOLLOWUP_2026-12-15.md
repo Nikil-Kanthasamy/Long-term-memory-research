@@ -159,3 +159,13 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added tests for a valid manifest, modified prepared JSONL, and a missing manifest.
 - This is integrity checking against accidental/stale artifact changes, not a cryptographic signature or proof of trusted authorship: a party able to modify both the JSONL and manifest can recompute the digest. Keep the prepared data and manifests in the same trusted local workspace.
 - The preceding streaming preparation change passed all three standard CI Python jobs (3.11, 3.12, 3.13) in run 49701303949. The evidence-evaluator verification change is on the current branch; its new CI run is pending.
+
+
+## Prepared-manifest count validation hardening — 2026-12-16
+
+- Follow-up inspection found that the evaluator's manifest-count comparison called `row.get(...)` before validating each prepared JSONL row. A malformed top-level row could therefore raise an incidental `AttributeError` or `TypeError` instead of a controlled validation error.
+- Added a dedicated count-validation helper that requires the prepared payload to be a list, every context row to be an object, and each `qa_pairs` field to be a list before counting.
+- Manifest context/question counts must now be non-negative integers (booleans are explicitly rejected) and must match the validated payload counts.
+- Added regression coverage for non-object rows, malformed `qa_pairs`, and valid counts.
+- Source change commit: `a8c5fb64eef4ac1005675bcc093bce2fdfb7e79e`; test commit: `b596a15cb7d1c629507bd9d2b029fe5b2ecf323c`.
+- Standard CI must be checked for the latest PR head before this change is considered verified. No benchmark data, provider generation, or training was run.
