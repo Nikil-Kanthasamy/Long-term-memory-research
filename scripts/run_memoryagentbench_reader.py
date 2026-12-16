@@ -1108,9 +1108,14 @@ def load_prepared_manifest(prepared_path):
     manifest_path = Path(str(prepared_path) + ".manifest.json")
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if (
+        not isinstance(manifest, dict)
+        or isinstance(manifest.get("schema_version"), bool)
+        or not isinstance(manifest.get("schema_version"), int)
+        or manifest.get("schema_version") != 1
+    ):
         raise ValueError("prepared dataset manifest has an unsupported schema")
     if manifest.get("artifact_type") != "memoryagentbench-prepared":
         raise ValueError("prepared dataset manifest has an invalid artifact type")
@@ -1118,7 +1123,8 @@ def load_prepared_manifest(prepared_path):
         raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
     for field in ("dataset_id", "dataset_revision", "split"):
         value = manifest.get(field)
-        if not isinstance(value, str) or not value.strip():
+        if (not isinstance(value, str) or not value.strip()
+                or value != value.strip()):
             raise ValueError(f"prepared dataset manifest {field} is invalid")
     for field in (
         "source_export_manifest_sha256", "source_export_jsonl_sha256",
@@ -1144,7 +1150,12 @@ def load_prepared_manifest(prepared_path):
         raise ValueError("prepared dataset manifest chunking provenance is incomplete")
     if chunking.get("algorithm") != "memoryagentbench-sentence-boundary-v1":
         raise ValueError("prepared dataset manifest chunking algorithm is unsupported")
-    if chunking.get("chunk_size_tokens") != manifest.get("chunk_size"):
+    chunk_size = manifest.get("chunk_size")
+    chunk_size_tokens = chunking.get("chunk_size_tokens")
+    if (isinstance(chunk_size, bool) or not isinstance(chunk_size, int)
+            or chunk_size < 1 or isinstance(chunk_size_tokens, bool)
+            or not isinstance(chunk_size_tokens, int)
+            or chunk_size_tokens != chunk_size):
         raise ValueError("prepared dataset manifest chunk size disagrees with chunking provenance")
     return manifest, manifest_path
 
