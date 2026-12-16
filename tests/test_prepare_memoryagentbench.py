@@ -34,14 +34,14 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
-            source.write_text("keep source\\n", encoding="utf-8")
+            source.write_text("keep source\n", encoding="utf-8")
             with patch("sys.argv", [
                 "prepare_memoryagentbench", str(source),
                 "--split", "Accurate_Retrieval", "--output", str(source),
             ]):
                 with self.assertRaises(SystemExit):
                     main()
-            self.assertEqual(source.read_text(encoding="utf-8"), "keep source\\n")
+            self.assertEqual(source.read_text(encoding="utf-8"), "keep source\n")
 
 
     def test_prepare_cli_refuses_existing_output_without_overwrite(self):
@@ -111,7 +111,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         from prepare_memoryagentbench import read_jsonl
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "invalid.jsonl"
-            source.write_bytes(b'{"context":"valid"}\\n\\xff\\n')
+            source.write_bytes(b'{"context":"valid"}\n\xff\n')
             with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
                 read_jsonl(source)
 
@@ -121,7 +121,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             manifest = Path(directory) / "source.manifest.json"
-            source.write_text('{"context":"original"}\\n', encoding="utf-8")
+            source.write_text('{"context":"original"}\n', encoding="utf-8")
             payload = {
                 "schema_version": 1.0,
                 "artifact_type": "memoryagentbench-export",
@@ -141,7 +141,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             manifest = Path(directory) / "source.manifest.json"
-            source.write_text('{"context":"original"}\\n', encoding="utf-8")
+            source.write_text('{"context":"original"}\n', encoding="utf-8")
             base = {
                 "schema_version": 1,
                 "artifact_type": "memoryagentbench-export",
@@ -165,7 +165,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             manifest = Path(directory) / "source.manifest.json"
-            source.write_text('{"context":"original"}\\n', encoding="utf-8")
+            source.write_text('{"context":"original"}\n', encoding="utf-8")
             manifest.write_text(json.dumps({
                 "schema_version": 1,
                 "artifact_type": "memoryagentbench-export",
@@ -175,7 +175,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 "exported_rows": 1,
                 "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
             }), encoding="utf-8")
-            source.write_text('{"context":"tampered"}\\n', encoding="utf-8")
+            source.write_text('{"context":"tampered"}\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 load_export_manifest(manifest, source, "Accurate_Retrieval")
 
@@ -184,7 +184,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "large.jsonl"
-            payload = b"prepared-row\\n" * 100_000
+            payload = b"prepared-row\n" * 100_000
             path.write_bytes(payload)
             self.assertEqual(
                 sha256_file(path), hashlib.sha256(payload).hexdigest()
