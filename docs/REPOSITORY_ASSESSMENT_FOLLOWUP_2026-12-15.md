@@ -110,3 +110,12 @@ Workflow change commits: `f665b9a6f90a076cc7825900119b1624e689d75f` (remove auto
 
 
 The gate change was present on exact PR head `4772ea729ed1ad36e4989e63bd734661819d7740`. Its [standard CI run](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49695354788) completed successfully on Python 3.11, 3.12, and 3.13, with 580 tests passing per version. GitHub reports the edited manual workflow as active. The CPU-PyTorch runtime workflow was not triggered by these workflow/documentation-only changes; no training job was dispatched.
+
+
+### TinyLM training provenance coverage — 16 December 2026
+
+A follow-up audit found that the initial randomly initialized TinyLM trainer recorded runtime provenance, but the supervised fine-tuning, joint-span, boundary-span, and span-copy trainers recorded only selected run parameters and input fingerprints. Their checkpoint metadata now also captures Python/PyTorch/CUDA runtime details, deterministic/cuDNN settings, thread count, and the SHA-256 of the exact training script. The shared provenance helper does not import PyTorch, preserving the repository's optional-dependency behavior.
+
+The multi-seed sweep summary now records its steps, batch size, and device in addition to seeds and input fingerprints. Both sweep summaries record the orchestration script SHA-256. The per-run checkpoints retain their own training-script hash and runtime metadata.
+
+The regression test statically checks all four fine-tuning trainers for runtime and script provenance fields without importing PyTorch. The standard and CPU-PyTorch CI workflows are running against the current PR head; record their final conclusions only after those exact-head runs complete. No model training or benchmark generation was run as part of this audit.
