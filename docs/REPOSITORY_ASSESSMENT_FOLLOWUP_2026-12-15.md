@@ -234,3 +234,10 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - The first corrected-fixture CI run exposed a production-reader issue: UTF-8 decoding errors are raised while the text iterator fetches the next line, before the loop body can catch them. The initial inner exception handlers therefore did not normalize the exception.
 - Both JSONL readers now iterate over binary lines and decode each line explicitly, preserving the line number in the validation error. This is the actual production fix; the earlier CI failure was not merely a fixture issue.
 - Code commits: `c45dba659dd3df51e5d62aa50cf8a26ae7ca9d0d`, `b31782ffad9110420aa8612a5e23c22cec4bfed2`. Exact-head CI pending.
+
+
+## Consistent UTF-8 handling across benchmark utilities — 2026-12-16
+
+- Extended the byte-by-byte JSONL decoding boundary to the remaining MemoryAgentBench audit, question-type audit, lexical-coverage, reader-resume, and scoring loaders. Invalid UTF-8 now reports the affected input line rather than leaking a decoder exception from text iteration.
+- The preparation and evidence readers' implementation is already covered by dedicated malformed-byte regression tests. The broader utility-loader consistency changes are subject to the current standard CI run.
+- No benchmark data was downloaded, scored, or sent to a provider.
