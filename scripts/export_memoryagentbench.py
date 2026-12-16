@@ -97,11 +97,22 @@ def verify_export_manifest(destination, manifest_path=None):
         raise ValueError(f"cannot read export manifest: {manifest}") from exc
     if (
         not isinstance(payload, dict)
+        or isinstance(payload.get("schema_version"), bool)
+        or not isinstance(payload.get("schema_version"), int)
         or payload.get("schema_version") != 1
         or payload.get("artifact_type") != "memoryagentbench-export"
         or not isinstance(payload.get("export_jsonl_sha256"), str)
         or len(payload["export_jsonl_sha256"]) != 64
         or any(char not in "0123456789abcdef" for char in payload["export_jsonl_sha256"])
+        or isinstance(payload.get("exported_rows"), bool)
+        or not isinstance(payload.get("exported_rows"), int)
+        or payload["exported_rows"] < 0
+        or not isinstance(payload.get("dataset_id"), str)
+        or not payload["dataset_id"].strip()
+        or not isinstance(payload.get("dataset_revision"), str)
+        or not payload["dataset_revision"].strip()
+        or not isinstance(payload.get("split"), str)
+        or not payload["split"].strip()
     ):
         raise ValueError("export manifest has an unsupported or malformed schema")
     try:
