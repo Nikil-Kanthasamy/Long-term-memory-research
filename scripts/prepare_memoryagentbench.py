@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_text, write_private_text_chunks,
+)
 
 PRIMARY_PREFIXES = ("eventqa_", "factconsolidation_")
 QUESTION_METADATA_FIELDS = (
@@ -23,7 +25,11 @@ QUESTION_METADATA_FIELDS = (
     "question_types", "previous_events",
 )
 def sha256_file(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_export_manifest(path, source_path, split):
@@ -89,7 +95,9 @@ def _nltk_resource_sha256(nltk, resource):
         for child in sorted(path for path in resource_path.rglob("*") if path.is_file()):
             digest.update(child.relative_to(resource_path).as_posix().encode("utf-8"))
             digest.update(b"\\0")
-            digest.update(child.read_bytes())
+            with child.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
         return digest.hexdigest()
     if resource_path.is_file():
         return sha256_file(resource_path)
@@ -292,10 +300,11 @@ def main():
     if len(source_rows) != export_manifest["exported_rows"]:
         raise ValueError("export manifest row count does not match source JSONL")
     records = prepare_rows(source_rows, args.split, args.chunk_size)
-    rendered = "".join(
-        json.dumps(record, ensure_ascii=False) + "\n" for record in records
+    write_private_text_chunks(
+        destination,
+        (json.dumps(record, ensure_ascii=False) + "\n" for record in records),
+        overwrite=args.overwrite,
     )
-    write_private_text(destination, rendered, overwrite=args.overwrite)
     prepared_manifest = {
         "schema_version": 1,
         "artifact_type": "memoryagentbench-prepared",
