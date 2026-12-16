@@ -79,6 +79,43 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
     return len(rows)
 
 
+def verify_export_manifest(destination, manifest_path=None):
+    """Fail closed unless an export matches its published provenance manifest.
+
+    The JSONL and manifest are separate atomic files, not one filesystem
+    transaction. Consumers should call this before trusting an export; a
+    missing manifest or a stale manifest after an interrupted overwrite is
+    rejected.
+    """
+    path = Path(destination)
+    manifest = Path(manifest_path) if manifest_path is not None else Path(
+        str(path) + ".manifest.json"
+    )
+    try:
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read export manifest: {manifest}") from exc
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema_version") != 1
+        or payload.get("artifact_type") != "memoryagentbench-export"
+        or not isinstance(payload.get("export_jsonl_sha256"), str)
+        or len(payload["export_jsonl_sha256"]) != 64
+        or any(char not in "0123456789abcdef" for char in payload["export_jsonl_sha256"])
+    ):
+        raise ValueError("export manifest has an unsupported or malformed schema")
+    if sha256_file(path) != payload["export_jsonl_sha256"]:
+        raise ValueError("export JSONL does not match its provenance manifest")
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            row_count = sum(1 for _ in stream)
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"cannot read exported JSONL: {path}") from exc
+    if payload.get("exported_rows") != row_count:
+        raise ValueError("export row count does not match its provenance manifest")
+    return payload
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default="data/memoryagentbench-local")
