@@ -187,3 +187,11 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Code commit: `a6b0d402f6cac75e56be45728ec162f63a03b377`; test commit: `fd3fb7be370e3a977c880c38a6124cbfb3081bbf`.
 - This is schema/integrity validation, not a signature. The JSONL and manifest remain separately published files and both can be rewritten by a party with write access.
 - CI for the resulting PR head is pending; no benchmark corpus was downloaded, exported, or scored.
+
+
+## Prepared-reader manifest type checks — 2026-12-16
+
+- The resumable MemoryAgentBench reader's prepared-manifest loader now rejects boolean/non-integer schema versions, whitespace-padded dataset identity fields, and boolean/non-positive chunk-size values. Unicode decode failures are normalized to a controlled unreadable-manifest error.
+- Added regression tests for boolean schema version and boolean chunk size. This aligns the reader with the stricter evidence evaluator and source-preparation checks.
+- Code commit: `71b64228307fa8b4de86ff979cd1796e1cef65a0`; test commit: `5866312042f5d963638b8ef254fd43caa6d8180a`.
+- CI for the latest PR head remains to be checked. No benchmark/provider run was started.
