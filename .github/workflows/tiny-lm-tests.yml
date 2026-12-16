@@ -10,8 +10,15 @@ concurrency:
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_full_training:
+        description: "Confirm owner approval for the full CPU training and evaluation workflow."
+        required: true
+        default: false
+        type: boolean
 jobs:
   tiny-lm:
+    if: inputs.confirm_full_training == true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
