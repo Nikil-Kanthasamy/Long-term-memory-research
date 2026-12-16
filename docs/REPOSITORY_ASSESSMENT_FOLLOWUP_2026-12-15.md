@@ -203,3 +203,12 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added regressions for boolean schema version and whitespace-padded dataset ID.
 - Code commit: `bae9fd6beceaa8159d40223c132da247a9b297cb`; test commit: `6792fbdf6a9404d0d908f822fbf08719aadcba76`.
 - This remains consistency/integrity validation, not cryptographic authenticity. Exact-head CI is pending.
+
+
+## Export-manifest parser boundary — 2026-12-16
+
+- Final preparation-boundary review found that the raw export manifest loader rejected booleans but still accepted a JSON floating-point schema value such as `1.0`, because Python compares it equal to integer `1`. It now requires an actual integer schema version.
+- Invalid UTF-8 in the manifest is now normalized to the same controlled unreadable-manifest error as missing or malformed JSON.
+- Added a regression test for the floating-point schema version case.
+- Code commit: `8c4b5a4d94a404032cf3b1745b0341f961e34e48`; test commit: `2a30d2a35851723cb571033c39483a504a0365ad`.
+- Exact-head CI is pending. No source benchmark data was downloaded or processed.
