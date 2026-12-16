@@ -169,3 +169,12 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added regression coverage for non-object rows, malformed `qa_pairs`, and valid counts.
 - Source change commit: `a8c5fb64eef4ac1005675bcc093bce2fdfb7e79e`; test commit: `b596a15cb7d1c629507bd9d2b029fe5b2ecf323c`.
 - Standard CI must be checked for the latest PR head before this change is considered verified. No benchmark data, provider generation, or training was run.
+
+
+## Raw export-manifest validation hardening — 2026-12-16
+
+- Tightened the preparation-stage source export manifest checks: schema version and row count reject booleans (which Python otherwise treats as integers), dataset identifiers/revisions must be trimmed non-empty strings, and the JSONL digest must be a lowercase 64-character SHA-256 value before it is compared with the streamed source hash.
+- Missing/unreadable source JSONL now produces a controlled validation error.
+- Added regressions for boolean schema-version and row-count fields. This closes a type-coercion edge at the preparation boundary; it does not authenticate the manifest or make the JSONL/manifest pair atomic.
+- Code commit: `3ca79923b8213a0bba9ef18748c0452ce79c6e85`; tests commit: `5daaa0cff61a8bd3a9be5aad74598fcf1b11cb12`.
+- CI for the latest PR head must complete before considering this change verified. No benchmark dataset was downloaded or processed.
