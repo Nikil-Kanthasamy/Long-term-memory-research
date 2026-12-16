@@ -268,6 +268,16 @@ class EvidenceAnnotationTests(unittest.TestCase):
             (1, 1),
         )
 
+    def test_read_jsonl_rejects_invalid_utf8(self):
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import read_jsonl
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "invalid.jsonl"
+            source.write_bytes(b'{"qa_pair_id":"q1"}\\n\\xff\\n')
+            with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
+                read_jsonl(source)
+
     def test_prepared_manifest_rejects_boolean_schema_version(self):
         import hashlib
         import json
