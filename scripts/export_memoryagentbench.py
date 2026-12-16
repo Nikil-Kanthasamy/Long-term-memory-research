@@ -8,6 +8,7 @@ treat the conversation/question/answer text as benchmark data.
 """
 import argparse
 import hashlib
+import importlib.metadata
 import json
 from pathlib import Path
 import sys
@@ -25,6 +26,13 @@ DEFAULT_SPLITS = ("Accurate_Retrieval", "Conflict_Resolution")
 
 def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _package_version(name):
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def export_split(dataset, split, destination, dataset_id=DATASET_ID,
@@ -48,6 +56,13 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
         "exported_rows": len(rows),
         "export_jsonl_sha256": sha256_file(path),
         "exporter_script_sha256": sha256_file(__file__),
+        "runtime_versions": {
+            "python": sys.version,
+            "python_implementation": sys.implementation.name,
+            "datasets": _package_version("datasets"),
+            "huggingface_hub": _package_version("huggingface_hub"),
+            "pyarrow": _package_version("pyarrow"),
+        },
     }
     write_private_text(
         manifest_path,
