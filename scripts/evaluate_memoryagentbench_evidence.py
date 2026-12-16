@@ -64,6 +64,21 @@ def verify_prepared_manifest(prepared_path):
     return manifest
 
 
+def _prepared_manifest_counts(prepared_rows):
+    """Validate top-level prepared records and count contexts/questions safely."""
+    if not isinstance(prepared_rows, list):
+        raise ValueError("prepared dataset must be a JSONL record list")
+    question_count = 0
+    for index, row in enumerate(prepared_rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"prepared context at row {index} must be a JSON object")
+        qa_pairs = row.get("qa_pairs", [])
+        if not isinstance(qa_pairs, list):
+            raise ValueError(f"prepared context at row {index} qa_pairs must be a list")
+        question_count += len(qa_pairs)
+    return len(prepared_rows), question_count
+
+
 def _qa_id(pair):
     if not isinstance(pair, dict):
         raise ValueError("prepared QA pair must be a JSON object")
@@ -419,12 +434,17 @@ def main():
         parser.error(str(exc))
     prepared_manifest = verify_prepared_manifest(args.prepared)
     prepared = read_jsonl(args.prepared)
-    if (
-        len(prepared) != prepared_manifest.get("prepared_contexts")
-        or sum(len(row.get("qa_pairs", [])) for row in prepared)
-        != prepared_manifest.get("prepared_questions")
+    context_count, question_count = _prepared_manifest_counts(prepared)
+    for field, value in (
+        ("prepared_contexts", context_count),
+        ("prepared_questions", question_count),
     ):
-        raise ValueError("prepared dataset counts do not match its provenance manifest")
+        expected = prepared_manifest.get(field)
+        if (isinstance(expected, bool) or not isinstance(expected, int)
+                or expected < 0 or expected != value):
+            raise ValueError(
+                f"prepared dataset {field} does not match its provenance manifest"
+            )
     annotations = read_jsonl(args.annotations)
     if args.rankings:
         report = score_evidence(
