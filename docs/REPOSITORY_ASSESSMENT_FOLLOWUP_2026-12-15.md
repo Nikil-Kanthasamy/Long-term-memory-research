@@ -126,3 +126,10 @@ The regression test statically checks all four fine-tuning trainers for runtime 
 The joint-span multi-seed runner previously relied on the child trainer's default learning rate without exposing or recording it in the sweep-level summary. The runner now accepts a finite positive `--learning-rate` (defaulting to the trainer's current value), passes it explicitly to every seed run, and records it in the summary alongside steps, batch size, device, input fingerprints, and sweep-script hash. Regression tests verify non-finite values are rejected before output creation and that the setting is passed and recorded.
 
 Standard CI passed on Python 3.11, 3.12, and 3.13 at commit `7f48a31aa00e805deec218716cf089839ae8379a`. The CPU-PyTorch runtime workflow for the preceding source-code commit `343dd4d2c440ef8a93047f4f08fd8f8a6583335a` was still running at the time of this note; the change at `7f48a31` adds tests only. No training or benchmark run was launched.
+
+
+### MemoryAgentBench streaming export — 16 December 2026
+
+The exporter previously joined every serialized row into one in-memory string before writing the JSONL artifact. It now passes a generator of serialized rows to `write_private_text_chunks`, which writes incrementally to a same-directory private temporary file, fsyncs it, and publishes atomically. The writer retains explicit overwrite/no-clobber behavior and removes its temporary file if serialization or writing fails. Tests cover incremental consumption, no-clobber preservation, and cleanup/preservation on a failed chunk stream.
+
+The JSONL and manifest remain two separately published files; filesystem atomicity across both files is not claimed. Consumers should validate the manifest's JSONL SHA-256 before using an export, especially after an interrupted export. No benchmark split was downloaded or exported during this change.
