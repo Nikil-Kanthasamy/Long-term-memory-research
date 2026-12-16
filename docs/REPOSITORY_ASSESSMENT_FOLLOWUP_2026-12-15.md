@@ -212,3 +212,11 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added a regression test for the floating-point schema version case.
 - Code commit: `8c4b5a4d94a404032cf3b1745b0341f961e34e48`; test commit: `2a30d2a35851723cb571033c39483a504a0365ad`.
 - Exact-head CI is pending. No source benchmark data was downloaded or processed.
+
+
+## Benchmark JSONL decoding hardening — 2026-12-16
+
+- Preparation and evidence-evaluation JSONL readers now convert invalid UTF-8 into explicit line-numbered validation errors rather than leaking a decoder exception. Added regression tests to both readers.
+- The preceding raw-export manifest parser hardening passed all three standard CI jobs (Python 3.11/3.12/3.13), run [49702805397](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49702805397).
+- JSONL decoding code commits: `c8e42dd60ebf058bafdc222ff9fed0138382e9bb`, `d4321e7f5a90cd7ced6ceae57b104d3a689e94af`; regression test commits: `6cd83ab3dd9a5cdd3005fa1767021316203c0877`, `1bb4649d000f4c70d7049e71c1cdbdb76bb3f71d`.
+- CI for the current head remains pending. No benchmark corpus or provider-backed work was run.
