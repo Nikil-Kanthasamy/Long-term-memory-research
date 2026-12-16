@@ -72,3 +72,17 @@ The original review above was performed at `6c072c7512840ef397df84171303983f3e1a
 The standard workflows exercised Python 3.11, 3.12, and 3.13 with 580 tests per version. This confirms the repository's recorded exact-head verification, not a fresh benchmark run or a production-readiness assessment. No source-code changes or benchmark generation were performed in this continuation.
 
 A packaging workflow review also confirms that CI builds a wheel, installs it without optional dependencies, invokes the installed `ltm --help` from outside the checkout, and then runs the test suite. Optional PyTorch runtime coverage is kept in a separate CPU-only workflow. These checks reduce packaging and dependency-boundary risk but do not replace testing on supported deployment hosts.
+
+### Exact-head verification and workflow audit — 16 December 2026
+
+The assessment follow-up itself was updated at commit `f297cdaa02ef93aea6a02d3ee30892bad2e2c50b`. Its exact-head checks were re-read from GitHub Actions:
+
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49693875417): passed; wheel build/install, installed `ltm --help` smoke test, and unit suite on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49693885146): passed on Python 3.11, 3.12, and 3.13.
+- [CPU-PyTorch runtime tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49693885176): passed; 89 tests across TinyLM, evaluation utilities, span-copy, boundary-span, joint-span, and secure-I/O modules.
+
+A further workflow review found that the MemoryAgentBench audit job has read-only repository permissions, pins its dataset revision, sets a one-request preflight cap, and uploads aggregate JSON reports rather than raw benchmark exports. The LongMemEval, LoCoMo, and PRAGMA retrieval workflows similarly upload sanitized aggregate reports; the PRAGMA workflow records the resolved immutable dataset revision and license-file hash. These workflow controls do not substitute for a separate legal review of dataset terms or validation of benchmark results.
+
+The TinyLM WikiText-2 pilot is manually dispatched, CPU-only, and limited to 100 training steps; it uploads the training log and corpus provenance, not the checkpoint or generated chat transcript. It was inspected but not run as part of this assessment.
+
+No full benchmark corpus evaluation, provider-backed generation, or full model training was started. PR #4 remains draft/open/unmerged, and the previously listed legal, human-evaluation, security, branch-protection, independent-review, and owner-approval gates remain open.
