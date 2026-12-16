@@ -33,6 +33,12 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             )
             payload = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertEqual(payload["exported_rows"], 1)
+            runtime = payload["runtime_versions"]
+            self.assertTrue(runtime["python"])
+            self.assertTrue(runtime["python_implementation"])
+            self.assertIn("datasets", runtime)
+            self.assertIn("huggingface_hub", runtime)
+            self.assertIn("pyarrow", runtime)
 
 
 if __name__ == "__main__":
