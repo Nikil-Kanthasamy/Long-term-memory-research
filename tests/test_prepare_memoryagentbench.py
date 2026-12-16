@@ -107,6 +107,14 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             manifest = json.loads(Path(str(destination) + ".manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["chunking"]["algorithm"], "memoryagentbench-sentence-boundary-v1")
 
+    def test_read_jsonl_rejects_invalid_utf8(self):
+        from prepare_memoryagentbench import read_jsonl
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "invalid.jsonl"
+            source.write_bytes(b'{"context":"valid"}\\n\\xff\\n')
+            with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
+                read_jsonl(source)
+
     def test_export_manifest_rejects_float_schema_version(self):
         import json
         from prepare_memoryagentbench import load_export_manifest
