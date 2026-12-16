@@ -227,3 +227,10 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - First CI attempt for the JSONL UTF-8 tests failed because the test fixtures contained literal backslash escape characters instead of actual newline and invalid-byte boundaries; the production readers were not the cause.
 - Corrected both fixture byte strings so the invalid byte is on a subsequent JSONL line. The failed run was [49702890241](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49702890241); rerun status for the corrected fixtures is pending.
 - Fixture corrections: `88867333a61faf0170ac3d0a82d443ebdd904e0c`, `806df9bf306f2099b414e1c472c7c972770d25cf`.
+
+
+### JSONL decoder correction after CI
+
+- The first corrected-fixture CI run exposed a production-reader issue: UTF-8 decoding errors are raised while the text iterator fetches the next line, before the loop body can catch them. The initial inner exception handlers therefore did not normalize the exception.
+- Both JSONL readers now iterate over binary lines and decode each line explicitly, preserving the line number in the validation error. This is the actual production fix; the earlier CI failure was not merely a fixture issue.
+- Code commits: `c45dba659dd3df51e5d62aa50cf8a26ae7ca9d0d`, `b31782ffad9110420aa8612a5e23c22cec4bfed2`. Exact-head CI pending.
