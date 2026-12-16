@@ -151,3 +151,11 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added a regression test hashing a 1.3 MB fixture and comparing with the standard SHA-256 digest.
 - This reduces duplicate memory use during preparation and hashing; the current preparation algorithm still retains parsed source rows and prepared records in memory. A full streaming transformation would require a broader change to preserve validation and manifest counts.
 - Changes are on the active remediation branch; CI status for the newest code commit is pending and must be checked before treating it as verified.
+
+## MemoryAgentBench prepared-artifact verification — 2026-12-16
+
+- The resumable reader already verified the prepared JSONL against its adjacent provenance manifest, but the separate evidence evaluator accepted the prepared JSONL without verifying that manifest. This allowed accidental or post-preparation edits to alter the evidence-scoring input without being detected by that entry point.
+- Added fail-closed prepared-manifest verification to the evidence evaluator, including artifact/schema identity, streamed JSONL SHA-256, source provenance digest formats, and prepared context/question counts.
+- Added tests for a valid manifest, modified prepared JSONL, and a missing manifest.
+- This is integrity checking against accidental/stale artifact changes, not a cryptographic signature or proof of trusted authorship: a party able to modify both the JSONL and manifest can recompute the digest. Keep the prepared data and manifests in the same trusted local workspace.
+- The preceding streaming preparation change passed all three standard CI Python jobs (3.11, 3.12, 3.13) in run 49701303949. The evidence-evaluator verification change is on the current branch; its new CI run is pending.
