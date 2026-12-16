@@ -459,6 +459,58 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
         ):
             self.assertEqual(reader.resolve_code_revision(), "not-recorded")
 
+    def test_prepared_manifest_rejects_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prepared = Path(tmp) / "prepared.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            manifest = {
+                "schema_version": True,
+                "artifact_type": "memoryagentbench-prepared",
+            }
+            Path(str(prepared) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "unsupported schema"):
+                reader.load_prepared_manifest(prepared)
+
+    def test_prepared_manifest_rejects_boolean_chunk_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prepared = Path(tmp) / "prepared.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "revision",
+                "split": "Accurate_Retrieval",
+                "prepared_jsonl_sha256": reader.sha256_file(prepared),
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "chunk_size": True,
+                "chunking": {
+                    "algorithm": "memoryagentbench-sentence-boundary-v1",
+                    "chunk_size_tokens": 1,
+                    "sentence_splitter": "nltk.sent_tokenize",
+                    "nltk_version": "3.9.1",
+                    "sentence_tokenizer_resource": "punkt + punkt_tab/english",
+                    "punkt_pickle_sha256": "1" * 64,
+                    "punkt_tab_english_sha256": "2" * 64,
+                    "token_counter": "tiktoken.encoding_for_model",
+                    "tokenizer_model_alias": "gpt-4o-mini",
+                    "tokenizer_encoding_name": "o200k_base",
+                    "tiktoken_version": "0.9.0",
+                    "joiner": "single ASCII space",
+                    "inter_sentence_spaces_counted": False,
+                    "oversize_sentence_policy": "keep sentence intact",
+                },
+            }
+            Path(str(prepared) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "chunk size"):
+                reader.load_prepared_manifest(prepared)
+
     def test_experiment_manifest_records_hashes_and_omits_benchmark_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             prepared = Path(tmp) / "prepared.jsonl"
