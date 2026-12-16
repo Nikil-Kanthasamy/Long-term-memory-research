@@ -218,6 +218,55 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reason_code"):
             validate_annotations(prepared, [annotation])
 
+
+    def test_prepared_manifest_verifies_jsonl_hash_and_counts(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            rows = [{
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 0, "chunks": ["fact"],
+                "qa_pairs": [{"qa_pair_id": "q1", "question": "what?"}],
+            }]
+            payload = (json.dumps(rows[0]) + "\\n").encode()
+            path.write_bytes(payload)
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": PINNED_DATASET_REVISION,
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+                "prepared_contexts": 1,
+                "prepared_questions": 1,
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            self.assertEqual(verify_prepared_manifest(path)["prepared_questions"], 1)
+            path.write_text("tampered", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "hash does not match"):
+                verify_prepared_manifest(path)
+
+    def test_prepared_manifest_rejects_missing_manifest(self):
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            path.write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "manifest is unreadable"):
+                verify_prepared_manifest(path)
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
