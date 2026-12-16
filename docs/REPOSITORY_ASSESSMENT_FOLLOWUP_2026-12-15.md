@@ -133,3 +133,13 @@ Standard CI passed on Python 3.11, 3.12, and 3.13 at commit `7f48a31aa00e805deec
 The exporter previously joined every serialized row into one in-memory string before writing the JSONL artifact. It now passes a generator of serialized rows to `write_private_text_chunks`, which writes incrementally to a same-directory private temporary file, fsyncs it, and publishes atomically. The writer retains explicit overwrite/no-clobber behavior and removes its temporary file if serialization or writing fails. Tests cover incremental consumption, no-clobber preservation, and cleanup/preservation on a failed chunk stream.
 
 The JSONL and manifest remain two separately published files; filesystem atomicity across both files is not claimed. Consumers should validate the manifest's JSONL SHA-256 before using an export, especially after an interrupted export. No benchmark split was downloaded or exported during this change.
+
+## MemoryAgentBench export-pair verification follow-up — 2026-12-16
+
+- Added `verify_export_manifest()` to fail closed when an exported JSONL file is missing, unreadable, has a digest mismatch, or has a row count inconsistent with its manifest. The verifier also checks the manifest schema version and artifact type.
+- Added regression coverage for a valid export, a modified JSONL payload, and a missing JSONL artifact.
+- JSONL and manifest publication still consists of two separate atomic replacements; this is not a multi-file transaction. Consumers that need provenance assurance must verify the pair before use. A failed overwrite can leave a stale pair, which the verifier detects.
+- Standard CI passed on exact head `8ca3866ba5e67d5de1c97168cc769844b942ca2b`: Python 3.11/3.12/3.13, run [49700605322](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49700605322).
+- PR CI passed on the same exact head, run [49700613012](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49700613012).
+- CPU-PyTorch runtime CI passed on the same exact head, run [49700612946](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49700612946).
+- Evidence retrieval scoring review found no basis to relabel its aggregate metrics as answer accuracy or temporal correctness. Conflict_Resolution temporal roles remain schema-validated but intentionally unscored; the report explicitly discloses this limitation. Independent blinded annotation and adjudication remain outstanding.
