@@ -256,6 +256,18 @@ class EvidenceAnnotationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 verify_prepared_manifest(path)
 
+    def test_prepared_manifest_counts_reject_malformed_rows(self):
+        from evaluate_memoryagentbench_evidence import _prepared_manifest_counts
+
+        with self.assertRaisesRegex(ValueError, "must be a JSON object"):
+            _prepared_manifest_counts([None])
+        with self.assertRaisesRegex(ValueError, "qa_pairs must be a list"):
+            _prepared_manifest_counts([{"qa_pairs": {}}])
+        self.assertEqual(
+            _prepared_manifest_counts([{"qa_pairs": [{"id": "q1"}]}]),
+            (1, 1),
+        )
+
     def test_prepared_manifest_rejects_missing_manifest(self):
         import tempfile
         from pathlib import Path
