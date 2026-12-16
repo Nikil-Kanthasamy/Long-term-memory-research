@@ -178,3 +178,12 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Added regressions for boolean schema-version and row-count fields. This closes a type-coercion edge at the preparation boundary; it does not authenticate the manifest or make the JSONL/manifest pair atomic.
 - Code commit: `3ca79923b8213a0bba9ef18748c0452ce79c6e85`; tests commit: `5daaa0cff61a8bd3a9be5aad74598fcf1b11cb12`.
 - CI for the latest PR head must complete before considering this change verified. No benchmark dataset was downloaded or processed.
+
+
+## Export-verifier type strictness — 2026-12-16
+
+- Applied the same strict manifest typing to the standalone raw-export verifier. It now rejects boolean/non-integer schema versions and row counts, negative row counts, and blank dataset/split identity fields before hashing or accepting the JSONL.
+- Added a regression that mutates an otherwise valid export manifest with boolean schema-version and row-count values and confirms fail-closed behavior.
+- Code commit: `a6b0d402f6cac75e56be45728ec162f63a03b377`; test commit: `fd3fb7be370e3a977c880c38a6124cbfb3081bbf`.
+- This is schema/integrity validation, not a signature. The JSONL and manifest remain separately published files and both can be rewritten by a party with write access.
+- CI for the resulting PR head is pending; no benchmark corpus was downloaded, exported, or scored.
