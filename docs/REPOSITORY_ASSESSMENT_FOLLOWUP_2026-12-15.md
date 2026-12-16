@@ -143,3 +143,11 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - PR CI passed on the same exact head, run [49700613012](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49700613012).
 - CPU-PyTorch runtime CI passed on the same exact head, run [49700612946](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49700612946).
 - Evidence retrieval scoring review found no basis to relabel its aggregate metrics as answer accuracy or temporal correctness. Conflict_Resolution temporal roles remain schema-validated but intentionally unscored; the report explicitly discloses this limitation. Independent blinded annotation and adjudication remain outstanding.
+
+## MemoryAgentBench preparation memory-efficiency follow-up — 2026-12-16
+
+- Audited the preparation stage after fixing streaming hashes in the raw exporter. Found that `scripts/prepare_memoryagentbench.py` still used `Path.read_bytes()` for SHA-256 and materialized the complete prepared JSONL string before writing.
+- Changed file hashing to 1 MiB streaming reads, including tokenizer-resource directory members, and changed prepared JSONL output to the existing private atomic chunk writer.
+- Added a regression test hashing a 1.3 MB fixture and comparing with the standard SHA-256 digest.
+- This reduces duplicate memory use during preparation and hashing; the current preparation algorithm still retains parsed source rows and prepared records in memory. A full streaming transformation would require a broader change to preserve validation and manifest counts.
+- Changes are on the active remediation branch; CI status for the newest code commit is pending and must be checked before treating it as verified.
