@@ -100,6 +100,30 @@ class TinyLMSweepOutputSafetyTests(unittest.TestCase):
             )
             self.assertNotIn("synthetic training data", str(fingerprint))
 
+    def test_seed_sweep_rejects_nonfinite_learning_rate_before_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "sweep"
+            with patch("sys.argv", [
+                "run_tiny_lm_joint_span_seeds",
+                "--input", str(Path(directory) / "train.txt"),
+                "--checkpoint", str(Path(directory) / "base.pt"),
+                "--eval-cases", str(Path(directory) / "eval.json"),
+                "--output-dir", str(output),
+                "--learning-rate", "nan",
+            ]):
+                with self.assertRaises(SystemExit):
+                    run_seed_sweep()
+            self.assertFalse(output.exists())
+
+    def test_seed_sweep_records_learning_rate_and_passes_it_to_child(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scripts/run_tiny_lm_joint_span_seeds.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('parser.add_argument("--learning-rate", type=float, default=1e-4)', source)
+        self.assertIn('"--learning-rate", str(args.learning_rate)', source)
+        self.assertIn('"learning_rate": args.learning_rate', source)
+
     def test_seed_sweep_rejects_duplicate_seeds_before_creating_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "sweep"
