@@ -23,6 +23,32 @@ from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
 
+def runtime_provenance(device):
+    """Capture framework and accelerator settings that affect reproducibility."""
+    cuda_device = None
+    if device == "cuda":
+        cuda_device = torch.cuda.get_device_name(torch.cuda.current_device())
+    return {
+        "python": sys.version,
+        "python_implementation": sys.implementation.name,
+        "torch": torch.__version__,
+        "torch_cuda_runtime": torch.version.cuda,
+        "device": device,
+        "device_name": cuda_device,
+        "cuda_available": torch.cuda.is_available(),
+        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+        "cudnn_deterministic": (
+            torch.backends.cudnn.deterministic if torch.backends.cudnn.is_available()
+            else None
+        ),
+        "cudnn_benchmark": (
+            torch.backends.cudnn.benchmark if torch.backends.cudnn.is_available()
+            else None
+        ),
+        "torch_num_threads": torch.get_num_threads(),
+    }
+
+
 def validate_explicit_validation_source(training_path, validation_path, training_bytes, validation_bytes):
     """Reject a validation file that aliases or duplicates the training corpus."""
     training = Path(training_path).expanduser()
@@ -145,6 +171,8 @@ def main():
             "sha256": validation_sha256,
             "size_bytes": len(validation_raw),
         },
+        "runtime": runtime_provenance(device),
+        "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     }
 
     config = TinyLMConfig(vocab_size=tokenizer.vocab_size, block_size=args.block_size,
