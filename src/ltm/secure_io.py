@@ -71,6 +71,41 @@ def write_private_text(path, text, overwrite=True):
     return str(destination)
 
 
+
+def write_private_text_chunks(path, chunks, overwrite=True):
+    """Atomically write an iterable of UTF-8 text chunks without buffering it all."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
+            for chunk in chunks:
+                if not isinstance(chunk, str):
+                    raise TypeError("text chunks must be strings")
+                handle.write(chunk)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if overwrite:
+            os.replace(temporary, destination)
+        else:
+            # Atomic no-clobber publication also rejects dangling symlinks.
+            os.link(temporary, destination)
+            temporary.unlink()
+    except BaseException:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        temporary.unlink(missing_ok=True)
+        raise
+    return str(destination)
+
+
 def write_private_torch_checkpoint(value, path, overwrite=True):
     """Atomically save a checkpoint; use overwrite=False for race-safe no-clobber."""
     import torch
