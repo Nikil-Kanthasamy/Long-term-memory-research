@@ -107,6 +107,30 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             manifest = json.loads(Path(str(destination) + ".manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["chunking"]["algorithm"], "memoryagentbench-sentence-boundary-v1")
 
+    def test_export_manifest_rejects_boolean_schema_and_row_count(self):
+        import json
+        from prepare_memoryagentbench import load_export_manifest
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            manifest = Path(directory) / "source.manifest.json"
+            source.write_text('{"context":"original"}\\n', encoding="utf-8")
+            base = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned-revision",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }
+            for field, invalid in (("schema_version", True), ("exported_rows", True)):
+                payload = dict(base)
+                payload[field] = invalid
+                manifest.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(field=field):
+                    with self.assertRaisesRegex(ValueError, "unsupported schema|row count"):
+                        load_export_manifest(manifest, source, "Accurate_Retrieval")
+
     def test_export_manifest_rejects_changed_source_file(self):
         import json
         from prepare_memoryagentbench import load_export_manifest
