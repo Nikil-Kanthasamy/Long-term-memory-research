@@ -401,6 +401,8 @@ def read_jsonl(path):
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_no}: invalid JSON") from exc
+            except UnicodeError as exc:
+                raise ValueError(f"{path}:{line_no}: invalid UTF-8") from exc
     return rows
 
 
