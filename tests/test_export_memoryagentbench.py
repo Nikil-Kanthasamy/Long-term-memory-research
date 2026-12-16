@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from scripts.export_memoryagentbench import export_split, sha256_file
+from src.ltm.secure_io import write_private_text_chunks
 
 
 class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
@@ -17,6 +18,37 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             self.assertEqual(
                 sha256_file(path), hashlib.sha256(content).hexdigest()
             )
+
+    def test_streaming_writer_consumes_chunks_incrementally(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "stream.txt"
+            consumed = []
+
+            def chunks():
+                for chunk in ("first", "second", "third"):
+                    consumed.append(chunk)
+                    yield chunk
+
+            write_private_text_chunks(output, chunks(), overwrite=False)
+            self.assertEqual(consumed, ["first", "second", "third"])
+            self.assertEqual(output.read_text(encoding="utf-8"), "firstsecondthird")
+
+    def test_streaming_writer_no_clobber_and_failed_write_preserve_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "stream.txt"
+            output.write_text("original", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_private_text_chunks(output, iter(("replacement",)), overwrite=False)
+            self.assertEqual(output.read_text(encoding="utf-8"), "original")
+
+            def invalid_chunks():
+                yield "partial"
+                yield None
+
+            with self.assertRaises(TypeError):
+                write_private_text_chunks(output, invalid_chunks(), overwrite=True)
+            self.assertEqual(output.read_text(encoding="utf-8"), "original")
+            self.assertEqual(list(Path(directory).glob(".stream.txt.*.tmp")), [])
 
     def test_export_refuses_existing_artifacts_without_overwrite(self):
         dataset = {"Accurate_Retrieval": [{"context": "replacement"}]}
