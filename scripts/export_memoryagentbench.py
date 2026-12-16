@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_text, write_private_text_chunks,
+)
 
 DATASET_ID = "ai-hyz/MemoryAgentBench"
 DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
@@ -47,10 +49,11 @@ def export_split(dataset, split, destination, dataset_id=DATASET_ID,
     validate_distinct_output_paths(
         {}, {"export": path, "manifest": manifest_path}, overwrite=overwrite
     )
-    rendered = "".join(
-        json.dumps(row, ensure_ascii=False) + "\n" for row in rows
+    write_private_text_chunks(
+        path,
+        (json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+        overwrite=overwrite,
     )
-    write_private_text(path, rendered, overwrite=overwrite)
     manifest = {
         "schema_version": 1,
         "artifact_type": "memoryagentbench-export",
