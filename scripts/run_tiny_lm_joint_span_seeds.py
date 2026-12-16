@@ -104,12 +104,16 @@ def main():
     summary = {
         "protocol": "same copy-enabled base checkpoint initialization per seed; language model and joint-span head both fine-tuned; independent head initialization; no gold answer length",
         "seeds": args.seeds,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "device": args.device,
         "inputs": {
             "training_data": _input_fingerprint(args.input),
             "base_checkpoint": _input_fingerprint(args.checkpoint),
             "evaluation_cases": _input_fingerprint(args.eval_cases),
         },
         "source_revision": os.getenv("GITHUB_SHA"),
+        "sweep_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "runs": rows,
         "joint_exact_span_accuracy_mean": sum(accuracies) / len(accuracies),
         "joint_exact_span_accuracy_min": min(accuracies),
