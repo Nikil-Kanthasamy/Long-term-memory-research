@@ -9,7 +9,8 @@ from unittest.mock import patch
 from pathlib import Path
 
 from src.ltm.secure_io import (
-    open_private_log, validate_distinct_output_paths, write_private_json, write_private_text,
+    fsync_directory, open_private_log, validate_distinct_output_paths,
+    write_private_json, write_private_text, write_private_text_chunks,
     write_private_torch_checkpoint,
 )
 
@@ -64,6 +65,21 @@ class PrivateOutputTests(unittest.TestCase):
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(list(path.parent.glob(".*.tmp")), [])
+
+    @unittest.skipUnless(os.name == "posix", "directory fsync is POSIX-specific")
+    def test_atomic_text_publish_fsyncs_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch("src.ltm.secure_io.fsync_directory") as sync_directory:
+                write_private_text(root / "text.txt", "durable")
+                sync_directory.assert_called_once_with(root)
+            with patch("src.ltm.secure_io.fsync_directory") as sync_directory:
+                write_private_text_chunks(
+                    root / "chunks.txt", ["durable", " ", "chunks"]
+                )
+                sync_directory.assert_called_once_with(root)
+            self.assertEqual((root / "text.txt").read_text(), "durable")
+            self.assertEqual((root / "chunks.txt").read_text(), "durable chunks")
 
     def test_atomic_writer_no_clobber_preserves_existing_file(self):
         with tempfile.TemporaryDirectory() as directory:
