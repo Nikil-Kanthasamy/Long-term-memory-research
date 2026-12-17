@@ -338,4 +338,9 @@ The MemoryAgentBench reader now takes an OS-level nonblocking exclusive lock adj
 
 Added a subprocess regression test proving a competing Python process cannot acquire the same lock while it is held, and that a new process can acquire the persistent lock after release. The test does not issue provider requests. The lock serializes invocations using the same output pathname; it does not replace the operator requirement to keep artifact parent directories owner-controlled.
 
-Implementation and test commit: pending exact-head CI verification. No benchmark generation, paid provider calls, or full training were run.
+Implementation/test head: `a0cf8ec8039bcb38b6b06048bb358ea6dc62cb54`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951459058): passed on Python 3.11, 3.12, and 3.13; 620 tests per version.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951466051): passed on Python 3.11, 3.12, and 3.13; 620 tests per version.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951466077): passed; 43 targeted runtime tests.
+
+An earlier intermediate test commit failed only because the new subprocess regression omitted its `subprocess` import; the import was added and all three exact-head workflows above passed on the corrected implementation/test head. No benchmark generation, paid provider calls, or full training were run.
