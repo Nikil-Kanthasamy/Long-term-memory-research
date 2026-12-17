@@ -95,6 +95,17 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "seed must be an integer"):
                     score(prepared, [], seed=invalid, resamples=10)
 
+    def test_scorer_boolean_options_require_boolean_values(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        for field in ("allow_partial", "overwrite"):
+            for invalid in (0, 1, "false", None):
+                with self.subTest(field=field, value=invalid):
+                    with self.assertRaisesRegex(ValueError, field + " must be a boolean"):
+                        score(prepared, [], resamples=10, **{field: invalid})
+
     def test_empty_prepared_benchmark_is_not_reported_as_complete(self):
         with self.assertRaisesRegex(ValueError, "contains no questions"):
             score([], [], resamples=10)
