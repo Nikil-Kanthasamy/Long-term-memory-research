@@ -9,6 +9,8 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .secure_io import fsync_directory
+
 
 def _validate_positive_id(value, field):
     """Accept only positive integer identifiers; never coerce bools, floats, or strings."""
@@ -422,6 +424,7 @@ END;
             # appeared after the initial existence check.
             os.link(temporary_path, destination)
             os.unlink(temporary_path)
+        fsync_directory(destination.parent)
 
     @staticmethod
     def _validate_database_snapshot(path, require_current=True):
