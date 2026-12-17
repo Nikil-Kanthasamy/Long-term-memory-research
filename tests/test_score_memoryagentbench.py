@@ -492,6 +492,19 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             }
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             self.assertEqual(validate_reader_manifest(manifest_path, prepared, predictions)["conditions"], ["oracle"])
+            for field, invalid in (
+                ("expected_prediction_rows", True),
+                ("prediction_rows_by_condition", {"oracle": True}),
+                ("expected_prediction_rows_by_condition", {"oracle": True}),
+                ("prediction_coverage_fraction", True),
+            ):
+                with self.subTest(field=field):
+                    malformed = json.loads(json.dumps(manifest))
+                    malformed["execution"][field] = invalid
+                    manifest_path.write_text(json.dumps(malformed), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "coverage"):
+                        validate_reader_manifest(manifest_path, prepared, predictions)
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             predictions.write_text(predictions.read_text() + " ", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "prediction-output hash"):
                 validate_reader_manifest(manifest_path, prepared, predictions)
