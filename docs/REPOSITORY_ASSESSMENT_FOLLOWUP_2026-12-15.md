@@ -330,3 +330,12 @@ Existing tests cover sequential complete-row appends, truncated-checkpoint rejec
 
 This finding is distinct from atomic-file integrity: atomic replacement prevents readers from seeing a partially written checkpoint, but does not make a read-modify-replace sequence safe against concurrent writers. It is also distinct from the documented attacker-writable-parent-directory race.
 
+
+
+### Exclusive MemoryAgentBench reader run lock — 17 Dec 2026
+
+The MemoryAgentBench reader now takes an OS-level nonblocking exclusive lock adjacent to the prediction output before rechecking checkpoint state, writing the resume configuration, making provider requests, appending predictions, or publishing the final manifest. The checkpoint and request journal are reloaded/revalidated after lock acquisition, so a process cannot continue from a stale pre-lock snapshot. POSIX uses `flock`; Windows uses a one-byte `msvcrt` lock. The lock file is private on POSIX, must be a regular singly-linked file, and is deliberately retained after release; unlinking a held lock could allow another process to lock a different inode at the same path. Preflight-only remains read-only and does not acquire/create a run lock.
+
+Added a regression test proving a second independently opened descriptor cannot acquire the same lock, and that the persistent lock file can be reused after release. This test does not issue provider requests. The lock serializes invocations using the same output pathname; it does not replace the operator requirement to keep artifact parent directories owner-controlled.
+
+Implementation and test commit: pending exact-head CI verification. No benchmark generation, paid provider calls, or full training were run.
