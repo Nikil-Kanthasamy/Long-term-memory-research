@@ -34,11 +34,19 @@ SAFE_LABEL_KEYS = {
     "oracle", "ltm_lexical_store", "ltm_extracted_memory", "default",
     "accurate_retrieval", "conflict_resolution", "eventqa",
 }
-SAFE_STRING_KEYS = {
-    "benchmark", "dataset", "dataset_revision", "retrieval_unit",
-    "retrieval_mode", "protocol_version", "metric_note", "condition",
-    "method", "split", "source", "artifact_type",
+SAFE_ENUM_METADATA = {
+    "benchmark": {"memoryagentbench", "locomo", "pragma", "longmemeval"},
+    "dataset": {"memoryagentbench", "locomo", "pragma", "longmemeval", "wikitext-2"},
+    "retrieval_unit": {"turn", "session", "memory", "chunk"},
+    "retrieval_mode": {"lexical", "semantic", "hybrid", "bm25", "dense"},
+    "condition": SAFE_LABEL_KEYS,
+    "method": SAFE_LABEL_KEYS,
+    "split": {"train", "validation", "valid", "test", "dev"},
+    "source": {"memoryagentbench", "locomo", "pragma", "longmemeval", "wikitext-2"},
+    "artifact_type": {"aggregate-only-redacted", "retrieval-report", "evaluation-report"},
 }
+SAFE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{7,64}$")
+SAFE_PROTOCOL_PATTERN = re.compile(r"^v?[0-9]+(?:\\.[0-9]+){0,2}$")
 SAFE_BOOLEAN_KEYS = {"complete", "verified", "partial", "is_aggregate"}
 SAFE_NUMERIC_KEYS = {
     "correct", "total", "exact_contains_accuracy", "mean_token_f1",
@@ -130,9 +138,21 @@ def aggregate_only(value, key=None):
                 ):
                     safe[raw_key] = item
                 continue
-            if isinstance(item, str) and normalized_key in SAFE_STRING_KEYS:
-                if len(item) <= 160 and not any(ord(char) < 32 for char in item):
-                    safe[raw_key] = item
+            if isinstance(item, str):
+                normalized_value = item.strip().lower()
+                allowed_values = SAFE_ENUM_METADATA.get(normalized_key)
+                if allowed_values is not None and normalized_value in allowed_values:
+                    safe[raw_key] = normalized_value
+                elif (
+                    normalized_key == "dataset_revision"
+                    and SAFE_REVISION_PATTERN.fullmatch(normalized_value)
+                ):
+                    safe[raw_key] = normalized_value
+                elif (
+                    normalized_key == "protocol_version"
+                    and SAFE_PROTOCOL_PATTERN.fullmatch(normalized_value)
+                ):
+                    safe[raw_key] = normalized_value
         return safe
     if isinstance(value, list):
         return [
