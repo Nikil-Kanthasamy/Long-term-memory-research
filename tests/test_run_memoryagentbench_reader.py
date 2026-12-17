@@ -298,8 +298,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             context_dir.mkdir(parents=True)
             store_path = context_dir / "extracted.sqlite3"
             store = MemoryStore(str(store_path))
-            turn_id = store.add_turn("private-user", "A private fact.")
-            store.add_memory("private-user", "A private fact.", source_turn_id=turn_id)
+            turn_id = store.add_turn("memoryagentbench:Accurate_Retrieval:eventqa_demo:44:extracted", "A private fact.")
+            store.add_memory("memoryagentbench:Accurate_Retrieval:eventqa_demo:44:extracted", "A private fact.", source_turn_id=turn_id)
             chunks_hash = reader.hashlib.sha256(
                 json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
@@ -330,9 +330,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             context_dir.mkdir(parents=True)
             store_path = context_dir / "extracted.sqlite3"
             store = MemoryStore(str(store_path))
-            turn_ids = [store.add_turn("private-user", value) for value in prepared[0]["chunks"]]
+            turn_ids = [store.add_turn("memoryagentbench:Accurate_Retrieval:eventqa_demo:144:extracted", value) for value in prepared[0]["chunks"]]
             for value, turn_id in zip(prepared[0]["chunks"], turn_ids):
-                store.add_memory("private-user", value, source_turn_id=turn_id)
+                store.add_memory("memoryagentbench:Accurate_Retrieval:eventqa_demo:144:extracted", value, source_turn_id=turn_id)
             chunks_hash = reader.hashlib.sha256(
                 json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
@@ -353,7 +353,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             state["events"][0]["turn_id"] = turn_ids[0]
             state["events"][1]["turn_id"] = turn_ids[0]
             progress_path.write_text(json.dumps(state), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "out of chronological order"):
+            with self.assertRaisesRegex(ValueError, "reuses a turn ID"):
                 reader.build_extraction_checkpoint_summary(prepared, root, 1)
 
     def test_extraction_checkpoint_summary_verifies_sqlite_turn_provenance(self):
@@ -412,8 +412,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             context_dir.mkdir(parents=True)
             store_path = context_dir / "extracted.sqlite3"
             store = MemoryStore(str(store_path))
-            turn_id = store.add_turn("private-user", "First fact.")
-            store.add_memory("private-user", "First fact.", source_turn_id=turn_id)
+            turn_id = store.add_turn("memoryagentbench:Accurate_Retrieval:eventqa_demo:45:extracted", "First fact.")
+            store.add_memory("memoryagentbench:Accurate_Retrieval:eventqa_demo:45:extracted", "First fact.", source_turn_id=turn_id)
             chunks_hash = reader.hashlib.sha256(
                 json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
@@ -444,9 +444,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             context_dir.mkdir(parents=True)
             store_path = context_dir / "extracted.sqlite3"
             store = MemoryStore(str(store_path))
-            turn_ids = [store.add_turn("private-user", value) for value in prepared[0]["chunks"]]
+            turn_ids = [store.add_turn("memoryagentbench:Accurate_Retrieval:eventqa_demo:47:extracted", value) for value in prepared[0]["chunks"]]
             for value, turn_id in zip(prepared[0]["chunks"], turn_ids):
-                store.add_memory("private-user", value, source_turn_id=turn_id)
+                store.add_memory("memoryagentbench:Accurate_Retrieval:eventqa_demo:47:extracted", value, source_turn_id=turn_id)
             chunks_hash = reader.hashlib.sha256(
                 json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
@@ -475,8 +475,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             context_dir.mkdir(parents=True)
             store_path = context_dir / "extracted.sqlite3"
             store = MemoryStore(str(store_path))
-            turn_id = store.add_turn("private-user", "One fact.")
-            store.add_memory("private-user", "One fact.", source_turn_id=turn_id)
+            turn_id = store.add_turn("memoryagentbench:Accurate_Retrieval:eventqa_demo:46:extracted", "One fact.")
+            store.add_memory("memoryagentbench:Accurate_Retrieval:eventqa_demo:46:extracted", "One fact.", source_turn_id=turn_id)
             chunks_hash = reader.hashlib.sha256(
                 json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
