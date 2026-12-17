@@ -435,6 +435,10 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     execution = manifest.get("execution")
     if not isinstance(configuration, dict) or not isinstance(execution, dict):
         raise ValueError("reader experiment manifest is missing configuration/execution metadata")
+    prediction_rows = execution.get("prediction_rows")
+    if (isinstance(prediction_rows, bool) or not isinstance(prediction_rows, int)
+            or prediction_rows < 0):
+        raise ValueError("reader manifest prediction row count does not match scoring input")
     prepared_hash = _sha256_file(prepared_path)
     prediction_hash = _sha256_file(predictions_path)
     prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
@@ -471,13 +475,7 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     for row in rows:
         condition = row.get("condition", "unknown")
         counts[condition] = counts.get(condition, 0) + 1
-    prediction_rows = execution.get("prediction_rows")
-    if (
-        isinstance(prediction_rows, bool)
-        or not isinstance(prediction_rows, int)
-        or prediction_rows < 0
-        or prediction_rows != len(rows)
-    ):
+    if prediction_rows != len(rows):
         raise ValueError("reader manifest prediction row count does not match scoring input")
     if execution.get("prediction_rows_by_condition") != counts:
         raise ValueError("reader manifest condition counts do not match scoring input")
