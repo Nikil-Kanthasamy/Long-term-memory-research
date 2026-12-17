@@ -9,9 +9,11 @@ import importlib.metadata
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -800,6 +802,63 @@ def run(prepared, conditions=("oracle", "bm25"), top_k=5,
     return predictions
 
 
+@contextmanager
+def exclusive_run_lock(path):
+    """Hold a stable, owner-private OS lock for one prediction output path.
+
+    The lock file is intentionally persistent: unlinking a held lock can let a
+    second process create and lock a different inode at the same pathname.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_CREAT | os.O_RDWR
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(str(path), flags, 0o600)
+    lock_kind = None
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f"run lock must be a regular, singly-linked file: {path}")
+        if os.name == "posix":
+            if info.st_uid != os.geteuid():
+                raise PermissionError(f"run lock is not owned by the current user: {path}")
+            os.fchmod(descriptor, 0o600)
+            import fcntl
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError(
+                    f"another reader process already owns the run lock: {path}"
+                ) from exc
+            lock_kind = "posix"
+        elif os.name == "nt":
+            import msvcrt
+            if info.st_size == 0:
+                os.write(descriptor, b"\\0")
+                os.fsync(descriptor)
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            try:
+                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+            except OSError as exc:
+                raise RuntimeError(
+                    f"another reader process already owns the run lock: {path}"
+                ) from exc
+            lock_kind = "windows"
+        else:
+            raise RuntimeError(f"exclusive run locking is unsupported on platform {os.name!r}")
+        yield path
+    finally:
+        if lock_kind == "posix":
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+        elif lock_kind == "windows":
+            import msvcrt
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        os.close(descriptor)
+
+
 def atomic_write_text(path, content):
     """Durably replace a small control file without exposing a partial write."""
     path = Path(path)
@@ -1396,7 +1455,7 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
         raise
 
 
-def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir, resume_lock_path=None):
+def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir, resume_lock_path=None, run_lock_path=None):
     """Reject aliased input/output paths before any checkpoint or provider work."""
     prepared = Path(prepared_path).resolve()
     prepared_manifest = Path(str(prepared_path) + ".manifest.json").resolve()
@@ -1410,6 +1469,8 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
     }
     if resume_lock_path is not None:
         named["in-progress resume lock"] = Path(resume_lock_path).resolve()
+    if run_lock_path is not None:
+        named["exclusive run lock"] = Path(run_lock_path).resolve()
     paths = list(named.items())
     for index, (left_name, left_path) in enumerate(paths):
         for right_name, right_path in paths[index + 1:]:
@@ -1556,9 +1617,11 @@ def main():
     extraction_state_dir = Path(str(destination) + ".extraction")
     pending_path = Path(str(destination) + ".pending.json")
     resume_lock_path = Path(str(destination) + ".resume.json")
+    run_lock_path = Path(str(destination) + ".run.lock")
     validate_experiment_paths(
         args.prepared, destination, manifest_path, pending_path,
         extraction_state_dir, resume_lock_path=resume_lock_path,
+        run_lock_path=run_lock_path,
     )
     validate_resume_artifact_pair(destination, manifest_path, resume=args.resume)
     ensure_fresh_output_paths(
@@ -1586,83 +1649,105 @@ def main():
         print(json.dumps({**plan, "preflight_only": True}, indent=2))
         return
 
-    enforce_request_budget(plan, args.max_total_requests)
-    if "ltm_extracted_memory" in args.conditions and not args.resume and extraction_state_dir.exists():
-        raise ValueError(
-            f"extraction checkpoint already exists at {extraction_state_dir}; "
-            "use --resume with the original prepared input or choose a new output path"
+    with exclusive_run_lock(run_lock_path):
+        validate_resume_artifact_pair(destination, manifest_path, resume=args.resume)
+        ensure_fresh_output_paths(
+            destination, manifest_path, resume=args.resume,
+            resume_lock_path=resume_lock_path,
         )
-    load_env_file()
-    model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-    resume_configuration = build_resume_lock_configuration(
-        args.prepared, args, model_name
-    )
-    validate_or_write_resume_lock(
-        resume_lock_path, resume_configuration, args.resume,
-        destination, manifest_path,
-    )
-    if args.resume and manifest_path.exists() and destination.exists():
-        candidate = build_experiment_manifest(
+        existing = load_jsonl(destination) if args.resume and destination.exists() else []
+        completed_keys = validate_checkpoint_rows(
+            prepared, existing, args.conditions, args.top_k,
+            args.max_contexts, args.limit_per_context,
+        )
+        plan = estimate_run(
+            prepared, conditions=args.conditions, top_k=args.top_k,
+            max_contexts=args.max_contexts,
+            limit_per_context=args.limit_per_context,
+            max_input_tokens=args.max_input_tokens,
+            completed_keys=completed_keys,
+            extraction_state_dir=extraction_state_dir,
+            sample_questions_per_context=args.preflight_sample_questions_per_context,
+        )
+        plan["max_total_requests"] = args.max_total_requests
+        plan["within_request_budget"] = plan["remaining_requests"] <= args.max_total_requests
+        enforce_request_budget(plan, args.max_total_requests)
+        if "ltm_extracted_memory" in args.conditions and not args.resume and extraction_state_dir.exists():
+            raise ValueError(
+                f"extraction checkpoint already exists at {extraction_state_dir}; "
+                "use --resume with the original prepared input or choose a new output path"
+            )
+        load_env_file()
+        model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+        resume_configuration = build_resume_lock_configuration(
+            args.prepared, args, model_name
+        )
+        validate_or_write_resume_lock(
+            resume_lock_path, resume_configuration, args.resume,
+            destination, manifest_path,
+        )
+        if args.resume and manifest_path.exists() and destination.exists():
+            candidate = build_experiment_manifest(
+                args.prepared, destination, manifest_path, args, plan,
+                resumed=True, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+            )
+            validate_resume_manifest(
+                manifest_path, candidate["configuration"],
+                prediction_path=destination, rows=existing,
+                extraction_checkpoint=candidate["execution"]["extraction_checkpoint"],
+            )
+        resolve_pending_request(pending_path, completed_keys)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        new_predictions = []
+    
+        def begin_request(identity, metadata):
+            atomic_write_text(
+                pending_path,
+                json.dumps({
+                    "identity": list(identity),
+                    "metadata": metadata,
+                    "started_at_utc": datetime.now(timezone.utc).isoformat(),
+                    "note": "A generation may have been submitted; outcome is uncertain until its prediction is durably checkpointed.",
+                }, indent=2, sort_keys=True) + "\n",
+            )
+    
+        def checkpoint(prediction):
+            atomic_append_jsonl(destination, prediction)
+            new_predictions.append(prediction)
+            if pending_path.exists():
+                pending_path.unlink()
+    
+        run(
+            prepared, conditions=args.conditions, top_k=args.top_k,
+            max_contexts=args.max_contexts,
+            limit_per_context=args.limit_per_context,
+            max_input_tokens=args.max_input_tokens,
+            completed_keys=completed_keys,
+            on_prediction=checkpoint,
+            before_request=begin_request,
+            extraction_state_dir=(
+                extraction_state_dir if "ltm_extracted_memory" in args.conditions else None
+            ),
+        )
+    
+        manifest = build_experiment_manifest(
             args.prepared, destination, manifest_path, args, plan,
-            resumed=True, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+            resumed=args.resume, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
         )
-        validate_resume_manifest(
-            manifest_path, candidate["configuration"],
-            prediction_path=destination, rows=existing,
-            extraction_checkpoint=candidate["execution"]["extraction_checkpoint"],
+        write_experiment_manifest(
+            manifest_path, manifest,
+            require_matching_configuration=bool(args.resume),
         )
-    resolve_pending_request(pending_path, completed_keys)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    new_predictions = []
-
-    def begin_request(identity, metadata):
-        atomic_write_text(
-            pending_path,
-            json.dumps({
-                "identity": list(identity),
-                "metadata": metadata,
-                "started_at_utc": datetime.now(timezone.utc).isoformat(),
-                "note": "A generation may have been submitted; outcome is uncertain until its prediction is durably checkpointed.",
-            }, indent=2, sort_keys=True) + "\n",
-        )
-
-    def checkpoint(prediction):
-        atomic_append_jsonl(destination, prediction)
-        new_predictions.append(prediction)
-        if pending_path.exists():
-            pending_path.unlink()
-
-    run(
-        prepared, conditions=args.conditions, top_k=args.top_k,
-        max_contexts=args.max_contexts,
-        limit_per_context=args.limit_per_context,
-        max_input_tokens=args.max_input_tokens,
-        completed_keys=completed_keys,
-        on_prediction=checkpoint,
-        before_request=begin_request,
-        extraction_state_dir=(
-            extraction_state_dir if "ltm_extracted_memory" in args.conditions else None
-        ),
-    )
-
-    manifest = build_experiment_manifest(
-        args.prepared, destination, manifest_path, args, plan,
-        resumed=args.resume, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-    )
-    write_experiment_manifest(
-        manifest_path, manifest,
-        require_matching_configuration=bool(args.resume),
-    )
-
-    print(json.dumps({
-        **plan,
-        "new_predictions_written": len(new_predictions),
-        "resumed": bool(args.resume),
-        "output": str(destination),
-        "manifest": str(manifest_path),
-        "raw_benchmark_text_in_output": True,
-        "note": "Each QA generation was journaled before submission; each prediction was atomically checkpointed before its journal was cleared. The adjacent manifest contains configuration and hashes only.",
-    }, indent=2))
+    
+        print(json.dumps({
+            **plan,
+            "new_predictions_written": len(new_predictions),
+            "resumed": bool(args.resume),
+            "output": str(destination),
+            "manifest": str(manifest_path),
+            "raw_benchmark_text_in_output": True,
+            "note": "Each QA generation was journaled before submission; each prediction was atomically checkpointed before its journal was cleared. The adjacent manifest contains configuration and hashes only.",
+        }, indent=2))
 
 
 if __name__ == "__main__":
