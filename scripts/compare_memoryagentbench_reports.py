@@ -238,6 +238,8 @@ def _load_paired_scores(report, path):
         raise IncompatibleReportsError("paired-score artifact hash does not match score report")
     if (
         not isinstance(artifact, dict)
+        or isinstance(artifact.get("schema_version"), bool)
+        or not isinstance(artifact.get("schema_version"), int)
         or artifact.get("schema_version") != 1
         or artifact.get("artifact_type") != "memoryagentbench-paired-question-scores"
     ):
@@ -276,6 +278,8 @@ def _load_paired_scores(report, path):
         mapped = {}
         clusters = {}
         for row in rows:
+            if not isinstance(row, dict):
+                raise IncompatibleReportsError("paired-score rows must be JSON objects")
             question_id = row.get("question_id_sha256")
             cluster_id = row.get("cluster_id_sha256")
             if (
