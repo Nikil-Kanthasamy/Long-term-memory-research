@@ -270,7 +270,7 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     if state_path.exists():
         try:
             state = json.loads(state_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
     else:
         state = {"schema_version": 1, "completed_chunks": []}
@@ -300,7 +300,7 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     if pending_path.exists():
         try:
             pending = json.loads(pending_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
         index = validate_extraction_pending_index(pending, len(chunks), pending_path)
         if index not in completed:
@@ -661,7 +661,7 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                 if state_path.exists():
                     try:
                         state = json.loads(state_path.read_text(encoding="utf-8"))
-                    except (OSError, json.JSONDecodeError) as exc:
+                    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                         raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
                     expected_hash = hashlib.sha256(
                         json.dumps(context["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -685,7 +685,7 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                 if pending_path.exists():
                     try:
                         pending = json.loads(pending_path.read_text(encoding="utf-8"))
-                    except (OSError, json.JSONDecodeError) as exc:
+                    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                         raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
                     pending_index = validate_extraction_pending_index(
                         pending, len(context["chunks"]), pending_path
@@ -873,7 +873,7 @@ def resolve_pending_request(path, completed_keys):
         return
     try:
         pending = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(
             f"uncertain-request journal is unreadable at {path}; inspect it before continuing"
         ) from exc
@@ -1024,7 +1024,7 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
             )
         try:
             state = json.loads(progress_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction progress is unreadable: {progress_path}") from exc
         if (
             not isinstance(state, dict)
@@ -1311,7 +1311,7 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
         return
     try:
         previous = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"existing experiment manifest is unreadable: {exc}") from exc
     if not isinstance(previous, dict):
         raise ValueError("existing experiment manifest must contain a JSON object")
@@ -1375,8 +1375,12 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
     """Atomically write a manifest; resume cannot silently change run settings."""
     path = Path(path)
     if require_matching_configuration and path.exists():
-        previous = json.loads(path.read_text(encoding="utf-8"))
-        if previous.get("configuration") != manifest["configuration"]:
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"existing experiment manifest is unreadable: {path}") from exc
+        if (not isinstance(previous, dict)
+                or previous.get("configuration") != manifest["configuration"]):
             raise ValueError(
                 "resume configuration differs from the existing experiment manifest; "
                 "use the original settings or a new output path"
@@ -1462,7 +1466,7 @@ def validate_or_write_resume_lock(path, configuration, resume, destination, mani
     if path.exists():
         try:
             previous = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"resume settings lock is unreadable: {path}") from exc
         if (
             not isinstance(previous, dict)
