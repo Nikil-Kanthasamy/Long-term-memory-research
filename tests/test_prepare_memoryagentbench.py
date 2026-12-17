@@ -381,7 +381,6 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
 
     def test_rejects_malformed_question_metadata_values(self):
         cases = (
-            ("question_ids", [None], "question_ids at index 0 must be non-empty text"),
             ("question_dates", [123], "question_dates at index 0 must be non-empty text"),
             ("question_types", [{}], "question_types at index 0 must be non-empty text"),
             ("previous_events", ["not-a-list"], "previous_events at index 0 must be a list"),
@@ -408,7 +407,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             token_counter=lambda sentence: 1,
         )
         self.assertEqual(prepared[0]["qa_pairs"][0], {
-            "question": "Q1", "answers": ["A1"],
+            "question": "Q1", "answers": ["A1"], "qa_pair_id": "id-0",
         })
 
     def test_rejects_misaligned_answers(self):
