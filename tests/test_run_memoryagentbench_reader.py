@@ -1112,19 +1112,36 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertTrue((state_dir / "pending.json").exists())
 
     def test_exclusive_run_lock_rejects_competing_process_lock(self):
+        child_code = (
+            "import sys; "
+            "sys.path.insert(0, sys.argv[1] + '/scripts'); "
+            "from run_memoryagentbench_reader import exclusive_run_lock; "
+            "from contextlib import nullcontext; "
+            "try_lock = exclusive_run_lock; "
+            "try:\n"
+            " with try_lock(sys.argv[2]): pass\n"
+            "except RuntimeError:\n"
+            " raise SystemExit(23)\n"
+        )
+        root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "predictions.jsonl.run.lock"
             with reader.exclusive_run_lock(path):
                 self.assertTrue(path.exists())
                 if os.name == "posix":
                     self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-                with self.assertRaisesRegex(RuntimeError, "already owns the run lock"):
-                    with reader.exclusive_run_lock(path):
-                        self.fail("a second process descriptor must not acquire the lock")
-            # The lock inode remains in place after release to prevent split-lock races.
+                result = subprocess.run(
+                    [sys.executable, "-c", child_code, str(root), str(path)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 23, result.stderr or result.stdout)
+            # The persistent lock inode can be acquired by a new process after release.
+            result = subprocess.run(
+                [sys.executable, "-c", child_code, str(root), str(path)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
             self.assertTrue(path.exists())
-            with reader.exclusive_run_lock(path):
-                pass
 
     def test_atomic_checkpoint_append_preserves_complete_jsonl_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
