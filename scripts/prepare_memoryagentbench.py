@@ -230,9 +230,16 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                 raise ValueError(
                     f"row {row_index + 1}: metadata.qa_pair_ids must align with questions"
                 )
+            if any(
+                isinstance(value, bool)
+                or not isinstance(value, (str, int))
+                or (isinstance(value, str) and not value.strip())
+                for value in qa_pair_ids
+            ):
+                raise ValueError(
+                    f"row {row_index + 1}: qa_pair_ids must contain non-empty strings or integers"
+                )
             normalized_ids = [str(value) for value in qa_pair_ids]
-            if any(not value.strip() for value in normalized_ids):
-                raise ValueError(f"row {row_index + 1}: qa_pair_ids must be non-empty")
             if len(set(normalized_ids)) != len(normalized_ids):
                 raise ValueError(f"row {row_index + 1}: qa_pair_ids must be unique")
         qa_pairs = []
