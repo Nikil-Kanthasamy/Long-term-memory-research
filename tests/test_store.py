@@ -10,6 +10,39 @@ from pathlib import Path
 from src.ltm.store import MemoryStore, cosine
 
 class MemoryStoreTests(unittest.TestCase):
+    def test_live_database_file_is_owner_only_on_posix(self):
+        if os.name != "posix":
+            self.skipTest("POSIX file permissions are unavailable")
+        database = Path(self.tmp.name) / "private-db" / "memory.sqlite3"
+        store = MemoryStore(str(database))
+        self.assertTrue(database.is_file())
+        self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
+        self.assertEqual(
+            stat.S_IMODE(database.parent.stat().st_mode), 0o700
+        )
+        store.add_memory("alice", "Private database fact")
+        self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
+
+    def test_existing_database_permissions_are_tightened_before_use(self):
+        if os.name != "posix":
+            self.skipTest("POSIX file permissions are unavailable")
+        database = Path(self.tmp.name) / "existing.sqlite3"
+        database.touch(mode=0o644)
+        os.chmod(database, 0o644)
+        MemoryStore(str(database))
+        self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
+
+    def test_database_path_rejects_symlink_on_posix(self):
+        if os.name != "posix" or not getattr(os, "O_NOFOLLOW", 0):
+            self.skipTest("POSIX O_NOFOLLOW is unavailable")
+        target = Path(self.tmp.name) / "target.sqlite3"
+        target.touch(mode=0o600)
+        link = Path(self.tmp.name) / "linked.sqlite3"
+        link.symlink_to(target)
+        with self.assertRaises(OSError):
+            MemoryStore(str(link))
+        self.assertTrue(link.is_symlink())
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
