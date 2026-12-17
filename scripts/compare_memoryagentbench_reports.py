@@ -293,7 +293,7 @@ def _load_paired_scores(report, path):
                 raise IncompatibleReportsError("paired-score artifact contains duplicate question IDs")
             for metric in ("substring_exact_match", "exact_match"):
                 value = row.get(metric)
-                if isinstance(value, bool) or value not in (0, 1):
+                if isinstance(value, bool) or not isinstance(value, int) or value not in (0, 1):
                     raise IncompatibleReportsError("paired-score metrics must be binary integers")
             mapped[question_id] = row
             clusters[question_id] = cluster_id
