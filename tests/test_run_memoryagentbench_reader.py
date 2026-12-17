@@ -798,6 +798,23 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     prediction_path=output_path, rows=rows,
                 )
 
+    def test_resume_lock_rejects_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock = root / "predictions.jsonl.resume.json"
+            destination = root / "predictions.jsonl"
+            manifest = root / "predictions.manifest.json"
+            configuration = {"schema_version": 1, "model": "model-a"}
+            lock.write_text(json.dumps({
+                "schema_version": True,
+                "configuration": configuration,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "resume settings differ"):
+                reader.validate_or_write_resume_lock(
+                    lock, configuration, resume=True,
+                    destination=destination, manifest_path=manifest,
+                )
+
     def test_resume_manifest_rejects_non_object_json(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "manifest.json"
