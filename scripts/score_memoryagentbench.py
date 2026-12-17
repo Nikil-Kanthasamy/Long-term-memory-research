@@ -7,6 +7,7 @@ The report contains aggregate metrics only and uses context-group bootstrap unit
 import argparse
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -500,11 +501,37 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         for condition in configured_conditions
     }
     expected_rows = sum(expected_by_condition.values())
+    declared_expected_rows = execution.get("expected_prediction_rows")
+    declared_counts = execution.get("prediction_rows_by_condition")
+    declared_expected_counts = execution.get("expected_prediction_rows_by_condition")
+    declared_coverage = execution.get("prediction_coverage_fraction")
+    if (
+        isinstance(declared_expected_rows, bool)
+        or not isinstance(declared_expected_rows, int)
+        or declared_expected_rows < 0
+        or not isinstance(declared_counts, dict)
+        or any(
+            not isinstance(name, str) or not name
+            or isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for name, value in declared_counts.items()
+        )
+        or not isinstance(declared_expected_counts, dict)
+        or any(
+            not isinstance(name, str) or not name
+            or isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for name, value in declared_expected_counts.items()
+        )
+        or isinstance(declared_coverage, bool)
+        or not isinstance(declared_coverage, (int, float))
+        or not math.isfinite(declared_coverage)
+    ):
+        raise ValueError("reader manifest has invalid prediction coverage counts")
     if (
         execution.get("is_complete") is not True
-        or execution.get("expected_prediction_rows") != expected_rows
-        or execution.get("expected_prediction_rows_by_condition") != expected_by_condition
-        or execution.get("prediction_coverage_fraction") != 1.0
+        or declared_expected_rows != expected_rows
+        or declared_expected_counts != expected_by_condition
+        or declared_coverage != 1.0
+        or declared_counts != counts
         or len(rows) != expected_rows
         or counts != expected_by_condition
     ):
