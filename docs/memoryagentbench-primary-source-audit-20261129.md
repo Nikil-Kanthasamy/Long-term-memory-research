@@ -66,3 +66,20 @@ Full-context alias coverage is 100% for all FactConsolidation variants. The corr
 - Code commit: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/commit/f1ddb3b5f75031f6d021815f83b20fcf1c4430c5
 - The workflow uploaded only four aggregate JSON reports. Raw exported/prepared benchmark text was not uploaded or committed.
 - No Gemini/API generation calls were made.
+
+
+## Prepared artifact count verification — 2026-12-17
+
+The reader now validates the prepared manifest's `exported_rows`,
+`prepared_contexts`, and `prepared_questions` fields as non-negative
+integers (explicitly rejecting booleans). It counts prepared context rows and
+their `qa_pairs` after loading the prepared JSONL and rejects malformed rows
+or any context/question count mismatch before preflight, resume validation, or
+provider work. The evidence evaluator already performs prepared-count checks;
+this closes the reader-side enforcement gap without changing benchmark data
+or scoring semantics.
+
+The manifest hash still provides integrity detection, not authenticity: a
+party able to replace both the prepared JSONL and its manifest can replace the
+recorded digest and counts as well. Raw benchmark text remains local. No
+provider-backed generation or paid benchmark run was started for this change.
