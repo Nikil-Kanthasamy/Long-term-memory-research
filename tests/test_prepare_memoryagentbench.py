@@ -379,6 +379,38 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                         token_counter=lambda sentence: 1,
                     )
 
+    def test_rejects_malformed_question_metadata_values(self):
+        cases = (
+            ("question_ids", [None], "question_ids at index 0 must be non-empty text"),
+            ("question_dates", [123], "question_dates at index 0 must be non-empty text"),
+            ("question_types", [{}], "question_types at index 0 must be non-empty text"),
+            ("previous_events", ["not-a-list"], "previous_events at index 0 must be a list"),
+            ("previous_events", [["valid", "  "]], "previous_events at index 0 must be a list"),
+        )
+        for field, values, message in cases:
+            with self.subTest(field=field, values=values):
+                malformed = row("eventqa_full", "A. B.", ["Q1"], [["A1"]])
+                malformed["metadata"][field] = values
+                with self.assertRaisesRegex(ValueError, message):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_optional_question_metadata_allows_null_values(self):
+        malformed = row("eventqa_full", "A. B.", ["Q1"], [["A1"]])
+        for field in ("question_ids", "question_dates", "question_types", "previous_events"):
+            malformed["metadata"][field] = [None]
+        prepared = prepare_rows(
+            [malformed], "Accurate_Retrieval",
+            sentence_splitter=lambda text: text.split(),
+            token_counter=lambda sentence: 1,
+        )
+        self.assertEqual(prepared[0]["qa_pairs"][0], {
+            "question": "Q1", "answers": ["A1"],
+        })
+
     def test_rejects_misaligned_answers(self):
         rows = [row("eventqa_full", "A. B.", ["Q1", "Q2"], [["A1"]])]
         with self.assertRaisesRegex(ValueError, "misaligned"):
