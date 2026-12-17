@@ -65,6 +65,14 @@ class LoCoMoRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate sample_id"):
             build_locomo_cases([rows[0], dict(rows[0])])
 
+    def test_builder_rejects_non_list_qa_collection(self):
+        for qa in (None, {}, "question", 7):
+            with self.subTest(qa=qa):
+                sample = self.fixture()[0]
+                sample["qa"] = qa
+                with self.assertRaisesRegex(ValueError, "row 1: qa must be a list"):
+                    build_locomo_cases([sample])
+
     def test_builder_rejects_malformed_or_duplicate_session_entries(self):
         sample = self.fixture()[0]
         sample["conversation"]["session_2"] = "not-a-session"
