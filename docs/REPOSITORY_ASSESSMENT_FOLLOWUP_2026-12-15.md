@@ -488,3 +488,11 @@ This change only hardens invalid-input handling; it does not alter scoring, pair
 The comparator now validates that scorer primary and diagnostic metric names are supported string identifiers, distinct from one another, and that each condition's aggregate means are finite numeric values in the inclusive [0, 1] range. This prevents malformed report JSON from producing uncaught type errors, key errors, or meaningless deltas. Regression tests cover unsupported and non-string metric names, booleans, non-finite values, out-of-range values, and non-numeric means.
 
 Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validation is pending at the time of this documentation update; no pass status is claimed here. This is report input validation only and does not change scorer outputs or benchmark methodology.
+
+
+### Reader run-lock cleanup reliability — 17 Dec 2026
+
+- Hardened `exclusive_run_lock` cleanup so the lock descriptor is closed in a nested `finally` even when explicit OS unlock raises. Closing the descriptor is the final release mechanism and must not be skipped on an exceptional unlock path.
+- Added a POSIX regression test that injects an unlock error and verifies the descriptor is closed. The test is platform-guarded because it specifically exercises `fcntl.flock`.
+- Validation: push unit tests and PR unit tests passed on Python 3.11, 3.12, and 3.13 at head `b97bb11b7ac86c802b4cbff276fc9729b64678b9`; TinyLM optional CPU runtime tests also passed at that head.
+- This is a local lock-lifecycle hardening change; it does not authorize provider generation or benchmark execution.
