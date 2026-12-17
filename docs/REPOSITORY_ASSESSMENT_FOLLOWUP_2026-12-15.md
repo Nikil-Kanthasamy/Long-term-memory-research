@@ -424,3 +424,12 @@ No workflow was dispatched as part of this review. Before treating either manual
 ### Pull-request governance verification — 17 Dec 2026
 
 A read-only check of the current PR and repository governance endpoints found no submitted PR review comments/reviews for PR #4 and no repository rulesets (`[]`). The branch-protection endpoint returned HTTP 403 ("Resource not accessible by integration"), so this connection cannot verify whether the target branch has classic branch protection. Do not interpret the empty rulesets response as proof that classic branch protection is absent, or the 403 as proof that protection is enabled. An authorized repository administrator must verify required reviews, status checks, force-push/deletion restrictions, and rulesets directly in GitHub settings before merge. PR #4 remains open, draft, and unmerged; its base is `integration/research-audit-2026-12-05`. No merge or repository-setting changes were made.
+
+
+## Content-evaluation output-root symlink boundary — 17 Dec 2026
+
+- A privacy/data-lifecycle review of `run_content_evaluation(..., overwrite=True)` found that cleanup correctly unlinked symlinked child artifacts, but did not reject a symlink used as the output directory itself. Child-path cleanup could therefore traverse the output-root symlink and recursively delete directories in the symlink target.
+- The runner now rejects a symlinked output root and rejects an existing non-directory output path before examining or deleting owned artifacts. A regression test creates an output-root directory symlink and verifies overwrite fails closed while an external sentinel remains intact.
+- This protects the output-root symlink case; operators should still use a trusted, access-controlled parent directory and avoid concurrent writers to the same evaluation output.
+- Source commit: `13a8c382c93c85b950462340396c1922256c68f3`; regression-test commit: `55686e4d4ad50ca8a6c663cdab46220543c16461`. Exact-head CI is pending; do not treat this remediation as validated until standard push/PR and applicable optional-runtime workflows complete.
+- Content-evaluation artifacts include raw drafts, reviewer-facing copies and briefs, pre-review drafts, a condition/provenance manifest, ratings/adjudication templates, and aggregate summary. Overwrite cleanup removes only the runner's enumerated owned paths; it is not a secure-erasure guarantee and does not remove separately copied reviewer packets, exported ratings, backups, filesystem snapshots, or synced copies.
