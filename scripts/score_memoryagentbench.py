@@ -138,7 +138,7 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
 
 def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None, overwrite=True):
     if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 1:
-        raise ValueError("resamples must be a positive integer")
+        raise ValueError("resamples must be positive (a positive integer)")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
     gold = {}
