@@ -69,6 +69,18 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(parse_output("Answer: Paris\nExplanation: France"), "Paris")
         self.assertEqual(parse_output("Paris\nMore text"), "Paris")
 
+    def test_prepared_scoring_contexts_reject_malformed_rows(self):
+        malformed = (
+            ([None], "expected an object"),
+            ([{"split": "A", "source": "s", "context_index": 0}], "qa_pairs must be a list"),
+            ([{"split": "A", "source": "s", "context_index": True, "qa_pairs": []}], "context_index must be a non-negative integer"),
+            ([{"split": "A", "source": "s", "context_index": 0, "qa_pairs": [None]}], "expected an object with answers"),
+        )
+        for rows, message in malformed:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    score(rows, [], resamples=10)
+
     def test_empty_prepared_benchmark_is_not_reported_as_complete(self):
         with self.assertRaisesRegex(ValueError, "contains no questions"):
             score([], [], resamples=10)
