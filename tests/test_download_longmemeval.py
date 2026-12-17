@@ -33,6 +33,36 @@ class LongMemEvalDownloadTests(unittest.TestCase):
             self.assertEqual(json.loads(manifest_path.read_text(encoding="utf-8")), manifest)
             self.assertEqual(list(Path(directory).glob(".*.download")), [])
 
+    @unittest.skipUnless(os.name == "posix", "POSIX file fsync is required")
+    def test_download_fsyncs_streamed_temporary_before_publication(self):
+        payload = b"x" * (2 * 1024 * 1024 + 17)
+        events = []
+        real_fsync = os.fsync
+        real_link = os.link
+
+        def downloader(_url, destination):
+            Path(destination).write_bytes(payload)
+
+        def record_fsync(descriptor):
+            events.append("fsync")
+            return real_fsync(descriptor)
+
+        def record_link(source, destination):
+            events.append("link")
+            return real_link(source, destination)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("scripts.download_longmemeval.os.fsync", side_effect=record_fsync), patch(
+                "scripts.download_longmemeval.os.link", side_effect=record_link
+            ):
+                destination, _manifest_path, manifest = download_dataset_file(
+                    "s", directory, downloader=downloader
+                )
+            self.assertLess(events.index("fsync"), events.index("link"))
+            self.assertEqual(manifest["bytes"], len(payload))
+            self.assertEqual(manifest["sha256"], hashlib.sha256(payload).hexdigest())
+            self.assertEqual(destination.stat().st_size, len(payload))
+
     def test_interrupted_download_leaves_no_partial_destination(self):
         def interrupted(_url, destination):
             Path(destination).write_bytes(b"partial")
