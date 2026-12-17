@@ -457,3 +457,15 @@ Exact implementation/test head: `b520ba1995a74bc01fd1644913519f63860b3bf8`.
 - [TinyLM optional runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958685166): passed.
 
 The change only validates report inputs; it does not modify scoring, bootstrap calculations, or existing benchmark artifacts. No provider-backed generation, benchmark run, or training was started.
+
+
+### Paired-score metric type validation — exact-head follow-up
+
+A second pass tightened the paired-score row schema further: metrics are now required to be actual integer values `0` or `1`; JSON floats such as `1.0` are rejected even though they compare numerically equal to integers in Python. A regression test covers this case.
+
+Exact implementation/test head: `aa094c46386e3aa0e18635aea7d1e21a52166fd1`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958855602): passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958859455): passed on Python 3.11, 3.12, and 3.13.
+- [TinyLM optional runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958859483): passed.
+
+This remains a strict input-schema correction only; no benchmark scores, inference procedure, or source artifacts were changed.
