@@ -1,5 +1,6 @@
 import hashlib
 import os
+import stat
 import json
 import tempfile
 import unittest
@@ -63,6 +64,7 @@ class LongMemEvalDownloadTests(unittest.TestCase):
             self.assertEqual(manifest["bytes"], len(payload))
             self.assertEqual(manifest["sha256"], hashlib.sha256(payload).hexdigest())
             self.assertEqual(destination.stat().st_size, len(payload))
+            self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
 
     def test_interrupted_download_leaves_no_partial_destination(self):
         def interrupted(_url, destination):
