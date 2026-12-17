@@ -157,7 +157,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "invalid.json"
             destination = Path(directory) / "sanitized.json"
-            source.write_bytes(b'{"metrics": {"recall": 0.5}}\\xff')
+            source.write_bytes(b'{"metrics": {"recall": 0.5}}' + bytes([0xff]))
             with patch("sys.argv", [
                 "sanitize_retrieval_report", "--input", str(source),
                 "--output", str(destination),
