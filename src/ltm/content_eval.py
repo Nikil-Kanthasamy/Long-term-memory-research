@@ -85,6 +85,12 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     if not cases:
         raise ValueError("cases must not be empty")
     output = Path(output_dir)
+    # Never follow an output-root symlink during overwrite cleanup: deleting
+    # owned child paths through it could recursively remove an external tree.
+    if output.is_symlink():
+        raise ValueError("content-evaluation output directory must not be a symlink")
+    if os.path.lexists(output) and not output.is_dir():
+        raise ValueError("content-evaluation output path must be a directory")
     drafts_dir = output / "drafts"
     reviewer_packet = output / "reviewer_packet"
     reviewer_drafts_dir = reviewer_packet / "drafts"
