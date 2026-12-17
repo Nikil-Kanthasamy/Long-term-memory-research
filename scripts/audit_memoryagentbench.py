@@ -99,7 +99,7 @@ def audit_rows(rows):
                     if not pair_id:
                         errors.append(f"{prefix}: empty qa_pair_id")
                     elif pair_id in row_pair_ids:
-                        errors.append(f"{prefix}: duplicate qa_pair_id within row {pair_id!r}")
+                        errors.append(f"{prefix}: duplicate qa_pair_id within row")
                     row_pair_ids.add(pair_id)
                 report["qa_pair_ids_unique_within_rows"] += len(row_pair_ids)
 
