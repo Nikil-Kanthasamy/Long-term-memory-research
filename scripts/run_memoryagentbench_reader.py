@@ -13,7 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -859,6 +859,19 @@ def exclusive_run_lock(path):
         os.close(descriptor)
 
 
+@contextmanager
+def exclusive_run_locks(paths):
+    """Acquire all artifact locks in stable order to prevent shared-path races."""
+    lock_paths = {
+        Path(str(Path(path)) + ".run.lock").resolve()
+        for path in paths
+    }
+    with ExitStack() as stack:
+        for lock_path in sorted(lock_paths, key=lambda item: str(item)):
+            stack.enter_context(exclusive_run_lock(lock_path))
+        yield tuple(sorted(lock_paths, key=lambda item: str(item)))
+
+
 def atomic_write_text(path, content):
     """Durably replace a small control file without exposing a partial write."""
     path = Path(path)
@@ -1455,7 +1468,7 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
         raise
 
 
-def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir, resume_lock_path=None, run_lock_path=None):
+def validate_experiment_paths(prepared_path, destination, manifest_path, pending_path, extraction_state_dir, resume_lock_path=None, run_lock_paths=None):
     """Reject aliased input/output paths before any checkpoint or provider work."""
     prepared = Path(prepared_path).resolve()
     prepared_manifest = Path(str(prepared_path) + ".manifest.json").resolve()
@@ -1469,8 +1482,9 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
     }
     if resume_lock_path is not None:
         named["in-progress resume lock"] = Path(resume_lock_path).resolve()
-    if run_lock_path is not None:
-        named["exclusive run lock"] = Path(run_lock_path).resolve()
+    if run_lock_paths is not None:
+        for index, lock_path in enumerate(run_lock_paths):
+            named[f"exclusive run lock {index + 1}"] = Path(lock_path).resolve()
     paths = list(named.items())
     for index, (left_name, left_path) in enumerate(paths):
         for right_name, right_path in paths[index + 1:]:
@@ -1617,11 +1631,11 @@ def main():
     extraction_state_dir = Path(str(destination) + ".extraction")
     pending_path = Path(str(destination) + ".pending.json")
     resume_lock_path = Path(str(destination) + ".resume.json")
-    run_lock_path = Path(str(destination) + ".run.lock")
+    run_lock_paths = [destination, manifest_path]
     validate_experiment_paths(
         args.prepared, destination, manifest_path, pending_path,
         extraction_state_dir, resume_lock_path=resume_lock_path,
-        run_lock_path=run_lock_path,
+        run_lock_paths=run_lock_paths,
     )
     validate_resume_artifact_pair(destination, manifest_path, resume=args.resume)
     ensure_fresh_output_paths(
@@ -1649,7 +1663,7 @@ def main():
         print(json.dumps({**plan, "preflight_only": True}, indent=2))
         return
 
-    with exclusive_run_lock(run_lock_path):
+    with exclusive_run_locks(run_lock_paths):
         validate_resume_artifact_pair(destination, manifest_path, resume=args.resume)
         ensure_fresh_output_paths(
             destination, manifest_path, resume=args.resume,
