@@ -56,11 +56,14 @@ typical locations, sensitivity, and operator deletion boundaries.
 - Keep the local `.env` file out of source control (it is Git-ignored) and
   restrict its filesystem permissions; this repository does not set `.env`
   permissions automatically. Prefer managed secret injection in deployment.
-- Restrict filesystem and process access. The live POSIX SQLite database and
-  generated content/evaluation artifacts are written with owner-only permissions;
-  backups and private output files use temporary files in the destination directory
-  and atomic publication. Verify permissions and ownership after copying files
-  across systems or filesystems.
+- Restrict filesystem and process access. On POSIX, SQLite initialization
+  creates the database file with mode `0600`, tightens an existing regular
+  database file to `0600` before opening it, and rejects symlink database paths
+  where `O_NOFOLLOW` is available. Newly created final database parent
+  directories use mode `0700`; an already-existing parent directory remains
+  the operator's responsibility. Generated content/evaluation artifacts and
+  backups are also written with owner-only permissions. Verify permissions and
+  ownership after copying files across systems or filesystems.
 - Use encrypted storage and encrypted, access-controlled off-host backups when
   required by the sensitivity of the data. This repository does not implement
   encryption at rest or key management.
@@ -136,3 +139,10 @@ A Python 3.13 test run surfaced unclosed SQLite connection warnings because sqli
 ## Aggregate artifact field-pattern regression — 5 Dec 2026
 
 Artifact review found a per-question rank dictionary under `first_relevant_rank_by_question`: hashed question IDs mapped to individual ranks. It contained no raw question text, but still violated the aggregate-only artifact contract. The sanitizer now drops keys ending in `_by_question`, with a regression test that preserves grouped metrics such as `metrics_by_question_type`. A clean LongMemEval rerun was downloaded and verified to omit the per-question map; LoCoMo and PRAGMA rerun artifacts were also inspected. The earlier artifact remains in GitHub Actions storage until retention expiry unless manually deleted by the repository owner.
+
+
+## SQLite database permission enforcement — 17 Dec 2026
+
+A focused implementation review found that the threat model described the live SQLite database as owner-only, but database initialization relied on the host's default umask. A common POSIX umask could therefore create a database readable by other local users. The store now securely creates the database file with mode `0600`, tightens an existing regular file before opening it, and rejects symlink paths where `O_NOFOLLOW` is supported. Newly created final parent directories use mode `0700`; pre-existing parent-directory permissions remain an operator responsibility. Regression tests cover creation, tightening, and symlink rejection.
+
+This is a local filesystem defense, not encryption. It does not protect against the owning account, root, malware under that account, compromised hosts, or copies made elsewhere. The exact implementation head passed standard push and PR CI on Python 3.11, 3.12, and 3.13. Optional CPU-PyTorch runtime CI was still running when this note was prepared.
