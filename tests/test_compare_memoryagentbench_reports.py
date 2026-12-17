@@ -209,6 +209,35 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                     left, right, paths[0], paths[1], seed=17, resamples=200
                 )
 
+    def test_empty_paired_sidecar_is_rejected_before_mean_calculation(self):
+        import hashlib
+        import json
+        import tempfile
+
+        report = make_report()
+        report["questions_scored"] = 0
+        report["contexts_scored"] = 0
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.json"
+            artifact = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-paired-question-scores",
+                "questions_scored": 0, "contexts_scored": 0,
+                "conditions": ["bm25", "oracle"],
+                "metrics": ["substring_exact_match", "exact_match"],
+                "scores": {"oracle": [], "bm25": []},
+            }
+            raw = json.dumps(artifact).encode("utf-8")
+            path.write_bytes(raw)
+            report["paired_scores_artifact"] = {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "questions_scored": 0, "contexts_scored": 0,
+            }
+            with self.assertRaisesRegex(IncompatibleReportsError, "positive integer"):
+                compare_paired_score_artifacts(
+                    report, report, path, path, seed=1, resamples=100
+                )
+
     def test_paired_sidecar_hash_mismatch_is_rejected(self):
         import hashlib
         import json
