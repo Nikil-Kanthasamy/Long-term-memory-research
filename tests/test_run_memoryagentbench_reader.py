@@ -1112,17 +1112,16 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertTrue((state_dir / "pending.json").exists())
 
     def test_exclusive_run_lock_rejects_competing_process_lock(self):
-        child_code = (
-            "import sys; "
-            "sys.path.insert(0, sys.argv[1] + '/scripts'); "
-            "from run_memoryagentbench_reader import exclusive_run_lock; "
-            "from contextlib import nullcontext; "
-            "try_lock = exclusive_run_lock; "
-            "try:\n"
-            " with try_lock(sys.argv[2]): pass\n"
-            "except RuntimeError:\n"
-            " raise SystemExit(23)\n"
-        )
+        child_code = """
+import sys
+sys.path.insert(0, sys.argv[1] + "/scripts")
+from run_memoryagentbench_reader import exclusive_run_lock
+try:
+    with exclusive_run_lock(sys.argv[2]):
+        pass
+except RuntimeError:
+    raise SystemExit(23)
+"""
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "predictions.jsonl.run.lock"
