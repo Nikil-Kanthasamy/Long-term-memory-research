@@ -320,3 +320,13 @@ Live branch head at this checkpoint: `f7ebc0d01f481cf0622b447bdb615eaa55213e61`.
 - [CPU-PyTorch runtime CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949561438): passed.
 
 The latest docs-only head therefore has completed CI; the earlier statement that no workflow runs were reported is superseded. PR #4 remains open, draft, and unmerged. No independent review, license decision, source-rights review, deployment security sign-off, or deletion/retention operations approval is implied by these green workflows.
+
+
+## MemoryAgentBench prediction checkpoint concurrency — 17 Dec 2026
+
+A further artifact-writer audit found that `scripts/run_memoryagentbench_reader.py` uses atomic replacement for prediction checkpoints, but `atomic_append_jsonl` implements append as read-existing-file, write a temporary complete file, then replace the destination. The CLI validates a frozen resume-configuration journal, but that journal is not an exclusive process lock. Two reader processes targeting the same output can both pass preflight and race their checkpoint replacements; a later replacement can discard rows written by the other process. Concurrent invocation against the same output path is therefore unsupported and must be avoided.
+
+Existing tests cover sequential complete-row appends, truncated-checkpoint rejection, private permissions, and resume-configuration consistency; they do not cover competing processes. Recommended follow-up before concurrent or automated shared-workspace use: acquire an OS-level exclusive lock for the output run before any provider request or checkpoint mutation, hold it through final manifest publication, and add a multiprocessing regression test. A persistent lock file must not be unlinked while held, since that can create a second lock inode and defeat mutual exclusion. No provider-backed generation was run and no concurrent execution test was attempted during this assessment.
+
+This finding is distinct from atomic-file integrity: atomic replacement prevents readers from seeing a partially written checkpoint, but does not make a read-modify-replace sequence safe against concurrent writers. It is also distinct from the documented attacker-writable-parent-directory race.
+
