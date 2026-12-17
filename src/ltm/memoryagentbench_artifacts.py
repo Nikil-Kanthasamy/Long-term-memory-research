@@ -8,7 +8,7 @@ def count_prepared_contexts_and_questions(prepared_rows):
     question_count = 0
     for index, row in enumerate(prepared_rows, start=1):
         if not isinstance(row, dict):
-            raise ValueError(f"prepared JSONL row {index} must be an object")
+            raise ValueError(f"prepared JSONL row {index} must be a JSON object")
         qa_pairs = row.get("qa_pairs")
         if not isinstance(qa_pairs, list):
             raise ValueError(f"prepared JSONL row {index} qa_pairs must be a list")
