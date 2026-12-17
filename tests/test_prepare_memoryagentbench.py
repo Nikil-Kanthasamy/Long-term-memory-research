@@ -71,6 +71,29 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be a JSON array"):
             prepare_rows({"not": "a list"}, "Accurate_Retrieval")
 
+    def test_prepare_rejects_malformed_qa_pair_identifiers(self):
+        invalid_values = (None, True, [], {}, "  ")
+        for invalid in invalid_values:
+            malformed = row("eventqa_demo", "A. B.", ["Q1"], [["A1"]])
+            malformed["metadata"]["qa_pair_ids"] = [invalid]
+            with self.subTest(identifier=invalid):
+                with self.assertRaisesRegex(ValueError, "qa_pair_ids must contain"):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_prepare_rejects_qa_pair_identifier_collisions_after_normalization(self):
+        malformed = row("eventqa_demo", "A. B.", ["Q1", "Q2"], [["A1"], ["A2"]])
+        malformed["metadata"]["qa_pair_ids"] = [1, "1"]
+        with self.assertRaisesRegex(ValueError, "qa_pair_ids must be unique"):
+            prepare_rows(
+                [malformed], "Accurate_Retrieval",
+                sentence_splitter=lambda text: text.split(),
+                token_counter=lambda sentence: 1,
+            )
+
     def test_prepare_rejects_missing_or_non_string_source_metadata(self):
         for invalid in (None, 7, True, ["eventqa_demo"], {"source": "eventqa_demo"}, "  "):
             malformed = row("eventqa_demo", "A. B.", ["Q1"], [["A1"]])
