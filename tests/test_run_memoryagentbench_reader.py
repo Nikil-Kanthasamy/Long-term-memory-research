@@ -17,6 +17,7 @@ from run_memoryagentbench_reader import (
     build_experiment_manifest, write_experiment_manifest, validate_resume_manifest,
     ensure_fresh_output_paths,
     validate_experiment_paths,
+    exclusive_run_lock,
     validate_or_write_resume_lock,
     validate_resume_artifact_pair,
     validate_extraction_chunk_indices,
@@ -1109,6 +1110,21 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     )
             remember.assert_not_called()
             self.assertTrue((state_dir / "pending.json").exists())
+
+    def test_exclusive_run_lock_rejects_competing_process_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "predictions.jsonl.run.lock"
+            with reader.exclusive_run_lock(path):
+                self.assertTrue(path.exists())
+                if os.name == "posix":
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                with self.assertRaisesRegex(RuntimeError, "already owns the run lock"):
+                    with reader.exclusive_run_lock(path):
+                        self.fail("a second process descriptor must not acquire the lock")
+            # The lock inode remains in place after release to prevent split-lock races.
+            self.assertTrue(path.exists())
+            with reader.exclusive_run_lock(path):
+                pass
 
     def test_atomic_checkpoint_append_preserves_complete_jsonl_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
