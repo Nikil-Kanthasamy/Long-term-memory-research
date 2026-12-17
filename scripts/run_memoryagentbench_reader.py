@@ -27,6 +27,7 @@ from src.ltm.memory import remember, EXTRACTION_SYSTEM
 from src.ltm.memoryagentbench_artifacts import count_prepared_contexts_and_questions
 from src.ltm.longmemeval import _bm25_scores
 from src.ltm.store import MemoryStore
+from src.ltm.secure_io import fsync_directory
 
 READER_TEMPERATURE = 0.3
 READER_MAX_OUTPUT_TOKENS = 128
@@ -1463,6 +1464,7 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
+        fsync_directory(path.parent)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
