@@ -182,6 +182,8 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
     token_estimates = defaultdict(list)
     token_estimates_missing = defaultdict(int)
     for row_number, row in enumerate(prediction_rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"prediction row {row_number}: expected an object")
         try:
             split = row["split"]
             context_index = row["context_index"]
@@ -191,6 +193,10 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
             source = row.get("source")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"prediction row {row_number}: invalid fields") from exc
+        if not isinstance(split, str) or not split.strip():
+            raise ValueError(
+                f"prediction row {row_number}: split must be a non-empty string"
+            )
         if (
             isinstance(context_index, bool) or not isinstance(context_index, int)
             or context_index < 0
