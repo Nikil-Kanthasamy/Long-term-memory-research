@@ -356,6 +356,50 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "out of chronological order"):
                 reader.build_extraction_checkpoint_summary(prepared, root, 1)
 
+    def test_extraction_checkpoint_summary_verifies_sqlite_turn_provenance(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 145, "chunks": ["Expected source fact."],
+            "qa_pairs": [{"qa_pair_id": "q-145", "question": "What fact?"}],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "extraction"
+            context_dir = reader.extraction_context_directory(root, prepared[0])
+            context_dir.mkdir(parents=True)
+            store_path = context_dir / "extracted.sqlite3"
+            store = MemoryStore(str(store_path))
+            valid_id = store.add_turn(
+                "memoryagentbench:Accurate_Retrieval:eventqa_demo:145:extracted",
+                "Expected source fact.",
+            )
+            foreign_id = store.add_turn("another-user", "Expected source fact.")
+            wrong_text_id = store.add_turn(
+                "memoryagentbench:Accurate_Retrieval:eventqa_demo:145:extracted",
+                "Different source fact.",
+            )
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state = {
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "completed_chunks": [0],
+                "events": [{"chunk_index": 0, "turn_id": valid_id, "memories_saved": 0}],
+            }
+            progress_path = context_dir / "progress.json"
+            def write_state():
+                state["store_sha256"] = reader.sha256_file(store_path)
+                progress_path.write_text(json.dumps(state), encoding="utf-8")
+            write_state()
+            reader.build_extraction_checkpoint_summary(prepared, root, 1)
+            for bad_turn_id, message in (
+                (foreign_id, "missing or foreign turn"),
+                (wrong_text_id, "does not match its source chunk"),
+                (max(valid_id, foreign_id, wrong_text_id) + 100, "missing or foreign turn"),
+            ):
+                state["events"][0]["turn_id"] = bad_turn_id
+                write_state()
+                with self.assertRaisesRegex(ValueError, message):
+                    reader.build_extraction_checkpoint_summary(prepared, root, 1)
     def test_extraction_checkpoint_summary_rejects_incomplete_or_tampered_state(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
