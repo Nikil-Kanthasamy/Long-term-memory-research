@@ -4,6 +4,7 @@ import math
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,6 +69,39 @@ class _ClosingConnection(sqlite3.Connection):
             self.close()
 
 
+
+
+def _prepare_private_database_path(path):
+    """Create or tighten a SQLite file before opening it on POSIX systems.
+
+    The containing directory remains the operator's responsibility when it
+    already exists; newly created final parent directories are owner-only.
+    """
+    if os.name != "posix" or str(path) == ":memory:":
+        return
+    database = Path(path)
+    database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(
+            database,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY | nofollow,
+            0o600,
+        )
+    except FileExistsError:
+        descriptor = os.open(database, os.O_RDONLY | nofollow)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("SQLite database path must be a regular file")
+            if metadata.st_uid != os.getuid():
+                raise PermissionError("SQLite database must be owned by the current user")
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
+    else:
+        os.close(descriptor)
+
 def _sqlite_connect(path):
     return sqlite3.connect(path, factory=_ClosingConnection)
 
@@ -91,7 +125,7 @@ def _parse_aware_timestamp(value, field_name):
 class MemoryStore:
     def __init__(self, path):
         self.path = path
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        _prepare_private_database_path(path)
         with self.connect() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS turns (
