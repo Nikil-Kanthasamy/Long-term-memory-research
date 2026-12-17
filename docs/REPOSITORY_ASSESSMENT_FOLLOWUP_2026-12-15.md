@@ -258,3 +258,20 @@ The MemoryAgentBench preparation boundary was also rechecked: the source JSONL S
 The retrieval workflow review found explicit read-only repository-token permissions and aggregate-only sanitized artifact upload for the LoCoMo, LongMemEval, and PRAGMA workflows. The manually dispatched full TinyLM experiment workflow is gated by an explicit confirmation input; it was inspected but not run. No full benchmark evaluation, provider-backed generation, or full model training was started.
 
 PR #4 remains draft/open/unmerged. No independent submitted review was present in the PR metadata. This checkpoint does not close the outstanding human-evaluation, source-rights/legal, deployment-security, deletion-operational, branch-protection, independent-review, or owner-approval gates. Green CI is not release approval.
+
+
+## Live SQLite permission enforcement — 17 Dec 2026
+
+A threat-model-to-implementation audit found a real mismatch: the documentation described the live POSIX SQLite database as owner-only, but initialization relied on the process umask. Under a common umask, a newly created database could be readable by other local users.
+
+- Implementation commit: `a3ff7eef2136514269bdf3ed49f63b7f4029ac84`.
+- Regression-test commit: `4c7447e2006a09b9446c9b966d9931b4c604251d`.
+- Store initialization now creates/tightens regular database files to POSIX mode `0600` before SQLite opens them, creates newly needed final parent directories with mode `0700`, and rejects symlink database paths where `O_NOFOLLOW` is available.
+- Tests cover new-file permissions, tightening an existing database, and rejecting a symlink path.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49948400912) passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49948408674) passed on Python 3.11, 3.12, and 3.13.
+- [CPU-PyTorch runtime CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49948408691) passed.
+
+The threat model was updated separately at commit `fef4a49480c94e98073ec80d30cb40eb5049d38a`. It now distinguishes newly created private parent directories from pre-existing parent directories, whose permissions remain the operator's responsibility. This control is not encryption and does not protect against the owning account, root, malware running as that account, compromised hosts, or copies outside the protected path.
+
+No benchmark dataset was downloaded or processed, no provider-backed generation or training was started, and PR #4 remains open/draft/unmerged.
