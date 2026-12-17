@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import score_memoryagentbench as score_module
 from score_memoryagentbench import (
     normalize_answer, parse_output, score_prediction, score,
     build_scoring_provenance, validate_reader_manifest, apply_reader_scope, write_json_atomic,
@@ -417,6 +418,18 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         report = score(prepared, predictions, allow_partial=True, resamples=100)
         self.assertEqual(report["evaluation_status"], "partial")
         self.assertFalse(report["is_complete_evaluation"])
+
+    def test_prediction_condition_counts_reject_non_object_rows(self):
+        for row in (None, [], "prediction", 3):
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, "expected an object"):
+                    score_module._prediction_condition_counts([row])
+
+    def test_prediction_condition_counts_reject_non_string_or_empty_conditions(self):
+        for condition in ([], {}, 1, True, ""):
+            with self.subTest(condition=condition):
+                with self.assertRaisesRegex(ValueError, "condition must be a non-empty string"):
+                    score_module._prediction_condition_counts([{"condition": condition}])
 
     def test_reader_manifest_rejects_boolean_schema_version(self):
         with tempfile.TemporaryDirectory() as directory:
