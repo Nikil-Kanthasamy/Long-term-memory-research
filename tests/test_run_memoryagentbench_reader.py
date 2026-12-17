@@ -1202,6 +1202,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     "oversize_sentence_policy": "keep sentence intact",
                 },
                 "prepared_jsonl_sha256": reader.sha256_file(prepared_path),
+                "exported_rows": 1,
+                "prepared_contexts": 1,
+                "prepared_questions": 1,
             }
             Path(str(prepared_path) + ".manifest.json").write_text(
                 json.dumps(prepared_manifest), encoding="utf-8"
