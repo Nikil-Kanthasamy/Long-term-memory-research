@@ -63,7 +63,9 @@ def main():
     create = content_sub.add_parser(
         "create",
         help="Generate a draft (memory enabled by default)",
-        description="Generate content using retrieved user-scoped memories by default. Pass --no-memory to skip retrieval.",
+        description=("Provider privacy: the brief and generated prompt are sent to the configured Gemini provider. "
+                     "Retrieved user-scoped memories are included by default; pass --no-memory to exclude them. "
+                     "The brief itself is still sent to Gemini."),
     )
     create.add_argument("--user", required=True); create.add_argument("--topic", required=True)
     create.add_argument("--type", dest="content_type", choices=["blog", "article", "social", "email", "newsletter", "report", "script", "product"], default="blog")
