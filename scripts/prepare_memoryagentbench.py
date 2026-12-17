@@ -167,8 +167,20 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
     chunks = []
     current_sentences = []
     current_tokens = 0
-    for sentence in sentence_splitter(text):
+    for sentence_index, sentence in enumerate(sentence_splitter(text)):
+        if not isinstance(sentence, str) or not sentence.strip():
+            raise ValueError(
+                f"sentence splitter returned an empty or non-text sentence at index {sentence_index}"
+            )
         sentence_tokens = token_counter(sentence)
+        if (
+            isinstance(sentence_tokens, bool)
+            or not isinstance(sentence_tokens, int)
+            or sentence_tokens < 0
+        ):
+            raise ValueError(
+                f"token counter returned an invalid count at sentence index {sentence_index}"
+            )
         if current_tokens + sentence_tokens > chunk_size:
             if current_sentences:
                 chunks.append(" ".join(current_sentences))
