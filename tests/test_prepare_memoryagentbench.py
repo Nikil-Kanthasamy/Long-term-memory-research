@@ -149,7 +149,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             destination = Path(directory) / "prepared.jsonl"
-            source.write_text("{}\\n", encoding="utf-8")
+            source.write_text("{}\n", encoding="utf-8")
             source_manifest = {
                 "schema_version": 1,
                 "artifact_type": "memoryagentbench-export",
@@ -162,14 +162,17 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             Path(str(source) + ".manifest.json").write_text(
                 json.dumps(source_manifest), encoding="utf-8"
             )
-            with patch("prepare_memoryagentbench.prepare_rows", return_value=[]), \\
-                 patch("prepare_memoryagentbench.chunking_provenance", side_effect=SystemExit("tokenizer unavailable")), \\
-                 patch("sys.argv", [
-                     "prepare_memoryagentbench.py", str(source),
-                     "--split", "Accurate_Retrieval", "--output", str(destination),
-                 ]):
-                with self.assertRaisesRegex(SystemExit, "tokenizer unavailable"):
-                    main()
+            with patch("prepare_memoryagentbench.prepare_rows", return_value=[]):
+                with patch(
+                    "prepare_memoryagentbench.chunking_provenance",
+                    side_effect=SystemExit("tokenizer unavailable"),
+                ):
+                    with patch("sys.argv", [
+                        "prepare_memoryagentbench.py", str(source),
+                        "--split", "Accurate_Retrieval", "--output", str(destination),
+                    ]):
+                        with self.assertRaisesRegex(SystemExit, "tokenizer unavailable"):
+                            main()
             self.assertFalse(destination.exists())
             self.assertFalse(Path(str(destination) + ".manifest.json").exists())
 
