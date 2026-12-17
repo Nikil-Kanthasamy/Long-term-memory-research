@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths
+from src.ltm.secure_io import fsync_directory, validate_distinct_output_paths
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -601,6 +601,7 @@ def write_json_atomic(destination, payload, overwrite=True):
         else:
             os.link(temporary, destination)
             os.unlink(temporary)
+        fsync_directory(destination.parent)
     except Exception:
         try:
             os.unlink(temporary)
