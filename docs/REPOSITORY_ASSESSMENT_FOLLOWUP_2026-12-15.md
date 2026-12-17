@@ -400,3 +400,10 @@ Implementation/test head: `16bedbe13e9897eb39e25d74dd263f2db740e49d`.
 - [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954325791): passed; all 43 targeted runtime tests succeeded.
 
 No benchmark generation or provider calls were run.
+
+
+### MemoryAgentBench comparison-report directory durability — 17 Dec 2026
+
+The specialized paired-report comparison writer used private temporary files and atomic rename/hard-link publication but did not sync the destination directory. It now calls the shared `fsync_directory` helper after publication. Added a regression test verifying the sync follows publication. This closes the remaining custom report-writer gap found in the current changed-file sweep; the shared private writers, SQLite backup/restore, scorer report, and reader checkpoint/manifest writers have corresponding directory-sync handling. POSIX-only guarantee; non-POSIX remains a no-op.
+
+Implementation/test head: `ed4b484bb53dc5e10ca819e8fc67a2204abd9299`. CI pending. No benchmark generation or provider calls were run.
