@@ -453,6 +453,72 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 reader.load_prepared_manifest(prepared)
 
+    def test_prepared_manifest_counts_match_reader_rows(self):
+        manifest = {
+            "exported_rows": 3,
+            "prepared_contexts": 2,
+            "prepared_questions": 3,
+        }
+        rows = [
+            {"qa_pairs": [{"question": "Q1"}, {"question": "Q2"}]},
+            {"qa_pairs": [{"question": "Q3"}]},
+        ]
+        reader.validate_prepared_manifest_counts(manifest, rows)
+
+    def test_prepared_manifest_counts_reject_missing_boolean_and_negative_values(self):
+        base = {
+            "exported_rows": 3,
+            "prepared_contexts": 2,
+            "prepared_questions": 3,
+        }
+        for field, invalid in (
+            ("prepared_contexts", None),
+            ("prepared_contexts", True),
+            ("prepared_contexts", -1),
+            ("prepared_questions", False),
+            ("prepared_questions", -1),
+            ("exported_rows", True),
+        ):
+            payload = dict(base)
+            if invalid is None:
+                payload.pop(field)
+            else:
+                payload[field] = invalid
+            with self.subTest(field=field, invalid=invalid):
+                with self.assertRaisesRegex(ValueError, field):
+                    reader.validate_prepared_manifest_counts(payload, [])
+
+    def test_prepared_manifest_counts_reject_context_and_question_mismatch(self):
+        manifest = {
+            "exported_rows": 3,
+            "prepared_contexts": 2,
+            "prepared_questions": 4,
+        }
+        rows = [
+            {"qa_pairs": [{"question": "Q1"}]},
+            {"qa_pairs": [{"question": "Q2"}, {"question": "Q3"}]},
+        ]
+        with self.assertRaisesRegex(ValueError, "context count"):
+            reader.validate_prepared_manifest_counts(
+                {**manifest, "prepared_contexts": 3}, rows
+            )
+        with self.assertRaisesRegex(ValueError, "question count"):
+            reader.validate_prepared_manifest_counts(manifest, rows)
+
+    def test_prepared_manifest_counts_reject_malformed_prepared_rows(self):
+        manifest = {
+            "exported_rows": 1,
+            "prepared_contexts": 1,
+            "prepared_questions": 1,
+        }
+        for rows, message in (
+            ([None], "must be an object"),
+            ([{}], "qa_pairs must be a list"),
+        ):
+            with self.subTest(rows=rows):
+                with self.assertRaisesRegex(ValueError, message):
+                    reader.validate_prepared_manifest_counts(manifest, rows)
+
     def test_code_revision_resolution_marks_unavailable_git_metadata(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(
             reader.subprocess, "run", side_effect=reader.subprocess.CalledProcessError(1, "git")
