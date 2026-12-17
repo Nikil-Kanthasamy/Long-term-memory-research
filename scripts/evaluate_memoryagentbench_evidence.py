@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.memoryagentbench_artifacts import count_prepared_contexts_and_questions
 
 IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
 VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
@@ -68,18 +69,8 @@ def verify_prepared_manifest(prepared_path):
 
 
 def _prepared_manifest_counts(prepared_rows):
-    """Validate top-level prepared records and count contexts/questions safely."""
-    if not isinstance(prepared_rows, list):
-        raise ValueError("prepared dataset must be a JSONL record list")
-    question_count = 0
-    for index, row in enumerate(prepared_rows, start=1):
-        if not isinstance(row, dict):
-            raise ValueError(f"prepared context at row {index} must be a JSON object")
-        qa_pairs = row.get("qa_pairs", [])
-        if not isinstance(qa_pairs, list):
-            raise ValueError(f"prepared context at row {index} qa_pairs must be a list")
-        question_count += len(qa_pairs)
-    return len(prepared_rows), question_count
+    """Compatibility wrapper for the shared prepared-artifact validator."""
+    return count_prepared_contexts_and_questions(prepared_rows)
 
 
 def _qa_id(pair):
