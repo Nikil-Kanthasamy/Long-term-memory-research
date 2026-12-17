@@ -157,8 +157,8 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
     that behavior for parity. A single sentence longer than chunk_size remains
     intact, also matching upstream behavior.
     """
-    if chunk_size < 1:
-        raise ValueError("chunk_size must be positive")
+    if isinstance(chunk_size, bool) or not isinstance(chunk_size, int) or chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
     if sentence_splitter is None or token_counter is None:
         default_splitter, default_counter = _official_tokenizer()
         sentence_splitter = sentence_splitter or default_splitter
