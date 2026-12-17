@@ -401,10 +401,10 @@ END;
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
-        # SQLite database files contain personal memory and conversation data.
-        # Tighten existing and newly-created database permissions on POSIX.
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
+        # _prepare_private_database_path established owner-only permissions
+        # through a verified file descriptor before SQLite opened the path.
+        # Do not chmod by pathname here: a writable parent could have replaced
+        # the directory entry between initialization and this point.
 
     def connect(self):
         db = _sqlite_connect(self.path)
