@@ -382,4 +382,9 @@ No benchmark generation, paid provider calls, or full training were run.
 
 The downloader previously read the complete downloaded dataset into memory to compute its SHA-256 and published the temporary file by hard link without first syncing the downloaded bytes. A successful manifest publication could therefore outlive an unsynced dataset payload after a power loss. It now opens the completed temporary artifact with no-follow semantics where available, verifies it is a regular singly-linked file owned by the current POSIX user, enforces mode 0600, streams the SHA-256/byte count through that descriptor, and calls file `fsync` before hard-link publication. Streaming avoids allocating the entire benchmark dataset in memory. The existing rollback identity guard and no-clobber manifest publication remain unchanged.
 
-Added a regression test with a multi-megabyte payload that verifies file sync occurs before the dataset hard link, checks the fingerprint and byte count, and checks private mode on POSIX. Exact-head CI verification pending. No dataset download from the network was run; tests use a local fixture callback.
+Added a regression test with a multi-megabyte payload that verifies file sync occurs before the dataset hard link, checks the fingerprint and byte count, and checks private mode on POSIX. Implementation/test head: `4162e303c8ff3cb3ec564138402b16ecc6a270f4`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49953292803): passed on Python 3.11, 3.12, and 3.13; 625 tests per version.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49953299432): passed on Python 3.11, 3.12, and 3.13; 625 tests per version.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49953299465): passed; 43 targeted runtime tests.
+
+No dataset download from the network was run; tests use a local fixture callback.
