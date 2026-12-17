@@ -445,3 +445,15 @@ The earlier note's pending-CI status is superseded: all three applicable workflo
 - [TinyLM optional runtime tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958008104): passed.
 
 The output-root symlink regression is therefore included in a passing exact-head test matrix. This validation does not change the stated trusted-parent-directory or concurrent-writer limitations. No benchmark generation, provider calls, or training were run.
+
+
+## Paired-score sidecar boundary validation — 17 Dec 2026
+
+A follow-up malformed-artifact review found that a correctly hashed paired-score sidecar could declare zero scored questions and reach a division-by-zero during aggregate-mean binding. The comparator now rejects non-positive or non-integer question/context counts before processing rows, rejects boolean schema versions, and rejects non-object score rows with a domain-specific compatibility error. Added regression tests for empty sidecars and malformed row values.
+
+Exact implementation/test head: `b520ba1995a74bc01fd1644913519f63860b3bf8`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958676407): passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958685147): passed on Python 3.11, 3.12, and 3.13.
+- [TinyLM optional runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958685166): passed.
+
+The change only validates report inputs; it does not modify scoring, bootstrap calculations, or existing benchmark artifacts. No provider-backed generation, benchmark run, or training was started.
