@@ -77,7 +77,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             malformed = row("eventqa_demo", "A. B.", ["Q1"], [["A1"]])
             malformed["metadata"]["qa_pair_ids"] = [invalid]
             with self.subTest(identifier=invalid):
-                with self.assertRaisesRegex(ValueError, "qa_pair_ids must contain"):
+                with self.assertRaisesRegex(ValueError, "qa_pair_ids must be non-empty"):
                     prepare_rows(
                         [malformed], "Accurate_Retrieval",
                         sentence_splitter=lambda text: text.split(),
