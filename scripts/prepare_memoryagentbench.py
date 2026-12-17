@@ -157,6 +157,8 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
     that behavior for parity. A single sentence longer than chunk_size remains
     intact, also matching upstream behavior.
     """
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text must be non-empty text")
     if isinstance(chunk_size, bool) or not isinstance(chunk_size, int) or chunk_size < 1:
         raise ValueError("chunk_size must be a positive integer")
     if sentence_splitter is None or token_counter is None:
@@ -176,10 +178,10 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
         if (
             isinstance(sentence_tokens, bool)
             or not isinstance(sentence_tokens, int)
-            or sentence_tokens < 0
+            or sentence_tokens < 1
         ):
             raise ValueError(
-                f"token counter returned an invalid count at sentence index {sentence_index}"
+                f"token counter returned a non-positive or invalid count at sentence index {sentence_index}"
             )
         if current_tokens + sentence_tokens > chunk_size:
             if current_sentences:
@@ -191,6 +193,8 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
             current_tokens += sentence_tokens
     if current_sentences:
         chunks.append(" ".join(current_sentences))
+    if not chunks:
+        raise ValueError("sentence splitter returned no sentences for non-empty text")
     return chunks
 
 
