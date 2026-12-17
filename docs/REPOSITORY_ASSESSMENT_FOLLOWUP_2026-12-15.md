@@ -275,3 +275,19 @@ A threat-model-to-implementation audit found a real mismatch: the documentation 
 The threat model was updated separately at commit `fef4a49480c94e98073ec80d30cb40eb5049d38a`. It now distinguishes newly created private parent directories from pre-existing parent directories, whose permissions remain the operator's responsibility. This control is not encryption and does not protect against the owning account, root, malware running as that account, compromised hosts, or copies outside the protected path.
 
 No benchmark dataset was downloaded or processed, no provider-backed generation or training was started, and PR #4 remains open/draft/unmerged.
+
+
+## SQLite hard-link path protection — 17 Dec 2026
+
+The follow-up filesystem review identified that tightening permissions on an
+existing SQLite path could also change permissions on another file if the path
+was a hard link. Database initialization now rejects existing regular files
+whose link count is not exactly one before changing permissions or opening
+SQLite. A regression test verifies that the linked original file's contents and
+mode remain unchanged. This does not eliminate path replacement races in
+operator-managed shared directories; existing parent-directory permissions
+remain an explicit deployment responsibility.
+
+Implementation commit: `24b996c3071f56ebbf63d87ba27f1df540c2a77e`.
+Regression test commit: `497e75782b452b523e5a2c2bb4f1df3ec17880dd`.
+CI validation is pending for the updated code head.
