@@ -140,11 +140,31 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
     if resamples < 1:
         raise ValueError("resamples must be positive")
     gold = {}
-    for context in prepared_rows:
-        source = context["source"]
-        context_index = context["context_index"]
-        for question_index, pair in enumerate(context["qa_pairs"]):
-            key = (context["split"], source, context_index, question_index)
+    for context_number, context in enumerate(prepared_rows, start=1):
+        if not isinstance(context, dict):
+            raise ValueError(f"prepared context {context_number}: expected an object")
+        split = context.get("split")
+        source = context.get("source")
+        context_index = context.get("context_index")
+        if not isinstance(split, str) or not split.strip():
+            raise ValueError(f"prepared context {context_number}: split must be non-empty text")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f"prepared context {context_number}: source must be non-empty text")
+        if (isinstance(context_index, bool) or not isinstance(context_index, int)
+                or context_index < 0):
+            raise ValueError(
+                f"prepared context {context_number}: context_index must be a non-negative integer"
+            )
+        pairs = context.get("qa_pairs")
+        if not isinstance(pairs, list):
+            raise ValueError(f"prepared context {context_number}: qa_pairs must be a list")
+        for question_index, pair in enumerate(pairs):
+            if not isinstance(pair, dict) or "answers" not in pair:
+                raise ValueError(
+                    f"prepared context {context_number} question {question_index + 1}: "
+                    "expected an object with answers"
+                )
+            key = (split, source, context_index, question_index)
             if key in gold:
                 raise ValueError(f"Duplicate prepared QA key: {key}")
             gold[key] = {
