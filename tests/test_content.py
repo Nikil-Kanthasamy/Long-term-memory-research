@@ -134,7 +134,7 @@ class ContentCreationTests(unittest.TestCase):
                 main()
         self.assertIn("--no-memory", output.getvalue())
         self.assertIn("by default", output.getvalue())
-        self.assertIn("sent to the configured Gemini provider", output.getvalue())
+        self.assertIn("sent to the configured Gemini provider", " ".join(output.getvalue().split()))
         self.assertIn("brief itself is still sent", output.getvalue())
         self.assertIn("Skip memory retrieval", output.getvalue())
         self.assertIn("short (700)", output.getvalue())
