@@ -291,3 +291,15 @@ remain an explicit deployment responsibility.
 Implementation commit: `24b996c3071f56ebbf63d87ba27f1df540c2a77e`.
 Regression test commit: `497e75782b452b523e5a2c2bb4f1df3ec17880dd`.
 CI validation is pending for the updated code head.
+
+
+### SQLite pathname chmod removal — 17 Dec 2026
+
+The store constructor previously repeated a pathname-based `chmod(0600)`
+after schema initialization. That was redundant because the database file
+permissions are established before SQLite opens the file through a verified
+file descriptor. The pathname-based chmod was removed to avoid following a
+directory entry that could have been replaced in a writable parent directory.
+
+Code commit: `93bc4ee97d1e13ed2bfb5a40436b946cfb931fba`.
+Exact-head CI was triggered; results are pending at this checkpoint.
