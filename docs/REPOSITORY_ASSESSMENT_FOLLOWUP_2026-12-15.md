@@ -504,3 +504,10 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - Added regression coverage for non-object rows and invalid condition values.
 - Validation at head `bb68f572f53167714477c6db9349ee25c332346f`: push and PR unit-test matrices passed on Python 3.11, 3.12, and 3.13. Optional TinyLM CPU runtime check was still running when this note was prepared.
 - No benchmark data was downloaded and no provider generation was run.
+
+
+### Prepared scoring-context shape validation — 17 Dec 2026
+
+- The scoring reader-scope boundary now rejects non-object prepared context rows and non-list `qa_pairs` values with row-specific `ValueError` messages rather than leaking `AttributeError`/conversion errors.
+- Added regression tests for both malformed shapes.
+- Validation at head `f4d24c5f778a033ae74f1dff2c06a3f6cf857180`: push and PR unit-test matrices passed on Python 3.11, 3.12, and 3.13. The optional TinyLM CPU runtime suite passed at preceding head `6e80585c8610dfc55ec5473e68f9cbfbf29e049e`; these scorer-only changes do not modify TinyLM code.
