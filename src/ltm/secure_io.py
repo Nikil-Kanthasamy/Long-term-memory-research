@@ -6,6 +6,18 @@ import tempfile
 from pathlib import Path
 
 
+def fsync_directory(path):
+    """Persist directory-entry changes after atomic artifact publication on POSIX."""
+    if os.name != "posix":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    descriptor = os.open(str(Path(path)), flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def validate_distinct_output_paths(inputs, outputs, overwrite=False):
     """Reject output aliases to inputs/each other and implicit replacement."""
     normalized_inputs = {
@@ -61,6 +73,7 @@ def write_private_text(path, text, overwrite=True):
             # Atomic no-clobber publication also rejects dangling symlinks.
             os.link(temporary, destination)
             temporary.unlink()
+        fsync_directory(destination.parent)
     except BaseException:
         try:
             os.close(descriptor)
@@ -132,12 +145,7 @@ def write_private_torch_checkpoint(value, path, overwrite=True):
         else:
             os.link(temporary, destination)
             os.unlink(temporary)
-        if os.name == "posix":
-            directory_fd = os.open(str(destination.parent), os.O_RDONLY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+        fsync_directory(destination.parent)
     except BaseException:
         if descriptor is not None:
             try:
