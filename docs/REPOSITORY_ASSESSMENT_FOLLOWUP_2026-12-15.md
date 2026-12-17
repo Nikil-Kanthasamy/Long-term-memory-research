@@ -481,3 +481,10 @@ Exact implementation/test head: `d835cd90cdb9b7053d9fc5c54d42d2e6a31463cf`.
 - [TinyLM optional runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49959703264): passed.
 
 This change only hardens invalid-input handling; it does not alter scoring, paired inference, or report values. No benchmark generation or training was run.
+
+
+## Aggregate score-report schema validation — 17 Dec 2026
+
+The comparator now validates that scorer primary and diagnostic metric names are supported string identifiers, distinct from one another, and that each condition's aggregate means are finite numeric values in the inclusive [0, 1] range. This prevents malformed report JSON from producing uncaught type errors, key errors, or meaningless deltas. Regression tests cover unsupported and non-string metric names, booleans, non-finite values, out-of-range values, and non-numeric means.
+
+Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validation is pending at the time of this documentation update; no pass status is claimed here. This is report input validation only and does not change scorer outputs or benchmark methodology.
