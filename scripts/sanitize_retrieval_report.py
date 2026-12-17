@@ -46,7 +46,7 @@ SAFE_ENUM_METADATA = {
     "artifact_type": {"aggregate-only-redacted", "retrieval-report", "evaluation-report"},
 }
 SAFE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{7,64}$")
-SAFE_PROTOCOL_PATTERN = re.compile(r"^v?[0-9]+(?:\\.[0-9]+){0,2}$")
+SAFE_PROTOCOL_PATTERN = re.compile(r"^v?[0-9]+(?:[.][0-9]+){0,2}$")
 SAFE_BOOLEAN_KEYS = {"complete", "verified", "partial", "is_aggregate"}
 SAFE_NUMERIC_KEYS = {
     "correct", "total", "exact_contains_accuracy", "mean_token_f1",
