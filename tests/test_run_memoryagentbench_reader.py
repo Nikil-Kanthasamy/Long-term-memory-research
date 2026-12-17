@@ -962,7 +962,17 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             store = MemoryStore(str(root / "extracted.sqlite3"))
             state_dir = root / "context"
             state_dir.mkdir()
-            (state_dir / "progress.json").write_text(
+            progress_path = state_dir / "progress.json"
+            progress_path.write_text(
+                json.dumps({"schema_version": True, "completed_chunks": [0],
+                            "events": [{"chunk_index": 0, "turn_id": 1, "memories_saved": 1}]}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "invalid schema"):
+                reader.replay_chunks_with_durable_extraction(
+                    store, "alice", chunks, state_dir
+                )
+            progress_path.write_text(
                 json.dumps({"schema_version": 1, "completed_chunks": [0],
                             "events": [{"chunk_index": 0, "turn_id": 1, "memories_saved": 1}]}),
                 encoding="utf-8",
