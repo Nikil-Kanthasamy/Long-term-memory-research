@@ -269,6 +269,22 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                         token_counter=lambda sentence: 1,
                     )
 
+    def test_chunker_requires_non_empty_text(self):
+        for invalid in ("", "  ", None, 7):
+            with self.subTest(text=invalid):
+                with self.assertRaisesRegex(ValueError, "text must be non-empty text"):
+                    chunk_text_into_sentences(
+                        invalid, sentence_splitter=lambda _: ["sentence"],
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_chunker_rejects_empty_sentence_sequence(self):
+        with self.assertRaisesRegex(ValueError, "returned no sentences"):
+            chunk_text_into_sentences(
+                "non-empty context", sentence_splitter=lambda _: [],
+                token_counter=lambda sentence: 1,
+            )
+
     def test_chunker_rejects_invalid_sentence_splitter_outputs(self):
         for invalid in ("", "  ", None, 7):
             with self.subTest(sentence=invalid):
@@ -279,7 +295,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                     )
 
     def test_chunker_rejects_invalid_token_counts(self):
-        for invalid in (True, -1, 1.5, "1"):
+        for invalid in (True, -1, 0, 1.5, "1"):
             with self.subTest(token_count=invalid):
                 with self.assertRaisesRegex(ValueError, "invalid count"):
                     chunk_text_into_sentences(
