@@ -56,6 +56,18 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     destination=output, manifest_path=manifest,
                 )
 
+    def test_resume_lock_rejects_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = root / "predictions.resume.json"
+            lock.write_bytes(b"\\xff")
+            with self.assertRaisesRegex(ValueError, "resume settings lock is unreadable"):
+                validate_or_write_resume_lock(
+                    lock, {"schema_version": 1}, resume=True,
+                    destination=root / "predictions.jsonl",
+                    manifest_path=root / "manifest.json",
+                )
+
     def test_partial_prediction_checkpoint_without_settings_lock_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -702,6 +714,17 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "model-a",
             )
 
+
+    def test_experiment_manifest_writer_rejects_invalid_utf8_on_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            path.write_bytes(b"\\xff")
+            with self.assertRaisesRegex(ValueError, "existing experiment manifest is unreadable"):
+                write_experiment_manifest(
+                    path,
+                    {"configuration": {"model": "model-a"}, "execution": {}},
+                    require_matching_configuration=True,
+                )
 
     def test_resume_manifest_validation_happens_without_rewriting_existing_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
