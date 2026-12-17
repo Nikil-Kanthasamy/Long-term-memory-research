@@ -511,3 +511,11 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - The scoring reader-scope boundary now rejects non-object prepared context rows and non-list `qa_pairs` values with row-specific `ValueError` messages rather than leaking `AttributeError`/conversion errors.
 - Added regression tests for both malformed shapes.
 - Validation at head `f4d24c5f778a033ae74f1dff2c06a3f6cf857180`: push and PR unit-test matrices passed on Python 3.11, 3.12, and 3.13. The optional TinyLM CPU runtime suite passed at preceding head `6e80585c8610dfc55ec5473e68f9cbfbf29e049e`; these scorer-only changes do not modify TinyLM code.
+
+
+### Strict prepared-row validation in direct scorer API — 17 Dec 2026
+
+- The scorer now validates prepared context rows before building gold QA keys: each context must be an object with non-empty string split/source, a non-negative integer context index (booleans rejected), and a list of QA pairs. Each QA pair must be an object containing `answers`.
+- This validation applies even when scoring is invoked without a reader manifest, not only through the manifest/scope path.
+- Added regression cases for scalar context rows, missing/non-list QA lists, boolean context indices, and non-object/missing-answer question rows.
+- Validation at head `b259aa9618a15c793dfac41a56ec4f09299330d7`: push and PR unit-test matrices passed on Python 3.11, 3.12, and 3.13. Optional TinyLM CPU runtime was still in progress when this note was prepared.
