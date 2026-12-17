@@ -71,6 +71,18 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be a JSON array"):
             prepare_rows({"not": "a list"}, "Accurate_Retrieval")
 
+    def test_prepare_rejects_missing_or_non_string_source_metadata(self):
+        for invalid in (None, 7, True, ["eventqa_demo"], {"source": "eventqa_demo"}, "  "):
+            malformed = row("eventqa_demo", "A. B.", ["Q1"], [["A1"]])
+            malformed["metadata"]["source"] = invalid
+            with self.subTest(source=invalid):
+                with self.assertRaisesRegex(ValueError, "metadata.source must be non-empty text"):
+                    prepare_rows(
+                        [malformed], "Accurate_Retrieval",
+                        sentence_splitter=lambda text: text.split(),
+                        token_counter=lambda sentence: 1,
+                    )
+
     def test_prepared_benchmark_output_uses_private_permissions(self):
         from unittest.mock import patch
         from prepare_memoryagentbench import main
