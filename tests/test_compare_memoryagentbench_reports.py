@@ -166,6 +166,12 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(IncompatibleReportsError, "metric metadata is unsupported"):
             compatibility_signature(report)
 
+    def test_non_string_scorer_metric_names_are_rejected(self):
+        report = make_report()
+        report["reproducibility"]["scorer"]["primary_metric"] = ["substring_exact_match"]
+        with self.assertRaisesRegex(IncompatibleReportsError, "metric metadata is unsupported"):
+            compatibility_signature(report)
+
     def test_invalid_aggregate_means_are_rejected(self):
         for value in (True, float("nan"), float("inf"), -0.1, 1.1, "0.5"):
             report = make_report()
