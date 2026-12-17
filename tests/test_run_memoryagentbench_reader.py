@@ -318,6 +318,44 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertNotIn("A private fact", serialized)
             self.assertEqual(len(summary["aggregate_sha256"]), 64)
 
+    def test_extraction_checkpoint_summary_rejects_invalid_or_reused_turn_ids(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 144, "chunks": ["First fact.", "Second fact."],
+            "qa_pairs": [{"qa_pair_id": "q-144", "question": "What happened?"}],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "extraction"
+            context_dir = reader.extraction_context_directory(root, prepared[0])
+            context_dir.mkdir(parents=True)
+            store_path = context_dir / "extracted.sqlite3"
+            store = MemoryStore(str(store_path))
+            turn_ids = [store.add_turn("private-user", value) for value in prepared[0]["chunks"]]
+            for value, turn_id in zip(prepared[0]["chunks"], turn_ids):
+                store.add_memory("private-user", value, source_turn_id=turn_id)
+            chunks_hash = reader.hashlib.sha256(
+                json.dumps(prepared[0]["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            state = {
+                "schema_version": 1, "chunks_sha256": chunks_hash,
+                "store_sha256": reader.sha256_file(store_path),
+                "completed_chunks": [0, 1],
+                "events": [
+                    {"chunk_index": 0, "turn_id": turn_ids[0], "memories_saved": 1},
+                    {"chunk_index": 1, "turn_id": turn_ids[1], "memories_saved": 1},
+                ],
+            }
+            progress_path = context_dir / "progress.json"
+            state["events"][0]["turn_id"] = 0
+            progress_path.write_text(json.dumps(state), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid event"):
+                reader.build_extraction_checkpoint_summary(prepared, root, 1)
+            state["events"][0]["turn_id"] = turn_ids[0]
+            state["events"][1]["turn_id"] = turn_ids[0]
+            progress_path.write_text(json.dumps(state), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "out of chronological order"):
+                reader.build_extraction_checkpoint_summary(prepared, root, 1)
+
     def test_extraction_checkpoint_summary_rejects_incomplete_or_tampered_state(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
