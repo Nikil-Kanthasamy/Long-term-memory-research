@@ -242,6 +242,17 @@ def _load_paired_scores(report, path):
         or artifact.get("artifact_type") != "memoryagentbench-paired-question-scores"
     ):
         raise IncompatibleReportsError("unsupported paired-score artifact schema")
+    questions_scored = artifact.get("questions_scored")
+    contexts_scored = artifact.get("contexts_scored")
+    if (
+        isinstance(questions_scored, bool) or not isinstance(questions_scored, int)
+        or questions_scored < 1
+        or isinstance(contexts_scored, bool) or not isinstance(contexts_scored, int)
+        or contexts_scored < 1
+    ):
+        raise IncompatibleReportsError(
+            "paired-score artifact must contain positive integer question and context counts"
+        )
     scores = artifact.get("scores")
     conditions = artifact.get("conditions")
     if not isinstance(scores, dict) or not isinstance(conditions, list):
