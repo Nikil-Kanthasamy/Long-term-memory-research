@@ -423,11 +423,17 @@ def apply_reader_scope(prepared_rows, reader_manifest):
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise ValueError(f"reader manifest has invalid {name}")
     scoped = []
-    for context in prepared_rows[:max_contexts]:
-        copy = dict(context)
+    for context_index, context in enumerate(prepared_rows[:max_contexts]):
+        if not isinstance(context, dict):
+            raise ValueError(
+                f"prepared context {context_index}: expected an object"
+            )
         pairs = context.get("qa_pairs")
         if not isinstance(pairs, list):
-            raise ValueError("prepared context qa_pairs must be a list")
+            raise ValueError(
+                f"prepared context {context_index}: qa_pairs must be a list"
+            )
+        copy = dict(context)
         copy["qa_pairs"] = pairs[:limit_per_context]
         scoped.append(copy)
     return scoped
