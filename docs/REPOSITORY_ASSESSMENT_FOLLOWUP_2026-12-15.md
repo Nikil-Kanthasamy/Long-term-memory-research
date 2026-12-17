@@ -302,4 +302,7 @@ file descriptor. The pathname-based chmod was removed to avoid following a
 directory entry that could have been replaced in a writable parent directory.
 
 Code commit: `93bc4ee97d1e13ed2bfb5a40436b946cfb931fba`.
-Exact-head CI was triggered; results are pending at this checkpoint.
+Exact-head validation for code head `93bc4ee97d1e13ed2bfb5a40436b946cfb931fba`:
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949404508): passed on Python 3.11, 3.12, and 3.13.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949414793): passed.
+- PR-triggered standard CI was still running when this checkpoint was prepared.
