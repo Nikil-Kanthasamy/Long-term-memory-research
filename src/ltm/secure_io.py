@@ -109,6 +109,7 @@ def write_private_text_chunks(path, chunks, overwrite=True):
             # Atomic no-clobber publication also rejects dangling symlinks.
             os.link(temporary, destination)
             temporary.unlink()
+        fsync_directory(destination.parent)
     except BaseException:
         try:
             os.close(descriptor)
