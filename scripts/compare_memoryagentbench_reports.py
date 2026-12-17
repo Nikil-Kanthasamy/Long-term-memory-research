@@ -109,6 +109,26 @@ def compatibility_signature(report, compare_bootstrap=True):
         _required(inputs, field, "input provenance")
     for field in ("sha256", "protocol", "normalization", "answer_parser", "primary_metric", "diagnostic_metric"):
         _required(scorer, field, "scorer provenance")
+    primary_metric = scorer["primary_metric"]
+    diagnostic_metric = scorer["diagnostic_metric"]
+    supported_metrics = {"substring_exact_match", "exact_match"}
+    if (
+        primary_metric not in supported_metrics
+        or diagnostic_metric not in supported_metrics
+        or primary_metric == diagnostic_metric
+    ):
+        raise IncompatibleReportsError("scorer primary/diagnostic metric metadata is unsupported")
+    for condition, metrics in report.get("conditions", {}).items():
+        for metric in (primary_metric, diagnostic_metric):
+            aggregate = metrics.get(metric) if isinstance(metrics, dict) else None
+            mean = aggregate.get("mean") if isinstance(aggregate, dict) else None
+            if (
+                isinstance(mean, bool) or not isinstance(mean, (int, float))
+                or not math.isfinite(mean) or not 0 <= mean <= 1
+            ):
+                raise IncompatibleReportsError(
+                    f"condition {condition!r} aggregate {metric!r} mean must be finite and between 0 and 1"
+                )
     scorer_sha256 = scorer["sha256"]
     if (
         not isinstance(scorer_sha256, str) or len(scorer_sha256) != 64
