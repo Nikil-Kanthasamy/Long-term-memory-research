@@ -88,7 +88,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         }]
         for invalid in (True, 0, -1, 1.5, "10", None):
             with self.subTest(resamples=invalid):
-                with self.assertRaisesRegex(ValueError, "resamples must be a positive integer"):
+                with self.assertRaisesRegex(ValueError, "resamples must be positive"):
                     score(prepared, [], resamples=invalid)
         for invalid in (True, 1.5, "10", None):
             with self.subTest(seed=invalid):
