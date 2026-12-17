@@ -406,4 +406,9 @@ No benchmark generation or provider calls were run.
 
 The specialized paired-report comparison writer used private temporary files and atomic rename/hard-link publication but did not sync the destination directory. It now calls the shared `fsync_directory` helper after publication. Added a regression test verifying the sync follows publication. This closes the remaining custom report-writer gap found in the current changed-file sweep; the shared private writers, SQLite backup/restore, scorer report, and reader checkpoint/manifest writers have corresponding directory-sync handling. POSIX-only guarantee; non-POSIX remains a no-op.
 
-Implementation/test head: `ed4b484bb53dc5e10ca819e8fc67a2204abd9299`. CI pending. No benchmark generation or provider calls were run.
+Implementation/test head: `93b178cb0fc7bfedd8667b6dfb505aa9147a8ab8` (writer implementation `78343a2ff7cb7be251221350d41a9c7f9745c36c`; regression test import corrected after the first CI run exposed a missing `os` import).
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954835444): passed; 627 tests on Python 3.11, 3.12, and 3.13 (69 optional skips per version).
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954841025): passed; same three Python versions and test counts.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954840771): passed; 16 tests.
+
+No benchmark generation or provider calls were run.
