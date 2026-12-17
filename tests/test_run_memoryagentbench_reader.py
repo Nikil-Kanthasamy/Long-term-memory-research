@@ -1165,6 +1165,27 @@ except RuntimeError:
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
             self.assertTrue(path.exists())
 
+    def test_run_lock_closes_descriptor_when_unlock_fails(self):
+        import fcntl
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "predictions.jsonl.run.lock"
+            original_close = os.close
+            closed = []
+
+            def record_close(descriptor):
+                closed.append(descriptor)
+                original_close(descriptor)
+
+            with patch("fcntl.flock", side_effect=[None, OSError("unlock failed")]):
+                with patch.object(reader.os, "close", side_effect=record_close):
+                    with self.assertRaisesRegex(OSError, "unlock failed"):
+                        with reader.exclusive_run_lock(path):
+                            pass
+            self.assertEqual(len(closed), 1)
+            with self.assertRaises(OSError):
+                os.fstat(closed[0])
+
     def test_reader_run_locks_cover_shared_manifest_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             output_one = Path(tmp) / "first.jsonl"
