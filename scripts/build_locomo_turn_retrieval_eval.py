@@ -74,9 +74,12 @@ def build_locomo_cases(dataset):
         if sample_id in seen_sample_ids:
             raise ValueError(f"LoCoMo row {row_number}: duplicate sample_id {sample_id!r}")
         seen_sample_ids.add(sample_id)
+        qa_rows = sample.get("qa", [])
+        if not isinstance(qa_rows, list):
+            raise ValueError(f"LoCoMo row {row_number}: qa must be a list")
         conversation = sample.get("conversation")
         if not isinstance(conversation, dict):
-            counts["invalid_conversation"] += len(sample.get("qa") or [])
+            counts["invalid_conversation"] += len(qa_rows)
             continue
 
         session_entries = []
@@ -147,10 +150,10 @@ def build_locomo_cases(dataset):
                 })
         turn_ids = {turn["turn_id"] for turn in turns}
         if not turns:
-            counts["conversation_without_turns"] += len(sample.get("qa") or [])
+            counts["conversation_without_turns"] += len(qa_rows)
             continue
 
-        for qa_index, qa in enumerate(sample.get("qa") or []):
+        for qa_index, qa in enumerate(qa_rows):
             if not isinstance(qa, dict):
                 counts["invalid_qa"] += 1
                 continue
