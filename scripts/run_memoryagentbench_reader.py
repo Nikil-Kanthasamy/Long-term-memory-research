@@ -1055,20 +1055,27 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
         if not isinstance(events, list) or len(events) != len(completed):
             raise ValueError(f"extraction progress events do not match completed chunks: {progress_path}")
         event_indices = []
+        event_turn_ids = []
         for event in events:
             if (
                 not isinstance(event, dict)
                 or isinstance(event.get("chunk_index"), bool)
                 or not isinstance(event.get("chunk_index"), int)
-                or not isinstance(event.get("turn_id"), int)
                 or isinstance(event.get("turn_id"), bool)
-                or not isinstance(event.get("memories_saved"), int)
+                or not isinstance(event.get("turn_id"), int)
+                or event["turn_id"] < 1
                 or isinstance(event.get("memories_saved"), bool)
+                or not isinstance(event.get("memories_saved"), int)
                 or event["memories_saved"] < 0
             ):
                 raise ValueError(f"extraction progress contains an invalid event: {progress_path}")
             event_indices.append(event["chunk_index"])
-        if event_indices != sorted(completed) or len(set(event_indices)) != len(event_indices):
+            event_turn_ids.append(event["turn_id"])
+        if (
+            event_indices != sorted(completed)
+            or len(set(event_indices)) != len(event_indices)
+            or len(set(event_turn_ids)) != len(event_turn_ids)
+        ):
             raise ValueError(f"extraction progress events are out of chronological order: {progress_path}")
         if not store_path.is_file():
             raise ValueError(f"extraction SQLite store is missing: {store_path}")
