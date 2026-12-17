@@ -96,6 +96,8 @@ def _prepare_private_database_path(path):
                 raise ValueError("SQLite database path must be a regular file")
             if metadata.st_uid != os.getuid():
                 raise PermissionError("SQLite database must be owned by the current user")
+            if metadata.st_nlink != 1:
+                raise ValueError("SQLite database must not have multiple hard links")
             os.fchmod(descriptor, 0o600)
         finally:
             os.close(descriptor)
