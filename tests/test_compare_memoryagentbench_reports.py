@@ -140,6 +140,26 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                             main()
                     self.assertEqual(output.read_text(encoding="utf-8"), before)
 
+    def test_malformed_condition_coverage_metadata_raises_domain_error(self):
+        malformed_reports = []
+
+        report = make_report()
+        report["conditions"]["oracle"] = []
+        malformed_reports.append(report)
+
+        report = make_report()
+        report["conditions"]["oracle"]["by_source"]["eventqa_full"] = []
+        malformed_reports.append(report)
+
+        report = make_report()
+        report["conditions"]["oracle"]["by_split"] = []
+        malformed_reports.append(report)
+
+        for report in malformed_reports:
+            with self.subTest(report=report):
+                with self.assertRaises(IncompatibleReportsError):
+                    compatibility_signature(report)
+
     def test_matching_complete_reports_compare_with_descriptive_deltas(self):
         left = make_report()
         right = copy.deepcopy(left)
