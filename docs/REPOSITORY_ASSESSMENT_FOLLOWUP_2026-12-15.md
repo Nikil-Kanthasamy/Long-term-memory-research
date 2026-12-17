@@ -536,3 +536,5 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - The first metadata-test run revealed two incorrect test expectations (null optional metadata and the retained QA-pair ID); these were corrected. The full Python 3.11, 3.12, and 3.13 unit-test matrix passed at head `4fcbf1fea286f17b492bb0fcec92ecec2105472e`.
 - The provenance preflight change and its regression test passed the full unit-test matrix at head `93fe1b9d910b23ca1de6839033dc8b4a37712bbc`; TinyLM optional CPU runtime tests also passed at that head.
 - No benchmark dataset was downloaded and no provider-backed generation was run.
+
+- The preparation chunker now rejects non-integer, boolean, zero, and negative `chunk_size` values at its public function boundary. Regression tests cover these malformed inputs; the full Python 3.11, 3.12, and 3.13 unit-test matrix passed at head `504147b1fe2d35f0e6a1c3ff8e72f7b7723dd502`.
