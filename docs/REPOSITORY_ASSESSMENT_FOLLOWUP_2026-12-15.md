@@ -305,4 +305,18 @@ Code commit: `93bc4ee97d1e13ed2bfb5a40436b946cfb931fba`.
 Exact-head validation for code head `93bc4ee97d1e13ed2bfb5a40436b946cfb931fba`:
 - [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949404508): passed on Python 3.11, 3.12, and 3.13.
 - [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949414793): passed.
-- PR-triggered standard CI was still running when this checkpoint was prepared.
+- PR-triggered standard CI also passed on Python 3.11, 3.12, and 3.13: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949414352.
+
+
+## Backup/restore and artifact-publication boundary review — 17 Dec 2026
+
+The backup and restore paths were rechecked for destination aliasing, final-component symlink handling, no-clobber publication, snapshot integrity/schema validation, and POSIX output mode. Existing tests cover backup/restore round trips, legacy migration, invalid snapshots preserving destinations, explicit overwrite, dangling symlinks, symlink-target preservation, and owner-only artifact modes. The backup and restore files are created through `NamedTemporaryFile` (normally mode `0600`) and are atomically published by replace or no-clobber hard link.
+
+A residual local-filesystem boundary remains: the temporary snapshot pathname is closed and later reopened by SQLite, and shared artifact writers publish by temporary pathname after writing. If an existing destination parent is writable by another local principal, that principal may be able to race temporary pathnames or publication. The project does not claim race-free operation in attacker-writable parent directories; operators must keep database, backup, restore, and private artifact parent directories owner-controlled. This is separate from the already documented limitation that existing parent-directory permissions are not changed automatically. No code change was made in this review because fully defending an attacker-controlled parent namespace requires directory-descriptor-relative creation and publication across the affected writers, not merely another pathname check.
+
+Live branch head at this checkpoint: `f7ebc0d01f481cf0622b447bdb615eaa55213e61`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949553935): passed; Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949561340): passed; Python 3.11, 3.12, and 3.13.
+- [CPU-PyTorch runtime CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49949561438): passed.
+
+The latest docs-only head therefore has completed CI; the earlier statement that no workflow runs were reported is superseded. PR #4 remains open, draft, and unmerged. No independent review, license decision, source-rights review, deployment security sign-off, or deletion/retention operations approval is implied by these green workflows.
