@@ -1166,6 +1166,8 @@ except RuntimeError:
             self.assertTrue(path.exists())
 
     def test_run_lock_closes_descriptor_when_unlock_fails(self):
+        if os.name != "posix":
+            self.skipTest("POSIX flock cleanup test")
         import fcntl
 
         with tempfile.TemporaryDirectory() as tmp:
