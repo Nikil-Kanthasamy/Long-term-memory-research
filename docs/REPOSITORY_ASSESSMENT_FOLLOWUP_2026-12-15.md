@@ -344,3 +344,10 @@ Implementation/test head: `a0cf8ec8039bcb38b6b06048bb358ea6dc62cb54`.
 - [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951466077): passed; 43 targeted runtime tests.
 
 An earlier intermediate test commit failed only because the new subprocess regression omitted its `subprocess` import; the import was added and all three exact-head workflows above passed on the corrected implementation/test head. No benchmark generation, paid provider calls, or full training were run.
+
+
+### Shared-manifest concurrency boundary — 17 Dec 2026
+
+Extended the reader's lock set to cover both the prediction output and experiment manifest paths. This closes the cross-invocation case where two distinct prediction outputs could be configured with the same custom manifest path: locking only the output would not serialize their final manifest publication. Both lock paths are acquired in stable sorted order to avoid lock-order deadlocks, and the existing output lock still protects shared checkpoint/journal state. Added a regression test that holds one output plus a manifest lock and verifies a second output cannot acquire that shared manifest lock.
+
+Exact-head CI verification pending. No provider-backed generation or paid calls were run.
