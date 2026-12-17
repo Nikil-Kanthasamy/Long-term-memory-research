@@ -39,10 +39,27 @@ def _coverage_signature(report):
         raise IncompatibleReportsError("report has no condition metrics")
     signatures = {}
     for name, metrics in conditions.items():
+        if not isinstance(metrics, dict):
+            raise IncompatibleReportsError(
+                f"condition {name!r} metrics must be a JSON object"
+            )
         by_source = metrics.get("by_source")
+        by_split = metrics.get("by_split")
         if not isinstance(by_source, dict) or not by_source:
             raise IncompatibleReportsError(
                 f"condition {name!r} has no per-source coverage metadata"
+            )
+        if not isinstance(by_split, dict) or not by_split:
+            raise IncompatibleReportsError(
+                f"condition {name!r} has no per-split coverage metadata"
+            )
+        if any(not isinstance(values, dict) for values in by_source.values()):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-source coverage entries must be JSON objects"
+            )
+        if any(not isinstance(values, dict) for values in by_split.values()):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-split coverage entries must be JSON objects"
             )
         signatures[name] = {
             "questions": metrics.get("questions"),
