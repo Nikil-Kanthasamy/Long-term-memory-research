@@ -1164,6 +1164,32 @@ def load_prepared_manifest(prepared_path):
     return manifest, manifest_path
 
 
+
+def validate_prepared_manifest_counts(manifest, prepared_rows):
+    """Require prepared artifact counts to agree with the manifest."""
+    if not isinstance(manifest, dict):
+        raise ValueError("prepared dataset manifest must be a JSON object")
+    for field in ("prepared_contexts", "prepared_questions", "exported_rows"):
+        value = manifest.get(field)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    if not isinstance(prepared_rows, list):
+        raise ValueError("prepared JSONL rows must be a list")
+    questions = 0
+    for index, row in enumerate(prepared_rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"prepared JSONL row {index} must be an object")
+        qa_pairs = row.get("qa_pairs")
+        if not isinstance(qa_pairs, list):
+            raise ValueError(f"prepared JSONL row {index} qa_pairs must be a list")
+        questions += len(qa_pairs)
+    if manifest["prepared_contexts"] != len(prepared_rows):
+        raise ValueError("prepared context count does not match its provenance manifest")
+    if manifest["prepared_questions"] != questions:
+        raise ValueError("prepared question count does not match its provenance manifest")
+
+
+
 def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
                               args, plan, resumed, model):
     """Build a text-free, secret-free record of the completed experiment."""
@@ -1503,8 +1529,9 @@ def main():
            args.max_total_requests) < 1:
         parser.error("top-k, limits, token budget, and request cap must be positive")
 
-    load_prepared_manifest(args.prepared)
+    prepared_manifest, _prepared_manifest_path = load_prepared_manifest(args.prepared)
     prepared = load_jsonl(args.prepared)
+    validate_prepared_manifest_counts(prepared_manifest, prepared)
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     extraction_state_dir = Path(str(destination) + ".extraction")
