@@ -327,6 +327,10 @@ def main():
     if len(source_rows) != export_manifest["exported_rows"]:
         raise ValueError("export manifest row count does not match source JSONL")
     records = prepare_rows(source_rows, args.split, args.chunk_size)
+    # Resolve tokenizer/resource provenance before publishing either artifact.
+    # Otherwise a missing package or unavailable NLTK resource could leave a
+    # prepared JSONL without the manifest required to trust it.
+    chunking = chunking_provenance(args.chunk_size)
     write_private_text_chunks(
         destination,
         (json.dumps(record, ensure_ascii=False) + "\n" for record in records),
@@ -343,7 +347,7 @@ def main():
         "preparation_script_sha256": sha256_file(__file__),
         "prepared_jsonl_sha256": sha256_file(destination),
         "chunk_size": args.chunk_size,
-        "chunking": chunking_provenance(args.chunk_size),
+        "chunking": chunking,
         "exported_rows": len(source_rows),
         "prepared_contexts": len(records),
         "prepared_questions": sum(len(record["qa_pairs"]) for record in records),
