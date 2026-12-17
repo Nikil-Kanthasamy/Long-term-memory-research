@@ -142,6 +142,37 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             manifest = json.loads(Path(str(destination) + ".manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["chunking"]["algorithm"], "memoryagentbench-sentence-boundary-v1")
 
+    def test_chunking_provenance_failure_does_not_publish_partial_output(self):
+        from unittest.mock import patch
+        from prepare_memoryagentbench import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            destination = Path(directory) / "prepared.jsonl"
+            source.write_text("{}\\n", encoding="utf-8")
+            source_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned-revision",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }
+            Path(str(source) + ".manifest.json").write_text(
+                json.dumps(source_manifest), encoding="utf-8"
+            )
+            with patch("prepare_memoryagentbench.prepare_rows", return_value=[]), \\
+                 patch("prepare_memoryagentbench.chunking_provenance", side_effect=SystemExit("tokenizer unavailable")), \\
+                 patch("sys.argv", [
+                     "prepare_memoryagentbench.py", str(source),
+                     "--split", "Accurate_Retrieval", "--output", str(destination),
+                 ]):
+                with self.assertRaisesRegex(SystemExit, "tokenizer unavailable"):
+                    main()
+            self.assertFalse(destination.exists())
+            self.assertFalse(Path(str(destination) + ".manifest.json").exists())
+
     def test_read_jsonl_rejects_invalid_utf8(self):
         from prepare_memoryagentbench import read_jsonl
         with tempfile.TemporaryDirectory() as directory:
