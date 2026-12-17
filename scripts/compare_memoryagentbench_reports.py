@@ -113,8 +113,8 @@ def compatibility_signature(report, compare_bootstrap=True):
     diagnostic_metric = scorer["diagnostic_metric"]
     supported_metrics = {"substring_exact_match", "exact_match"}
     if (
-        primary_metric not in supported_metrics
-        or diagnostic_metric not in supported_metrics
+        not isinstance(primary_metric, str) or primary_metric not in supported_metrics
+        or not isinstance(diagnostic_metric, str) or diagnostic_metric not in supported_metrics
         or primary_metric == diagnostic_metric
     ):
         raise IncompatibleReportsError("scorer primary/diagnostic metric metadata is unsupported")
