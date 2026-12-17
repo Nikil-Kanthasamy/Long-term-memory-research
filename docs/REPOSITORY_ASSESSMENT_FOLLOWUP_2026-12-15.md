@@ -433,3 +433,15 @@ A read-only check of the current PR and repository governance endpoints found no
 - This protects the output-root symlink case; operators should still use a trusted, access-controlled parent directory and avoid concurrent writers to the same evaluation output.
 - Source commit: `13a8c382c93c85b950462340396c1922256c68f3`; regression-test commit: `55686e4d4ad50ca8a6c663cdab46220543c16461`. Exact-head CI is pending; do not treat this remediation as validated until standard push/PR and applicable optional-runtime workflows complete.
 - Content-evaluation artifacts include raw drafts, reviewer-facing copies and briefs, pre-review drafts, a condition/provenance manifest, ratings/adjudication templates, and aggregate summary. Overwrite cleanup removes only the runner's enumerated owned paths; it is not a secure-erasure guarantee and does not remove separately copied reviewer packets, exported ratings, backups, filesystem snapshots, or synced copies.
+
+
+
+### Content-evaluation output-root symlink boundary — exact-head verification
+
+The earlier note's pending-CI status is superseded: all three applicable workflows completed successfully on exact PR head `e434866cc026e2005eb8faeac1af78e7bfb622f8`.
+
+- [Push tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958000977): passed on Python 3.11, 3.12, and 3.13.
+- [PR tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958008117): passed on Python 3.11, 3.12, and 3.13.
+- [TinyLM optional runtime tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958008104): passed.
+
+The output-root symlink regression is therefore included in a passing exact-head test matrix. This validation does not change the stated trusted-parent-directory or concurrent-writer limitations. No benchmark generation, provider calls, or training were run.
