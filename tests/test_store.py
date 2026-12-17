@@ -43,6 +43,23 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore(str(link))
         self.assertTrue(link.is_symlink())
 
+    def test_database_path_rejects_multiple_hard_links_without_chmod(self):
+        if os.name != "posix":
+            self.skipTest("POSIX hard-link metadata is unavailable")
+        original = Path(self.tmp.name) / "original-data.txt"
+        original.write_text("preserve this file", encoding="utf-8")
+        os.chmod(original, 0o644)
+        database_alias = Path(self.tmp.name) / "memory.sqlite3"
+        try:
+            os.link(original, database_alias)
+        except OSError as exc:
+            self.skipTest(f"hard links unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "multiple hard links"):
+            MemoryStore(str(database_alias))
+        self.assertEqual(original.read_text(encoding="utf-8"), "preserve this file")
+        self.assertEqual(stat.S_IMODE(original.stat().st_mode), 0o644)
+        self.assertEqual(original.stat().st_nlink, 2)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
