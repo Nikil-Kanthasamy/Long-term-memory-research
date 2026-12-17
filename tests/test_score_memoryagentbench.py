@@ -429,7 +429,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                     "prediction_rows": True
                 }
             }), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "unsupported schema|missing configuration"):
+            with self.assertRaisesRegex(ValueError, "prediction row count"):
                 validate_reader_manifest(manifest, prepared, predictions)
 
     def test_reader_manifest_rejects_changed_prediction_file(self):
