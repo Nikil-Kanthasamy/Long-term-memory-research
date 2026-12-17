@@ -356,3 +356,18 @@ Implementation/test head: `41c58e5f3cff7990c0f51b3025d4441582b0e6f3`.
 - [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951926086): passed; 43 targeted runtime tests.
 
 No provider-backed generation or paid calls were run.
+
+
+### Directory-entry durability after atomic publication — 17 Dec 2026
+
+A focused durability review found that the shared private text/JSON/chunk writers and SQLite backup/restore publication used file-level `fsync` followed by atomic rename or hard-link publication, but did not sync the containing directory entry. The TinyLM checkpoint writer already did so. Under filesystems that require it, a sudden power loss after a successful rename/link could therefore lose the directory-entry update even though file contents had been flushed.
+
+Added a shared POSIX `fsync_directory` helper and applied it after publication in:
+- private text and streaming text-chunk writers (JSON inherits the text writer);
+- private PyTorch checkpoint writer (centralized its existing directory sync);
+- SQLite backup and restore publication;
+- MemoryAgentBench scoring JSON report writer.
+
+The MemoryAgentBench reader's dedicated checkpoint and journal writers already sync the containing directory (best-effort on filesystems that reject directory fsync), so they were left unchanged. Added focused tests for the text/chunk writers, SQLite backup/restore, and scoring report writer. On non-POSIX platforms the helper is a no-op; this makes no claim of equivalent directory-fsync semantics on Windows. Owner-controlled artifact parent directories remain an operator requirement.
+
+Implementation/test commits currently on the branch: pending exact-head CI verification. No benchmark generation, paid provider calls, or full training were run.
