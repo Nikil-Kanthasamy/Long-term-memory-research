@@ -153,6 +153,19 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
 
+    def test_cli_rejects_invalid_utf8_without_traceback_or_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "invalid.json"
+            destination = Path(directory) / "sanitized.json"
+            source.write_bytes(b'{"metrics": {"recall": 0.5}}\\xff')
+            with patch("sys.argv", [
+                "sanitize_retrieval_report", "--input", str(source),
+                "--output", str(destination),
+            ]):
+                with self.assertRaises(SystemExit) as raised:
+                    main()
+            self.assertEqual(raised.exception.code, 2)
+            self.assertFalse(destination.exists())
     def test_top_level_record_array_is_redacted_wholesale(self):
         safe = sanitize_document([
             {"case_id": "private-case", "question": "private question"},
