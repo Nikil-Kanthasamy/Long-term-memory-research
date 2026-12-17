@@ -11,6 +11,7 @@ from compare_memoryagentbench_reports import (
     IncompatibleReportsError, compatibility_signature, compare_reports,
     compare_paired_score_artifacts, main, write_json_atomic,
 )
+import compare_memoryagentbench_reports as comparison
 
 
 def make_report():
@@ -87,6 +88,29 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 write_json_atomic(path, {"replace": True}, overwrite=False)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"keep": True})
+
+    def test_comparison_writer_fsyncs_parent_directory_after_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "comparison.json"
+            events = []
+            real_replace = os.replace
+
+            def record_replace(source, destination):
+                events.append("replace")
+                return real_replace(source, destination)
+
+            with patch(
+                "compare_memoryagentbench_reports.os.replace",
+                side_effect=record_replace,
+            ):
+                with patch(
+                    "compare_memoryagentbench_reports.fsync_directory",
+                    side_effect=lambda parent: events.append(("fsync_directory", Path(parent))),
+                ):
+                    write_json_atomic(path, {"complete": True}, overwrite=True)
+
+            self.assertEqual(events, ["replace", ("fsync_directory", path.parent)])
+            self.assertTrue(path.is_file())
 
     def test_comparison_output_cannot_overwrite_report_or_paired_sidecar(self):
         with tempfile.TemporaryDirectory() as directory:
