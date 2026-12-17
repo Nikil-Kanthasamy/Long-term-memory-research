@@ -99,6 +99,21 @@ def _read_jsonl(path):
     return rows
 
 
+def _prediction_condition_counts(rows):
+    """Validate JSONL prediction row shapes and count their condition labels."""
+    counts = {}
+    for row_number, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"prediction row {row_number}: expected an object")
+        condition = row.get("condition", "unknown")
+        if not isinstance(condition, str) or not condition.strip():
+            raise ValueError(
+                f"prediction row {row_number}: condition must be a non-empty string"
+            )
+        counts[condition] = counts.get(condition, 0) + 1
+    return counts
+
+
 def _percentile(sorted_values, probability):
     index = min(len(sorted_values) - 1, int(probability * len(sorted_values)))
     return sorted_values[index]
@@ -472,10 +487,7 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     if execution.get("prediction_output_sha256") != prediction_hash:
         raise ValueError("reader manifest prediction-output hash does not match scoring input")
     rows = _read_jsonl(predictions_path)
-    counts = {}
-    for row in rows:
-        condition = row.get("condition", "unknown")
-        counts[condition] = counts.get(condition, 0) + 1
+    counts = _prediction_condition_counts(rows)
     if prediction_rows != len(rows):
         raise ValueError("reader manifest prediction row count does not match scoring input")
     if execution.get("prediction_rows_by_condition") != counts:
