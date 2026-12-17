@@ -1484,7 +1484,7 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
         named["in-progress resume lock"] = Path(resume_lock_path).resolve()
     if run_lock_paths is not None:
         for index, lock_path in enumerate(run_lock_paths):
-            named[f"exclusive run lock {index + 1}"] = Path(lock_path).resolve()
+            named[f"exclusive run lock {index + 1}"] = Path(str(Path(lock_path)) + ".run.lock").resolve()
     paths = list(named.items())
     for index, (left_name, left_path) in enumerate(paths):
         for right_name, right_path in paths[index + 1:]:
