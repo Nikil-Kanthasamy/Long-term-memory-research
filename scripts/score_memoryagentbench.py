@@ -137,6 +137,10 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
 
 
 def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None, overwrite=True):
+    if not isinstance(allow_partial, bool):
+        raise ValueError("allow_partial must be a boolean")
+    if not isinstance(overwrite, bool):
+        raise ValueError("overwrite must be a boolean")
     if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 1:
         raise ValueError("resamples must be positive (a positive integer)")
     if isinstance(seed, bool) or not isinstance(seed, int):
