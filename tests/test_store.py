@@ -686,6 +686,20 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertFalse(self.store.delete_turn("bob", turn_id))
         self.assertEqual(len(self.store.search_turns("alice", "private")), 1)
 
+    @unittest.skipUnless(os.name == "posix", "directory fsync is POSIX-specific")
+    def test_backup_and_restore_fsync_publication_directory(self):
+        from unittest.mock import patch
+        store = MemoryStore(str(Path(self.tmp.name) / "source.sqlite3"))
+        store.add_memory("alice", "snapshot")
+        backup = Path(self.tmp.name) / "backup.sqlite3"
+        with patch("src.ltm.store.fsync_directory") as sync_directory:
+            store.backup(backup)
+            sync_directory.assert_called_once_with(backup.parent)
+        restored = Path(self.tmp.name) / "restored.sqlite3"
+        with patch("src.ltm.store.fsync_directory") as sync_directory:
+            MemoryStore.restore_from_backup(backup, restored)
+            sync_directory.assert_called_once_with(restored.parent)
+
     def test_backup_and_restore_preserve_consistent_database_snapshot(self):
         turn_id = self.store.add_turn("alice", "I use SQLite")
         memory_id = self.store.add_memory(
