@@ -81,6 +81,20 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     score(rows, [], resamples=10)
 
+    def test_bootstrap_arguments_require_integer_values(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        for invalid in (True, 0, -1, 1.5, "10", None):
+            with self.subTest(resamples=invalid):
+                with self.assertRaisesRegex(ValueError, "resamples must be a positive integer"):
+                    score(prepared, [], resamples=invalid)
+        for invalid in (True, 1.5, "10", None):
+            with self.subTest(seed=invalid):
+                with self.assertRaisesRegex(ValueError, "seed must be an integer"):
+                    score(prepared, [], seed=invalid, resamples=10)
+
     def test_empty_prepared_benchmark_is_not_reported_as_complete(self):
         with self.assertRaisesRegex(ValueError, "contains no questions"):
             score([], [], resamples=10)
