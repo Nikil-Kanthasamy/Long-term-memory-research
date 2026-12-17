@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import tempfile
 import sys
 from pathlib import Path
@@ -44,8 +45,29 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
     published_destination_identity = None
     try:
         downloader(url, temporary)
-        digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
-        size = temporary.stat().st_size
+        # Validate and fingerprint through one open descriptor, then flush the
+        # downloaded bytes before the hard-link makes the dataset visible.
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(temporary, flags)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+                raise ValueError("downloaded dataset must be a regular, singly-linked file")
+            if os.name == "posix" and metadata.st_uid != os.getuid():
+                raise PermissionError("downloaded dataset must be owned by the current user")
+            digest_builder = hashlib.sha256()
+            size = 0
+            with os.fdopen(descriptor, "rb") as handle:
+                descriptor = None
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest_builder.update(chunk)
+                    size += len(chunk)
+                if os.name == "posix":
+                    os.fsync(handle.fileno())
+            digest = digest_builder.hexdigest()
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
         # Hard-link publication is atomic and refuses a path created after preflight.
         os.link(temporary, destination)
         published_stat = os.stat(temporary, follow_symlinks=False)
