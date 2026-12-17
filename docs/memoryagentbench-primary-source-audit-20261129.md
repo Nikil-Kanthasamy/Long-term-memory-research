@@ -83,3 +83,8 @@ The manifest hash still provides integrity detection, not authenticity: a
 party able to replace both the prepared JSONL and its manifest can replace the
 recorded digest and counts as well. Raw benchmark text remains local. No
 provider-backed generation or paid benchmark run was started for this change.
+
+Prepared context/question counting is now implemented once in
+`src/ltm/memoryagentbench_artifacts.py` and shared by the reader and evidence
+evaluator. Both consumers reject non-object context rows and require each row's
+`qa_pairs` field to be a list, avoiding drift between the two validation paths.
