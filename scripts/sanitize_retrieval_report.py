@@ -177,7 +177,10 @@ def main():
         )
     except (FileExistsError, ValueError) as exc:
         parser.error(str(exc))
-    report = json.loads(source.read_text(encoding="utf-8"))
+    try:
+        report = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        parser.error(f"cannot read valid UTF-8 JSON input: {exc}")
     safe = sanitize_document(report)
     from src.ltm.secure_io import write_private_text
     write_private_text(destination, json.dumps(safe, indent=2, sort_keys=True) + "\n", overwrite=args.overwrite)
