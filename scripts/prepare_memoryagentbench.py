@@ -237,7 +237,7 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                 for value in qa_pair_ids
             ):
                 raise ValueError(
-                    f"row {row_index + 1}: qa_pair_ids must contain non-empty strings or integers"
+                    f"row {row_index + 1}: qa_pair_ids must be non-empty strings or integers (booleans are not allowed)"
                 )
             normalized_ids = [str(value) for value in qa_pair_ids]
             if len(set(normalized_ids)) != len(normalized_ids):
