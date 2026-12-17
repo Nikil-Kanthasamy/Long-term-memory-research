@@ -519,3 +519,11 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - This validation applies even when scoring is invoked without a reader manifest, not only through the manifest/scope path.
 - Added regression cases for scalar context rows, missing/non-list QA lists, boolean context indices, and non-object/missing-answer question rows.
 - Validation at head `b259aa9618a15c793dfac41a56ec4f09299330d7`: push and PR unit-test matrices passed on Python 3.11, 3.12, and 3.13. Optional TinyLM CPU runtime was still in progress when this note was prepared.
+
+
+### MemoryAgentBench preparation QA identifier validation — 17 Dec 2026
+
+- The preparation builder no longer coerces arbitrary JSON values into QA-pair identifiers. Optional `qa_pair_ids` entries must be non-empty strings or integers; booleans, nulls, arrays, objects, and blank strings are rejected. Normalized identifier collisions (for example, integer `1` and string `"1"`) are rejected rather than silently conflated.
+- Added regression coverage for malformed identifier types and normalized collisions. The first CI attempt exposed an outdated error-message assertion; the message and assertion were aligned, then all standard unit-test jobs passed on Python 3.11, 3.12, and 3.13 at head `50fb2a6e17400e110ae782f798fec86f72f52f61`.
+- The TinyLM optional CPU runtime workflow also passed at preceding code/test head `4e48a9e42ca146193d4dc24f36b0e66eda5be7fe`; the follow-up after that head changed only the validation message and its assertion.
+- No benchmark dataset was downloaded and no provider-backed generation was run.
