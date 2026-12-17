@@ -350,4 +350,9 @@ An earlier intermediate test commit failed only because the new subprocess regre
 
 Extended the reader's lock set to cover both the prediction output and experiment manifest paths. This closes the cross-invocation case where two distinct prediction outputs could be configured with the same custom manifest path: locking only the output would not serialize their final manifest publication. Both lock paths are acquired in stable sorted order to avoid lock-order deadlocks, and the existing output lock still protects shared checkpoint/journal state. Added a regression test that holds one output plus a manifest lock and verifies a second output cannot acquire that shared manifest lock.
 
-Exact-head CI verification pending. No provider-backed generation or paid calls were run.
+Implementation/test head: `41c58e5f3cff7990c0f51b3025d4441582b0e6f3`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951917505): passed on Python 3.11, 3.12, and 3.13; 621 tests per version.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951926302): passed on Python 3.11, 3.12, and 3.13; 621 tests per version.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49951926086): passed; 43 targeted runtime tests.
+
+No provider-backed generation or paid calls were run.
