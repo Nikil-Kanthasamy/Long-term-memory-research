@@ -512,7 +512,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             "prepared_questions": 1,
         }
         for rows, message in (
-            ([None], "must be an object"),
+            ([None], "must be a JSON object"),
             ([{}], "qa_pairs must be a list"),
         ):
             with self.subTest(rows=rows):
