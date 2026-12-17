@@ -805,6 +805,35 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "JSON object"):
                 reader.validate_resume_manifest(path, {"model": "model-a"})
 
+    def test_resume_manifest_rejects_boolean_schema_and_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "predictions.jsonl"
+            output.write_text(json.dumps({"condition": "oracle"}) + "\\n", encoding="utf-8")
+            rows = [{"condition": "oracle"}]
+            for schema, row_count, condition_counts in (
+                (True, 1, {"oracle": 1}),
+                (1, True, {"oracle": 1}),
+                (1, 1, {"oracle": True}),
+            ):
+                manifest = {
+                    "schema_version": schema,
+                    "configuration": {"model": "model-a"},
+                    "execution": {
+                        "prediction_output_sha256": reader.sha256_file(output),
+                        "prediction_rows": row_count,
+                        "prediction_rows_by_condition": condition_counts,
+                    },
+                }
+                path = root / "manifest.json"
+                path.write_text(json.dumps(manifest), encoding="utf-8")
+                with self.subTest(schema=schema, row_count=row_count, counts=condition_counts):
+                    with self.assertRaisesRegex(ValueError, "schema|row count|condition counts"):
+                        reader.validate_resume_manifest(
+                            path, {"model": "model-a"},
+                            prediction_path=output, rows=rows,
+                        )
+
     def test_iter_requests_reuses_persistent_extracted_store_across_replays(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
