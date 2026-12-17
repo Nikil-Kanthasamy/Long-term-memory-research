@@ -546,3 +546,13 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - The scorer's direct API now requires a positive integer bootstrap resample count and an integer seed; booleans and fractional values are rejected before bootstrap execution.
 - Chunker hardening passed the Python 3.11/3.12/3.13 unit-test matrix and TinyLM optional CPU runtime at head `85ae2267bc255f8936b16f402526a22099c7c202`.
 - Scorer bootstrap validation passed Python 3.11/3.12/3.13 at head `2f4af3d9bd39f757290aa5d46dd4c2f5d53f8cf0`. The optional TinyLM runtime workflow for that head was still running at the time of this note.
+
+
+
+### MemoryAgentBench scorer boolean-option validation — 17 Dec 2026
+
+- The public `score()` API now requires `allow_partial` and `overwrite` to be actual booleans. Previously, arbitrary truthy/falsy values could silently change evaluation coverage or artifact replacement behavior.
+- Added regression coverage for integer, string, and null values for both options.
+- Implementation commit: `5dbc0646d979edad3476a25ef2616cf5e1884c4a`; test head: `c6bfe287bbd1abcaab7efcfb33de3bf64227cdb8`.
+- Python 3.11/3.12/3.13 unit-test and optional TinyLM runtime CI were running when this note was added; no pass status is claimed yet.
+- This is API input validation only. It does not change valid scoring outputs, benchmark methodology, or trigger benchmark generation.
