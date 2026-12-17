@@ -850,14 +850,18 @@ def exclusive_run_lock(path):
             raise RuntimeError(f"exclusive run locking is unsupported on platform {os.name!r}")
         yield path
     finally:
-        if lock_kind == "posix":
-            import fcntl
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
-        elif lock_kind == "windows":
-            import msvcrt
-            os.lseek(descriptor, 0, os.SEEK_SET)
-            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
-        os.close(descriptor)
+        try:
+            if lock_kind == "posix":
+                import fcntl
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            elif lock_kind == "windows":
+                import msvcrt
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        finally:
+            # Closing the descriptor releases the OS lock even if explicit
+            # unlock reports an error; never leak it on the exceptional path.
+            os.close(descriptor)
 
 
 @contextmanager
