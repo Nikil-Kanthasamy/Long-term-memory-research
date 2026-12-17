@@ -408,6 +408,30 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(report["evaluation_status"], "partial")
         self.assertFalse(report["is_complete_evaluation"])
 
+    def test_reader_manifest_rejects_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"schema_version": True}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported schema"):
+                validate_reader_manifest(manifest, root / "prepared.jsonl", root / "predictions.jsonl")
+
+    def test_reader_manifest_rejects_boolean_prediction_row_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            manifest = root / "manifest.json"
+            prepared.write_text("", encoding="utf-8")
+            predictions.write_text("", encoding="utf-8")
+            manifest.write_text(json.dumps({
+                "schema_version": 1, "configuration": {}, "execution": {
+                    "prediction_rows": True
+                }
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported schema|missing configuration"):
+                validate_reader_manifest(manifest, prepared, predictions)
+
     def test_reader_manifest_rejects_changed_prediction_file(self):
         with tempfile.TemporaryDirectory() as directory:
             prepared = Path(directory) / "prepared.jsonl"
