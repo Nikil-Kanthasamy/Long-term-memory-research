@@ -209,6 +209,35 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                     left, right, paths[0], paths[1], seed=17, resamples=200
                 )
 
+    def test_paired_sidecar_rejects_non_object_rows(self):
+        import hashlib
+        import json
+        import tempfile
+
+        report = make_report()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.json"
+            rows = ["not-an-object", {"question_id_sha256": "a" * 64, "cluster_id_sha256": "b" * 64,
+                                      "substring_exact_match": 1, "exact_match": 1}]
+            artifact = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-paired-question-scores",
+                "questions_scored": 2, "contexts_scored": 1,
+                "conditions": ["bm25", "oracle"],
+                "metrics": ["substring_exact_match", "exact_match"],
+                "scores": {"oracle": rows, "bm25": rows},
+            }
+            raw = json.dumps(artifact).encode("utf-8")
+            path.write_bytes(raw)
+            report["paired_scores_artifact"] = {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "questions_scored": 2, "contexts_scored": 1,
+            }
+            with self.assertRaisesRegex(IncompatibleReportsError, "rows must be JSON objects"):
+                compare_paired_score_artifacts(
+                    report, report, path, path, seed=1, resamples=100
+                )
+
     def test_empty_paired_sidecar_is_rejected_before_mean_calculation(self):
         import hashlib
         import json
