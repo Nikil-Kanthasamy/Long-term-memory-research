@@ -269,6 +269,24 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                         token_counter=lambda sentence: 1,
                     )
 
+    def test_chunker_rejects_invalid_sentence_splitter_outputs(self):
+        for invalid in ("", "  ", None, 7):
+            with self.subTest(sentence=invalid):
+                with self.assertRaisesRegex(ValueError, "empty or non-text sentence"):
+                    chunk_text_into_sentences(
+                        "ignored", sentence_splitter=lambda _: [invalid],
+                        token_counter=lambda sentence: 1,
+                    )
+
+    def test_chunker_rejects_invalid_token_counts(self):
+        for invalid in (True, -1, 1.5, "1"):
+            with self.subTest(token_count=invalid):
+                with self.assertRaisesRegex(ValueError, "invalid count"):
+                    chunk_text_into_sentences(
+                        "ignored", sentence_splitter=lambda _: ["sentence"],
+                        token_counter=lambda sentence: invalid,
+                    )
+
     def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
         sentences = ["one", "two", "three", "four"]
         chunks = chunk_text_into_sentences(
