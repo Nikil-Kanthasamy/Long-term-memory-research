@@ -267,6 +267,24 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                     )
                 value = values[index]
                 if value is not None:
+                    if field in ("question_ids", "question_dates", "question_types"):
+                        if not isinstance(value, str) or not value.strip():
+                            raise ValueError(
+                                f"row {row_index + 1}: metadata.{field} at index {index} "
+                                "must be non-empty text or null"
+                            )
+                    elif field == "previous_events":
+                        if (
+                            not isinstance(value, list)
+                            or any(
+                                not isinstance(event, str) or not event.strip()
+                                for event in value
+                            )
+                        ):
+                            raise ValueError(
+                                f"row {row_index + 1}: metadata.previous_events "
+                                f"at index {index} must be a list of non-empty strings or null"
+                            )
                     pair[QUESTION_METADATA_OUTPUT_NAMES.get(field, field)] = value
             qa_pairs.append(pair)
         prepared.append({
