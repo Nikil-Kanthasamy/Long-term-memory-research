@@ -394,4 +394,9 @@ No dataset download from the network was run; tests use a local fixture callback
 
 A final artifact-writer pass found that the reader's prediction checkpoint and small control-file writers synced their containing directory after atomic replacement, but `write_experiment_manifest` did not. Because this manifest is the completion record for a reader run, a power loss after a successful replacement could leave the manifest directory entry less durable than the checkpoint it describes. The writer now calls the shared `fsync_directory` helper after replacing the manifest. Added a regression test that verifies directory sync follows the atomic replacement. Platform caveat is unchanged: the shared helper performs directory fsync on POSIX and is a no-op on non-POSIX platforms.
 
-Implementation/test head: `16bedbe13e9897eb39e25d74dd263f2db740e49d`. CI is pending at the time of this note. No benchmark generation or provider calls were run.
+Implementation/test head: `16bedbe13e9897eb39e25d74dd263f2db740e49d`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954313798): passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954325798): passed on Python 3.11, 3.12, and 3.13.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954325791): passed; all 43 targeted runtime tests succeeded.
+
+No benchmark generation or provider calls were run.
