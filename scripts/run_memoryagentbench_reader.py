@@ -277,7 +277,11 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     chunks_sha256 = hashlib.sha256(
         json.dumps(chunks, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
-    if not isinstance(state, dict) or state.get("schema_version") != 1 or not isinstance(state.get("completed_chunks"), list):
+    if (not isinstance(state, dict)
+            or isinstance(state.get("schema_version"), bool)
+            or not isinstance(state.get("schema_version"), int)
+            or state.get("schema_version") != 1
+            or not isinstance(state.get("completed_chunks"), list)):
         raise ValueError(f"extraction progress has an invalid schema: {state_path}")
     if state.get("chunks_sha256", chunks_sha256) != chunks_sha256:
         raise ValueError(
@@ -662,7 +666,10 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                     expected_hash = hashlib.sha256(
                         json.dumps(context["chunks"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                     ).hexdigest()
-                    if not isinstance(state, dict) or state.get("schema_version") != 1:
+                    if (not isinstance(state, dict)
+                            or isinstance(state.get("schema_version"), bool)
+                            or not isinstance(state.get("schema_version"), int)
+                            or state.get("schema_version") != 1):
                         raise ValueError(f"extraction progress has an invalid schema: {state_path}")
                     if state.get("chunks_sha256", expected_hash) != expected_hash:
                         raise ValueError(f"prepared chunk sequence differs from extraction checkpoint: {state_path}")
@@ -1020,7 +1027,10 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction progress is unreadable: {progress_path}") from exc
         if (
-            not isinstance(state, dict) or state.get("schema_version") != 1
+            not isinstance(state, dict)
+            or isinstance(state.get("schema_version"), bool)
+            or not isinstance(state.get("schema_version"), int)
+            or state.get("schema_version") != 1
             or not isinstance(state.get("completed_chunks"), list)
         ):
             raise ValueError(f"extraction progress has an invalid schema: {progress_path}")
@@ -1311,7 +1321,10 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
             "use the original settings or a new output path"
         )
     if prediction_path is not None and (
-        not isinstance(previous, dict) or previous.get("schema_version") != 1
+        not isinstance(previous, dict)
+        or isinstance(previous.get("schema_version"), bool)
+        or not isinstance(previous.get("schema_version"), int)
+        or previous.get("schema_version") != 1
     ):
         raise ValueError("existing experiment manifest has an unsupported schema")
     if prediction_path is not None:
@@ -1330,7 +1343,12 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
                 "restore the matching extraction state or use a new output path"
             )
         if rows is not None:
-            if execution.get("prediction_rows") != len(rows):
+            if (
+                isinstance(execution.get("prediction_rows"), bool)
+                or not isinstance(execution.get("prediction_rows"), int)
+                or execution.get("prediction_rows") < 0
+                or execution.get("prediction_rows") != len(rows)
+            ):
                 raise ValueError(
                     "checkpoint row count differs from the existing experiment manifest"
                 )
@@ -1338,7 +1356,16 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
             for row in rows:
                 condition = row.get("condition", "unknown")
                 counts[condition] = counts.get(condition, 0) + 1
-            if execution.get("prediction_rows_by_condition") != counts:
+            declared_counts = execution.get("prediction_rows_by_condition")
+            if (
+                not isinstance(declared_counts, dict)
+                or any(
+                    not isinstance(name, str) or not name
+                    or isinstance(value, bool) or not isinstance(value, int) or value < 0
+                    for name, value in declared_counts.items()
+                )
+                or declared_counts != counts
+            ):
                 raise ValueError(
                     "checkpoint condition counts differ from the existing experiment manifest"
                 )
