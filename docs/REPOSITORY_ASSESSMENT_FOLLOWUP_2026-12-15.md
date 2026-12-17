@@ -412,3 +412,10 @@ Implementation/test head: `93b178cb0fc7bfedd8667b6dfb505aa9147a8ab8` (writer imp
 - [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49954840771): passed; 16 tests.
 
 No benchmark generation or provider calls were run.
+
+
+### Manual training workflow authorization boundary — 17 Dec 2026
+
+A workflow review found that `.github/workflows/tiny-lm-tests.yml` requires a boolean `confirm_full_training` input, but that input is a self-attestation supplied by whoever dispatches the workflow; the YAML does not verify that the dispatcher is the project owner or that a protected environment reviewer approved the run. The separate `tiny-lm-training-pilot.yml` workflow is manually dispatchable without an equivalent confirmation input (it performs a bounded 100-step CPU pilot, downloads WikiText-2, and uploads a training log/provenance artifact). Both workflows currently grant only `contents: read`, pin their third-party Actions, and do not receive provider API credentials; nevertheless, they consume runner time and perform model training/data download.
+
+No workflow was dispatched as part of this review. Before treating either manual trigger as owner approval, the repository owner should restrict Actions write access and/or configure a protected GitHub Environment with required reviewers, then gate the jobs on that approval. The boolean input alone is not an authorization control. Full training remains blocked pending explicit owner approval and scientific protocol review.
