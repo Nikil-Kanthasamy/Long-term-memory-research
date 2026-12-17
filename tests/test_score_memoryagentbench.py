@@ -207,6 +207,15 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 changed["inputs"]["prepared_jsonl_sha256"],
             )
 
+    @unittest.skipUnless(os.name == "posix", "directory fsync is POSIX-specific")
+    def test_score_report_writer_fsyncs_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "report.json"
+            with patch("scripts.score_memoryagentbench.fsync_directory") as sync_directory:
+                score_module.write_json_atomic(destination, {"score": 1})
+                sync_directory.assert_called_once_with(destination.parent)
+            self.assertEqual(json.loads(destination.read_text()), {"score": 1})
+
     def test_score_report_writer_atomically_replaces_json(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "nested" / "report.json"
