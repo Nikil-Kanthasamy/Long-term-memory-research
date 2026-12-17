@@ -424,7 +424,12 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"reader experiment manifest is unreadable: {exc}") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if (
+        not isinstance(manifest, dict)
+        or isinstance(manifest.get("schema_version"), bool)
+        or not isinstance(manifest.get("schema_version"), int)
+        or manifest.get("schema_version") != 1
+    ):
         raise ValueError("reader experiment manifest has an unsupported schema")
     configuration = manifest.get("configuration")
     execution = manifest.get("execution")
@@ -439,6 +444,8 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         raise ValueError("prepared dataset provenance manifest is missing or unreadable") from exc
     if (
         not isinstance(prepared_manifest, dict)
+        or isinstance(prepared_manifest.get("schema_version"), bool)
+        or not isinstance(prepared_manifest.get("schema_version"), int)
         or prepared_manifest.get("schema_version") != 1
         or prepared_manifest.get("artifact_type") != "memoryagentbench-prepared"
     ):
@@ -464,7 +471,13 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     for row in rows:
         condition = row.get("condition", "unknown")
         counts[condition] = counts.get(condition, 0) + 1
-    if execution.get("prediction_rows") != len(rows):
+    prediction_rows = execution.get("prediction_rows")
+    if (
+        isinstance(prediction_rows, bool)
+        or not isinstance(prediction_rows, int)
+        or prediction_rows < 0
+        or prediction_rows != len(rows)
+    ):
         raise ValueError("reader manifest prediction row count does not match scoring input")
     if execution.get("prediction_rows_by_condition") != counts:
         raise ValueError("reader manifest condition counts do not match scoring input")
