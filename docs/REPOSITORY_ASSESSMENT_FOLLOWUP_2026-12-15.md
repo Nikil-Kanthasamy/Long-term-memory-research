@@ -469,3 +469,15 @@ Exact implementation/test head: `aa094c46386e3aa0e18635aea7d1e21a52166fd1`.
 - [TinyLM optional runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49958859483): passed.
 
 This remains a strict input-schema correction only; no benchmark scores, inference procedure, or source artifacts were changed.
+
+
+## Nested comparison-report metadata validation — 17 Dec 2026
+
+Malformed but valid JSON could place arrays or scalar values where the MemoryAgentBench report comparator expects condition metric objects or per-source/per-split coverage objects. The comparator previously attempted mapping access and could raise an unhandled `AttributeError`. It now rejects malformed nested coverage metadata with `IncompatibleReportsError`, and regression tests cover malformed condition objects, source entries, and split containers.
+
+Exact implementation/test head: `d835cd90cdb9b7053d9fc5c54d42d2e6a31463cf`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49959700127): passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49959703297): passed on Python 3.11, 3.12, and 3.13.
+- [TinyLM optional runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49959703264): passed.
+
+This change only hardens invalid-input handling; it does not alter scoring, paired inference, or report values. No benchmark generation or training was run.
