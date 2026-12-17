@@ -173,6 +173,28 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertFalse(list(root.glob(".*.tmp")))
 
+    def test_experiment_manifest_fsyncs_parent_directory_after_atomic_replace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "manifest.json"
+            events = []
+            real_replace = os.replace
+
+            def record_replace(source, destination):
+                events.append("replace")
+                return real_replace(source, destination)
+
+            with patch.object(reader.os, "replace", side_effect=record_replace):
+                with patch.object(
+                    reader, "fsync_directory",
+                    side_effect=lambda parent: events.append(("fsync_directory", Path(parent))),
+                ):
+                    write_experiment_manifest(
+                        path, {"configuration": {}, "execution": {}}
+                    )
+
+            self.assertEqual(events, ["replace", ("fsync_directory", path.parent)])
+            self.assertTrue(path.is_file())
+
     def test_legacy_checkpoint_uses_question_index_when_qa_pair_id_is_missing(self):
         legacy = {
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
