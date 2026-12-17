@@ -431,6 +431,24 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(report["evaluation_status"], "partial")
         self.assertFalse(report["is_complete_evaluation"])
 
+    def test_prediction_rows_reject_non_object_values(self):
+        for row in (None, [], "prediction", 3):
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, "expected an object"):
+                    score([{"split": "A", "source": "s", "context_index": 0,
+                            "qa_pairs": [{"answers": ["yes"]}]}], [row], resamples=10)
+
+    def test_prediction_rows_reject_non_string_or_empty_split(self):
+        prepared = [{"split": "A", "source": "s", "context_index": 0,
+                     "qa_pairs": [{"answers": ["yes"]}]}]
+        for split in ([], {}, 1, True, ""):
+            with self.subTest(split=split):
+                prediction = {"split": split, "source": "s", "context_index": 0,
+                              "question_index": 0, "condition": "oracle",
+                              "prediction": "Answer: yes"}
+                with self.assertRaisesRegex(ValueError, "split must be a non-empty string"):
+                    score(prepared, [prediction], resamples=10)
+
     def test_prediction_condition_counts_reject_non_object_rows(self):
         for row in (None, [], "prediction", 3):
             with self.subTest(row=row):
