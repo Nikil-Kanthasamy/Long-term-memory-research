@@ -1143,6 +1143,18 @@ except RuntimeError:
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
             self.assertTrue(path.exists())
 
+    def test_reader_run_locks_cover_shared_manifest_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output_one = Path(tmp) / "first.jsonl"
+            output_two = Path(tmp) / "second.jsonl"
+            shared_manifest = Path(tmp) / "shared-manifest.json"
+            with reader.exclusive_run_locks([output_one, shared_manifest]):
+                with self.assertRaisesRegex(RuntimeError, "already owns the run lock"):
+                    with reader.exclusive_run_locks([output_two, shared_manifest]):
+                        self.fail("a shared manifest must serialize otherwise distinct outputs")
+            with reader.exclusive_run_locks([output_two, shared_manifest]):
+                pass
+
     def test_atomic_checkpoint_append_preserves_complete_jsonl_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "predictions.jsonl"
