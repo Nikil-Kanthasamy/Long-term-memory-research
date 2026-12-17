@@ -241,3 +241,20 @@ The JSONL and manifest remain two separately published files; filesystem atomici
 - Extended the byte-by-byte JSONL decoding boundary to the remaining MemoryAgentBench audit, question-type audit, lexical-coverage, reader-resume, and scoring loaders. Invalid UTF-8 now reports the affected input line rather than leaking a decoder exception from text iteration.
 - The preparation and evidence readers' implementation is already covered by dedicated malformed-byte regression tests. The broader utility-loader consistency changes are subject to the current standard CI run.
 - No benchmark data was downloaded, scored, or sent to a provider.
+
+
+## Exact-head checkpoint and artifact-publication workflow review — 2026-12-17
+
+The remediation branch was rechecked at exact PR head `e09962bce48c4dd433327b46ca74aadcba0ff961`.
+
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49947833570): passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49947840026): passed on Python 3.11, 3.12, and 3.13.
+- [CPU-PyTorch runtime tests](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49947839907): passed.
+
+The sanitizer review confirmed that retained report structures, metric names, metadata enums, protocol versions, and dataset revisions are allowlisted; free-text metadata and unknown nested fields are dropped. The protocol-version regex correction on this exact head restores recognition of ordinary dotted versions such as `v1.2`. Regression tests cover free-text metadata rejection, nested example removal, non-finite metrics, invalid UTF-8, and private output permissions.
+
+The MemoryAgentBench preparation boundary was also rechecked: the source JSONL SHA-256 is streamed, the export manifest's schema and row-count types are strict, and the declared row count is compared with the number of parsed JSONL rows before preparation. This is integrity checking, not signed provenance. The prepared JSONL and its manifest are separate publications; a crash can leave an incomplete pair, which consumers must reject by verifying the manifest before use.
+
+The retrieval workflow review found explicit read-only repository-token permissions and aggregate-only sanitized artifact upload for the LoCoMo, LongMemEval, and PRAGMA workflows. The manually dispatched full TinyLM experiment workflow is gated by an explicit confirmation input; it was inspected but not run. No full benchmark evaluation, provider-backed generation, or full model training was started.
+
+PR #4 remains draft/open/unmerged. No independent submitted review was present in the PR metadata. This checkpoint does not close the outstanding human-evaluation, source-rights/legal, deployment-security, deletion-operational, branch-protection, independent-review, or owner-approval gates. Green CI is not release approval.
