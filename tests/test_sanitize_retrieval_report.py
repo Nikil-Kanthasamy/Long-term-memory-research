@@ -117,6 +117,26 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertEqual(safe["protocol"], {"retrieval_unit": "turn"})
         self.assertNotIn("unknown_container", safe)
 
+    def test_metadata_strings_are_restricted_to_non_free_text_values(self):
+        report = {
+            "benchmark": "MemoryAgentBench",
+            "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+            "protocol_version": "v1.2",
+            "source": "private user name and notes",
+            "method": "private path /home/user/secret",
+            "condition": "customer@example.com",
+            "metric_note": "contains private benchmark dialogue",
+            "dataset": "arbitrary private dataset label",
+            "retrieval_unit": "turn",
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(safe["benchmark"], "memoryagentbench")
+        self.assertEqual(safe["dataset_revision"], report["dataset_revision"])
+        self.assertEqual(safe["protocol_version"], "v1.2")
+        self.assertEqual(safe["retrieval_unit"], "turn")
+        for key in ("source", "method", "condition", "metric_note", "dataset"):
+            self.assertNotIn(key, safe)
+
     def test_cli_rejects_input_output_alias_before_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "report.json"
