@@ -624,6 +624,18 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(report["evaluation_status"], "complete")
         self.assertEqual(report["questions_prepared"], 1)
 
+    def test_reader_scope_rejects_non_object_prepared_contexts(self):
+        with self.assertRaisesRegex(ValueError, "expected an object"):
+            apply_reader_scope([None], {"configuration": {
+                "max_contexts": 1, "limit_per_context": 1,
+            }})
+
+    def test_reader_scope_rejects_non_list_question_pairs(self):
+        with self.assertRaisesRegex(ValueError, "qa_pairs must be a list"):
+            apply_reader_scope([{"qa_pairs": {}}], {"configuration": {
+                "max_contexts": 1, "limit_per_context": 1,
+            }})
+
     def test_reader_scope_rejects_invalid_limits(self):
         with self.assertRaisesRegex(ValueError, "max_contexts"):
             apply_reader_scope([], {"configuration": {"max_contexts": 0, "limit_per_context": 1}})
