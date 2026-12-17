@@ -259,6 +259,16 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 sha256_file(path), hashlib.sha256(payload).hexdigest()
             )
 
+    def test_chunker_requires_positive_integer_chunk_size(self):
+        for invalid in (0, -1, True, 1.5, "4"):
+            with self.subTest(chunk_size=invalid):
+                with self.assertRaisesRegex(ValueError, "chunk_size must be a positive integer"):
+                    chunk_text_into_sentences(
+                        "ignored", chunk_size=invalid,
+                        sentence_splitter=lambda _: ["sentence"],
+                        token_counter=lambda sentence: 1,
+                    )
+
     def test_chunker_preserves_order_and_starts_new_chunk_at_limit(self):
         sentences = ["one", "two", "three", "four"]
         chunks = chunk_text_into_sentences(
