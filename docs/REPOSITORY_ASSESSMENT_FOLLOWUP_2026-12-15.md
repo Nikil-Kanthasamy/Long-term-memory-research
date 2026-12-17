@@ -496,3 +496,11 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - Added a POSIX regression test that injects an unlock error and verifies the descriptor is closed. The test is platform-guarded because it specifically exercises `fcntl.flock`.
 - Validation: push unit tests and PR unit tests passed on Python 3.11, 3.12, and 3.13 at head `b97bb11b7ac86c802b4cbff276fc9729b64678b9`; TinyLM optional CPU runtime tests also passed at that head.
 - This is a local lock-lifecycle hardening change; it does not authorize provider generation or benchmark execution.
+
+
+### Scorer prediction-row schema validation — 17 Dec 2026
+
+- `validate_reader_manifest` now delegates prediction condition counting to a strict row validator. Every JSONL row must be an object and its condition must be a non-empty string; malformed arrays/objects/scalars and empty labels now raise a clear `ValueError` instead of leaking `AttributeError`/`TypeError` from the manifest check.
+- Added regression coverage for non-object rows and invalid condition values.
+- Validation at head `bb68f572f53167714477c6db9349ee25c332346f`: push and PR unit-test matrices passed on Python 3.11, 3.12, and 3.13. Optional TinyLM CPU runtime check was still running when this note was prepared.
+- No benchmark data was downloaded and no provider generation was run.
