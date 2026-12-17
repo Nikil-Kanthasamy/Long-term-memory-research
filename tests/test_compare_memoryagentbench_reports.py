@@ -160,6 +160,20 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                 with self.assertRaises(IncompatibleReportsError):
                     compatibility_signature(report)
 
+    def test_unsupported_scorer_metrics_are_rejected(self):
+        report = make_report()
+        report["reproducibility"]["scorer"]["primary_metric"] = "arbitrary_metric"
+        with self.assertRaisesRegex(IncompatibleReportsError, "metric metadata is unsupported"):
+            compatibility_signature(report)
+
+    def test_invalid_aggregate_means_are_rejected(self):
+        for value in (True, float("nan"), float("inf"), -0.1, 1.1, "0.5"):
+            report = make_report()
+            report["conditions"]["oracle"]["substring_exact_match"]["mean"] = value
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(IncompatibleReportsError, "mean must be finite"):
+                    compatibility_signature(report)
+
     def test_matching_complete_reports_compare_with_descriptive_deltas(self):
         left = make_report()
         right = copy.deepcopy(left)
