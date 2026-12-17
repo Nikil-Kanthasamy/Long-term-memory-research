@@ -59,6 +59,28 @@ class ContentEvaluationTests(unittest.TestCase):
             generator.assert_not_called()
             self.assertTrue(link.is_symlink())
 
+    def test_content_eval_overwrite_rejects_symlinked_output_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            external = root / "external"
+            external.mkdir()
+            sentinel = external / "drafts"
+            sentinel.mkdir()
+            protected = sentinel / "keep.md"
+            protected.write_text("preserve external data", encoding="utf-8")
+            output = root / "output"
+            try:
+                output.symlink_to(external, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks unavailable: {exc}")
+            with self.assertRaisesRegex(ValueError, "must not be a symlink"):
+                run_content_evaluation(
+                    object(), "alice", [{"topic": "A topic"}], output,
+                    generator=Mock(), retriever=Mock(return_value=[]),
+                    include_review=False, overwrite=True,
+                )
+            self.assertEqual(protected.read_text(encoding="utf-8"), "preserve external data")
+
     def test_content_eval_overwrite_unlinks_output_symlink_without_touching_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
