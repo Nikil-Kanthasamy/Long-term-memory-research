@@ -1,4 +1,5 @@
 import json
+import os
 import hashlib
 import sys
 import tempfile
@@ -211,8 +212,8 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
     def test_score_report_writer_fsyncs_parent_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "report.json"
-            with patch("scripts.score_memoryagentbench.fsync_directory") as sync_directory:
-                score_module.write_json_atomic(destination, {"score": 1})
+            with patch("score_memoryagentbench.fsync_directory") as sync_directory:
+                write_json_atomic(destination, {"score": 1})
                 sync_directory.assert_called_once_with(destination.parent)
             self.assertEqual(json.loads(destination.read_text()), {"score": 1})
 
