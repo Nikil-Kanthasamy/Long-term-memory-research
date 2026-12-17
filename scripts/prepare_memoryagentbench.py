@@ -203,7 +203,10 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
             metadata = {}
         if not isinstance(metadata, dict):
             raise ValueError(f"row {row_index + 1}: metadata must be an object")
-        source = str(metadata.get("source", "")).strip().lower()
+        source_value = metadata.get("source")
+        if not isinstance(source_value, str) or not source_value.strip():
+            raise ValueError(f"row {row_index + 1}: metadata.source must be non-empty text")
+        source = source_value.strip().lower()
         if not source.startswith(PRIMARY_PREFIXES):
             continue
         context = row.get("context")
