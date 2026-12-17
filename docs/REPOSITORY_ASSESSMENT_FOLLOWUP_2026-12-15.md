@@ -370,4 +370,9 @@ Added a shared POSIX `fsync_directory` helper and applied it after publication i
 
 The MemoryAgentBench reader's dedicated checkpoint and journal writers already sync the containing directory (best-effort on filesystems that reject directory fsync), so they were left unchanged. Added focused tests for the text/chunk writers, SQLite backup/restore, and scoring report writer. On non-POSIX platforms the helper is a no-op; this makes no claim of equivalent directory-fsync semantics on Windows. Owner-controlled artifact parent directories remain an operator requirement.
 
-Implementation/test commits currently on the branch: pending exact-head CI verification. No benchmark generation, paid provider calls, or full training were run.
+Implementation/test head: `727174040bf66b52547a3a501527e6d1b355c558`.
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49952767367): passed on Python 3.11, 3.12, and 3.13; 624 tests per version.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49952775425): passed on Python 3.11, 3.12, and 3.13; 624 tests per version.
+- [CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49952775353): passed; 43 targeted runtime tests.
+
+No benchmark generation, paid provider calls, or full training were run.
