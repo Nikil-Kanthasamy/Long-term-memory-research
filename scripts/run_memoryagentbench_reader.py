@@ -1466,6 +1466,8 @@ def validate_or_write_resume_lock(path, configuration, resume, destination, mani
             raise ValueError(f"resume settings lock is unreadable: {path}") from exc
         if (
             not isinstance(previous, dict)
+            or isinstance(previous.get("schema_version"), bool)
+            or not isinstance(previous.get("schema_version"), int)
             or previous.get("schema_version") != 1
             or previous.get("configuration") != configuration
         ):
