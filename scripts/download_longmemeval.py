@@ -55,6 +55,8 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
                 raise ValueError("downloaded dataset must be a regular, singly-linked file")
             if os.name == "posix" and metadata.st_uid != os.getuid():
                 raise PermissionError("downloaded dataset must be owned by the current user")
+            if os.name == "posix":
+                os.fchmod(descriptor, 0o600)
             digest_builder = hashlib.sha256()
             size = 0
             with os.fdopen(descriptor, "rb") as handle:
