@@ -527,3 +527,12 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - Added regression coverage for malformed identifier types and normalized collisions. The first CI attempt exposed an outdated error-message assertion; the message and assertion were aligned, then all standard unit-test jobs passed on Python 3.11, 3.12, and 3.13 at head `50fb2a6e17400e110ae782f798fec86f72f52f61`.
 - The TinyLM optional CPU runtime workflow also passed at preceding code/test head `4e48a9e42ca146193d4dc24f36b0e66eda5be7fe`; the follow-up after that head changed only the validation message and its assertion.
 - No benchmark dataset was downloaded and no provider-backed generation was run.
+
+
+### MemoryAgentBench preparation metadata and publication preflight — 17 Dec 2026
+
+- Preparation now resolves chunking/tokenizer provenance before publishing the prepared JSONL, so missing tokenizer packages or resources cannot leave a newly written data file without its required manifest. A regression test verifies neither output artifact is published when provenance resolution fails.
+- Optional per-question `question_ids`, `question_dates`, and `question_types` values must be non-empty strings when present; `previous_events` must be a list of non-empty strings when present. Explicit null values remain allowed and omitted from prepared output, preserving optional-field semantics. Malformed value types are rejected with row/field/index context.
+- The first metadata-test run revealed two incorrect test expectations (null optional metadata and the retained QA-pair ID); these were corrected. The full Python 3.11, 3.12, and 3.13 unit-test matrix passed at head `4fcbf1fea286f17b492bb0fcec92ecec2105472e`.
+- The provenance preflight change and its regression test passed the full unit-test matrix at head `93fe1b9d910b23ca1de6839033dc8b4a37712bbc`; TinyLM optional CPU runtime tests also passed at that head.
+- No benchmark dataset was downloaded and no provider-backed generation was run.
