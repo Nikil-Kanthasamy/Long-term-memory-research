@@ -736,3 +736,13 @@ All six unit-test jobs and the optional runtime completed successfully. The docu
 ### MemoryAgentBench BM25 cutoff API validation — 19 Dec 2026
 
 The direct `rank_chunks()` helper now rejects boolean, fractional, string, null, zero, and negative `top_k` values with a deliberate `ValueError`, rather than accepting `True` as one result or leaking a Python slicing `TypeError`. Added focused regression coverage for each invalid value. This is input-boundary hardening only; it does not change benchmark ranking behavior for valid positive integer cutoffs.
+
+
+### Exact-head verification — MemoryAgentBench BM25 cutoff validation
+
+The `rank_chunks()` positive-integer `top_k` validation and regression tests passed on exact head `b1e57e1768899eb76c2b527ee2ebabc6574253b6`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50366140309 — Python 3.11, 3.12, and 3.13 passed; 695 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50366146938 — Python 3.11, 3.12, and 3.13 passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50366146664 — passed; 92 focused runtime tests across six suites.
+
+No provider-backed benchmark generation, paid calls, or full training were run. The current follow-up is a narrow API-boundary correction, not research-result validation.
