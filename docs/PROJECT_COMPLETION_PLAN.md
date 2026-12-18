@@ -825,3 +825,6 @@ Report-comparison condition-metadata validation at implementation/test head `f05
 
 
 Latest follow-up (19 Dec 2026): `scripts/run_memoryagentbench_reader.py` now strictly validates the BM25 `top_k` argument as a positive integer (booleans and coercible/non-integer values rejected); regression coverage added. Await exact-head CI before considering this checkpoint verified.
+
+
+Latest engineering checkpoint (19 Dec 2026): exact-head CI for `b1e57e1768899eb76c2b527ee2ebabc6574253b6` passed on Python 3.11/3.12/3.13 (695 tests per version; 71 optional-dependency skips), plus the CPU-PyTorch runtime workflow (92 tests). The MemoryAgentBench BM25 helper now rejects invalid `top_k` types and values. Human evaluation, dataset-rights/legal review, deployment security/privacy review, independent review, and owner/governance approvals remain release gates.
