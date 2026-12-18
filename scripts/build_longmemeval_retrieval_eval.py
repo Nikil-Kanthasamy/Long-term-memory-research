@@ -152,13 +152,24 @@ def build_retrieval_cases(dataset):
                     raise ValueError(
                         f"dataset row {row_number}: has_answer must be a boolean when present"
                     )
+                content = turn.get("content")
                 if turn.get("has_answer") is True:
-                    content = turn.get("content")
                     if not isinstance(content, str) or not content.strip():
                         raise ValueError(
                             f"dataset row {row_number}: labeled evidence turns must have non-empty string content"
                         )
                     labeled_evidence_session_ids.add(normalized_sid)
+                if not isinstance(content, str) or not content.strip():
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index} turn {turn_index} content must be non-empty text"
+                    )
+                if "role" in turn and (
+                    not isinstance(turn["role"], str) or not turn["role"].strip()
+                    or turn["role"] != turn["role"].strip()
+                ):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index} turn {turn_index} role must be trimmed, non-empty text"
+                    )
             text = _session_text(session)
             if text:
                 docs.append({"session_id": normalized_sid, "date": session_date, "text": text, "relevant": normalized_sid in evidence_ids})
