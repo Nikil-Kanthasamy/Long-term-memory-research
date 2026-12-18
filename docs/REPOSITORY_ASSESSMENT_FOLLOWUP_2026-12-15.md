@@ -640,3 +640,10 @@ Follow-up: the same PRAGMA review distinguished out-of-range evidence-session in
 A retrieval-corpus review found that malformed non-evidence LongMemEval turns could be silently omitted: the session text helper skipped turns whose content was missing or non-text, and malformed roles could be string-coerced. The builder now validates non-empty textual content on every turn (not only turns carrying has_answer=True) and validates a supplied role as trimmed non-empty text. Missing roles remain accepted for compatibility with existing source records. Regression tests cover malformed ordinary-history content and roles.
 
 Implementation commit: `e81fae6e439f51406e38f11763f268c2e91c8e99`; test commit: `c1e6c427dc2776263d63dfbf9d3d8421d190dcaa`. Exact-head CI pending. No benchmark generation or provider calls were run.
+
+
+### LongMemEval turn-level retrieval text integrity — 18 Dec 2026
+
+The turn-level retrieval builder had a parallel gap: malformed non-evidence turn content could be silently skipped, and supplied roles were string-coerced. It now rejects non-text content on every turn and validates any supplied role as trimmed, non-empty text. Blank text remains excluded as an empty turn, while malformed non-text values fail closed. Regression tests cover malformed ordinary-history content and roles.
+
+Implementation commit: `2f393ee76a309b493b3b8012dfdcd682615342ad`; test commit: `414c4d675837dc3a42942cbe0658fe957de85e41`. Exact-head CI pending. No benchmark generation or provider calls were run.
