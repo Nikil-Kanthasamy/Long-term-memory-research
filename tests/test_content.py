@@ -75,6 +75,15 @@ class ContentCreationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "non-empty string"):
                     build_content_prompt(value)
 
+    def test_create_content_rejects_unsupported_format_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in ("unknown", None, [], {}):
+            with self.subTest(content_type=value):
+                with self.assertRaisesRegex(ValueError, "Unsupported content type"):
+                    create_content(object(), "alice", "topic", content_type=value,
+                                   retriever=retriever, generator=Mock())
+        retriever.assert_not_called()
+
     def test_retrieval_is_scoped_to_requested_user_and_returns_trace(self):
         store = object()
         retriever = Mock(return_value=[{"id": 17, "content": "Audience prefers practical examples"}])
