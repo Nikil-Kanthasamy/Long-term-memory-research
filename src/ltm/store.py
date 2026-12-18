@@ -12,6 +12,13 @@ from pathlib import Path
 from .secure_io import fsync_directory
 
 
+def _validate_user_id(user_id):
+    """Require an explicit, non-blank user partition key."""
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("user_id must be a non-empty string")
+    return user_id
+
+
 def _validate_positive_id(value, field):
     """Accept only positive integer identifiers; never coerce bools, floats, or strings."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -539,6 +546,9 @@ END;
         return str(destination)
 
     def add_turn(self, user_id, text):
+        user_id = _validate_user_id(user_id)
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("turn text must be a non-empty string")
         with self.connect() as db:
             cur = db.execute("INSERT INTO turns(user_id,text,created_at) VALUES(?,?,?)",
                              (user_id, text, now()))
@@ -548,6 +558,9 @@ END;
                    confidence=0.7, embedding=None, source_turn_id=None,
                    valid_from=None, valid_until=None, supersedes_id=None,
                    embedding_model=None):
+        user_id = _validate_user_id(user_id)
+        if not isinstance(content, str):
+            raise ValueError("Memory content must be a string")
         content = content.strip()
         if not content:
             raise ValueError("Memory content cannot be empty")
@@ -638,6 +651,7 @@ END;
 
     def add_memories_batch(self, user_id, records):
         """Atomically insert or update a batch of memories and their provenance."""
+        user_id = _validate_user_id(user_id)
         timestamp = now()
         ids = []
         with self.connect() as db:
@@ -763,6 +777,7 @@ END;
         return ids
 
     def active_memories(self, user_id):
+        user_id = _validate_user_id(user_id)
         with self.connect() as db:
             rows = db.execute("SELECT * FROM memories WHERE user_id=? AND status='active' ORDER BY updated_at DESC",
                               (user_id,)).fetchall()
@@ -770,6 +785,7 @@ END;
 
     def all_memories(self, user_id):
         """Return active and superseded memory versions for explicit history queries."""
+        user_id = _validate_user_id(user_id)
         with self.connect() as db:
             rows = db.execute(
                 "SELECT * FROM memories WHERE user_id=? ORDER BY created_at, id",
@@ -784,6 +800,7 @@ END;
         scoped to the requesting user. UNION (rather than UNION ALL) prevents
         accidental cycles from causing unbounded recursion.
         """
+        user_id = _validate_user_id(user_id)
         memory_id = _validate_positive_id(memory_id, "memory_id")
         with self.connect() as db:
             rows = db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
@@ -808,6 +825,7 @@ END;
         Raw source turns are intentionally retained; use delete_turn for source
         erasure and removal of the entire connected memory lineage.
         """
+        user_id = _validate_user_id(user_id)
         memory_id = _validate_positive_id(memory_id, "memory_id")
         with self.connect() as db:
             target = db.execute(
@@ -840,6 +858,7 @@ END;
         removes corrected descendants so the erased source cannot remain
         represented by later versions of the same fact.
         """
+        user_id = _validate_user_id(user_id)
         turn_id = _validate_positive_id(turn_id, "turn_id")
         with self.connect() as db:
             turn = db.execute(
@@ -911,6 +930,7 @@ END;
         This affects only the live database. Backups, exported files, provider-side
         copies, and filesystem snapshots must be handled separately.
         """
+        user_id = _validate_user_id(user_id)
         with self.connect() as db:
             memory_count = db.execute(
                 "SELECT COUNT(*) FROM memories WHERE user_id=?", (user_id,)
@@ -924,6 +944,7 @@ END;
             return {"memories_deleted": int(memory_count), "turns_deleted": int(turn_count)}
 
     def search_turns(self, user_id, query, limit=5):
+        user_id = _validate_user_id(user_id)
         _validate_limit(limit)
         query_terms = set(_terms(query))
         with self.connect() as db:
@@ -941,6 +962,7 @@ END;
 
     def search(self, user_id, query, query_embedding=None, limit=5, as_of=None,
                mode="hybrid", include_superseded=False, query_embedding_model=None):
+        user_id = _validate_user_id(user_id)
         _validate_limit(limit)
         if mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
