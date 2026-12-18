@@ -871,3 +871,15 @@ At exact head `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2`, user-scope and raw-tur
 ### Latest verified engineering checkpoint — 19 December 2026 (Gemini request validation)
 
 At exact head `f5f2afa9d53c18d0f4793c6e6dfbb2d1e46804ae`, Gemini request-input validation passed push CI [50371821730](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371821730), PR CI [50371825989](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825989), and CPU-PyTorch runtime [50371825767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825767). All Python 3.11/3.12/3.13 suites passed (712 tests per version; 71 optional-dependency skips); runtime passed 92 tests. Remaining research validation, legal, deployment privacy/security, independent review, and owner approvals remain open.
+
+
+### Retrieval evaluation API boundary validation — 19 December 2026
+
+The legacy LongMemEval adapter now rejects non-integer, boolean, zero, and negative `k`/ `limit` values before opening the dataset. The generic retrieval-evaluation API and JSON/JSONL case loader now validate the full case set before embedding or store access: query text must be non-empty, user partition keys must be explicit non-empty strings when supplied, and relevance/ranking IDs must be positive integers. Optional per-case user scope remains optional when absent; malformed values are not coerced to strings or integers. Regression tests cover invalid types, no-callback behavior, and the optional-scope loader path.
+
+Exact head `e48c05cb41cdf12e9827c59408ac201b10818bd7` passed:
+- Push CI [50374925181](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374925181): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50374933875](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374933875): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50374934024](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374934024): passed 92 tests across six focused suites.
+
+These are engineering validation results only. They do not alter retrieval metrics, establish answer quality, or close human, legal, deployment-security, independent-review, or owner-approval gates.

@@ -861,3 +861,15 @@ The request-input checks passed exact-head CI at `f5f2afa9d53c18d0f4793c6e6dfbb2
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825767 — passed; 92 tests across six focused suites.
 
 No paid or provider-backed benchmark generation was started.
+
+
+### Retrieval evaluation API boundary validation — 19 December 2026
+
+The legacy LongMemEval adapter now rejects non-integer, boolean, zero, and negative `k`/ `limit` values before opening the dataset. The generic retrieval-evaluation API and JSON/JSONL case loader now validate the full case set before embedding or store access: query text must be non-empty, user partition keys must be explicit non-empty strings when supplied, and relevance/ranking IDs must be positive integers. Optional per-case user scope remains optional when absent; malformed values are not coerced to strings or integers. Regression tests cover invalid types, no-callback behavior, and the optional-scope loader path.
+
+Exact head `e48c05cb41cdf12e9827c59408ac201b10818bd7` passed:
+- Push CI [50374925181](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374925181): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50374933875](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374933875): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50374934024](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374934024): passed 92 tests across six focused suites.
+
+These are engineering validation results only. They do not alter retrieval metrics, establish answer quality, or close human, legal, deployment-security, independent-review, or owner-approval gates.
