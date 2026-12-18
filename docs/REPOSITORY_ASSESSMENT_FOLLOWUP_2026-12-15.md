@@ -613,3 +613,8 @@ The grouped-selection validator also checks per-question metric coherence: Recal
 ### PRAGMA paired-bootstrap API validation — 18 Dec 2026
 
 The PRAGMA paired user-bootstrap helper previously intersected baseline and ablation question IDs silently, which could hide missing observations, and accepted malformed rows/metrics or invalid resampling parameters when called directly (outside the CLI). It now requires complete matching question identity sets, unique valid IDs, finite bounded metrics with consistent nested cutoffs, and valid integer seed/resample settings. Regression tests cover mismatched IDs, malformed/duplicate rows, invalid metrics, and invalid statistics. Implementation commit: `b650ad0bf8c9f7e5ad7ff4d715f026be2ae304d1`; test commit: `efee9eed12775963ac1a65344d4c11e8f2b497c5`. Exact-head CI pending.
+
+
+### EventQA lexical-query shape validation — 18 Dec 2026
+
+The lexical-coverage query builder silently discarded non-string entries inside EventQA `previous_event` lists, potentially scoring on incomplete query context. It now rejects malformed list members, and the evaluator validates the selected query mode even when the supplied data has no EventQA rows. Regression tests cover both boundaries. Implementation commit: `37bb51910974e69afb5d3ce7e8fbf51ce06c132e`; test commit: `02f49b990293d55812cb1840757af532f2df6693`. Exact-head CI pending.
