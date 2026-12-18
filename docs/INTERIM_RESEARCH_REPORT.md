@@ -151,3 +151,7 @@ The offline retrieval-ranking API now rejects invalid `k` cutoffs before scoring
 ### CI verification addendum — 19 December 2026
 
 The implementation/test head `e9c7c5f4039467791b6696b9cc29ee20c369d9b7` passed push unit tests ([50364110796](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364110796)) and PR unit tests ([50364114579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114579)) on Python 3.11, 3.12, and 3.13. The optional TinyLM CPU/PyTorch runtime ([50364114588](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114588)) also passed. These results are automated regression evidence only and do not establish scientific performance, independent review, or release readiness.
+
+### Engineering addendum — 19 December 2026 (comparison metadata)
+
+The comparison-report compatibility validator now checks condition metadata container shapes and key types before attempting iteration or sorting. The added tests ensure malformed condition lists/objects and coverage keys fail with domain-specific validation errors rather than incidental Python exceptions. Implementation/test head: `f05a95bcfdb514df3ee77368508568c5ad6b9f6a`; exact-head CI pending. This is defensive artifact validation, not a change in benchmark findings.
