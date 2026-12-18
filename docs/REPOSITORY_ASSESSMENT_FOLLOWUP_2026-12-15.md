@@ -781,3 +781,13 @@ The same exact head also contains the earlier content retrieval-cutoff fix, whic
 ### Content-evaluation manifest row validation — 19 Dec 2026
 
 `validate_content_ratings()` now rejects JSONL manifest rows that decode to arrays, strings, numbers, or null with a deliberate `ValueError` before accessing record fields. Previously, non-object rows could raise incidental `AttributeError`. Added regression cases for all four malformed JSON value types. Exact-head CI pending.
+
+
+### Exact-head verification — content-evaluation manifest row validation
+
+After correcting a test-fixture newline escaping error (the production validator was not weakened), exact-head CI passed at `7d3535ffd29f6ac1c1f787c812b5d947a69668d1`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50368215914 — Python 3.11, 3.12, and 3.13 passed; 699 tests per version, 71 optional-dependency skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50368223648 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50368223349 — passed; 92 tests across six focused suites.
+
+The new manifest-row tests cover JSON arrays, null, strings, and numbers. The failure in the preceding run was isolated to the test fixture writing a literal backslash-n; the corrected fixture writes a real JSONL line ending. No research or human-evaluation claims are implied.
