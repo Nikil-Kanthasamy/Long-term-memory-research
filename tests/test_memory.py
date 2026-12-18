@@ -18,6 +18,25 @@ class RememberFailureTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_remember_rejects_invalid_user_id_before_persisting_turn(self):
+        with patch("src.ltm.memory.extract_memories") as extractor:
+            for value in (None, 1, [], "", "   "):
+                with self.subTest(user_id=value):
+                    with self.assertRaisesRegex(ValueError, "user_id must be a non-empty string"):
+                        remember(self.store, value, "A valid conversation")
+        extractor.assert_not_called()
+        with self.store.connect() as db:
+            count = db.execute("SELECT COUNT(*) FROM turns").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_retrieve_rejects_invalid_user_id_before_embedding(self):
+        with patch("src.ltm.memory.embed") as embed_mock:
+            for value in (None, 1, [], "", "   "):
+                with self.subTest(user_id=value):
+                    with self.assertRaisesRegex(ValueError, "user_id must be a non-empty string"):
+                        retrieve(self.store, value, "A query")
+        embed_mock.assert_not_called()
+
     def test_remember_rejects_invalid_text_before_persisting_turn(self):
         with patch("src.ltm.memory.extract_memories") as extractor:
             for value in (None, 7, [], {}, "", "   "):
