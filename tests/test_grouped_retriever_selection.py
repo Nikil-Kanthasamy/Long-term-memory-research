@@ -148,6 +148,30 @@ class GroupedRetrieverSelectionTests(unittest.TestCase):
         self.assertAlmostEqual(result["metrics"]["recall_at_5"]["grouped_oof_policy"], 0.75)
         self.assertAlmostEqual(result["metrics"]["recall_at_5"]["change"], 0.5)
 
+    def test_three_groups_are_balanced_even_when_hash_modulo_collides(self):
+        metrics = {
+            "recall_at_5": 0.5, "hit_at_5": 0.5, "mrr": 0.5,
+            "recall_at_10": 0.75, "hit_at_10": 0.75,
+        }
+        baseline = []
+        rrf = []
+        for group in ("alpha", "beta", "gamma"):
+            for arm, rows in (("bm25", baseline), ("rrf", rrf)):
+                rows.append({"question_id": f"{group}:q1", **metrics})
+        # Under the previous hash-modulo scheme these groups mapped to folds
+        # 1, 2, and 2, leaving fold 0 empty despite 3 groups for 3 folds.
+        self.assertEqual({fold_for(g, 3) for g in ("alpha", "beta", "gamma")}, {1, 2})
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "grouped.json"
+            artifact.write_text(json.dumps({"per_question": {
+                "bm25": baseline, "rrf_bm25_jaccard": rrf,
+            }}), encoding="utf-8")
+            result = evaluate(artifact, "synthetic", folds=3)
+        self.assertEqual(
+            [decision["held_out_groups"] for decision in result["fold_decisions"]],
+            [1, 1, 1],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
