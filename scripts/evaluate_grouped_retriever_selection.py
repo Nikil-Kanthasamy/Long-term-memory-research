@@ -23,27 +23,71 @@ METRICS = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
 
 def group_id(question_id, dataset):
     # Both source artifact formats use <cluster-id>:<question-index/type>.
-    if ":" not in question_id:
-        raise ValueError(f"Cannot extract cluster from question ID: {question_id}")
-    return question_id.rsplit(":", 1)[0]
+    if (not isinstance(question_id, str) or not question_id.strip()
+            or question_id != question_id.strip() or ":" not in question_id):
+        raise ValueError(f"Cannot extract cluster from question ID: {question_id!r}")
+    cluster, suffix = question_id.rsplit(":", 1)
+    if not cluster or not suffix:
+        raise ValueError(f"Cannot extract cluster from question ID: {question_id!r}")
+    return cluster
 
 
 def fold_for(group, folds):
+    if not isinstance(group, str) or not group.strip():
+        raise ValueError("group must be a non-empty string")
+    if isinstance(folds, bool) or not isinstance(folds, int) or folds < 2:
+        raise ValueError("folds must be an integer of at least 2")
     digest = hashlib.sha256(group.encode("utf-8")).hexdigest()
     return int(digest[:8], 16) % folds
 
 
+def _validated_arm(rows, label):
+    if not isinstance(rows, list):
+        raise ValueError(f"{label} rows must be a list")
+    result = {}
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError(f"{label} row {index} must be a JSON object")
+        qid = row.get("question_id")
+        if (not isinstance(qid, str) or not qid.strip()
+                or qid != qid.strip()):
+            raise ValueError(f"{label} row {index} question_id must be a trimmed, non-empty string")
+        if qid in result:
+            raise ValueError(f"{label} contains duplicate question_id: {qid!r}")
+        group_id(qid, label)
+        for metric in METRICS:
+            value = row.get(metric)
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value < 0 or value > 1):
+                raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
+        result[qid] = row
+    return result
+
+
 def load_rows(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    per_question = data["per_question"]
-    baseline = {r["question_id"]: r for r in per_question["bm25"]}
-    rrf = {r["question_id"]: r for r in per_question["rrf_bm25_jaccard"]}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read grouped-selection artifact: {path}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("grouped-selection artifact must be a JSON object")
+    per_question = data.get("per_question")
+    if not isinstance(per_question, dict):
+        raise ValueError("artifact per_question must be a JSON object")
+    baseline = _validated_arm(per_question.get("bm25"), "BM25")
+    rrf = _validated_arm(per_question.get("rrf_bm25_jaccard"), "RRF")
+    if not baseline or not rrf:
+        raise ValueError("BM25 and RRF artifacts must contain at least one question")
     if set(baseline) != set(rrf):
         raise ValueError("BM25 and RRF question IDs do not match")
     return data, baseline, rrf
 
 
 def evaluate(path, dataset, folds=5):
+    if not isinstance(dataset, str) or not dataset.strip():
+        raise ValueError("dataset must be a non-empty string")
+    if isinstance(folds, bool) or not isinstance(folds, int) or folds < 2:
+        raise ValueError("folds must be an integer of at least 2")
     data, baseline, rrf = load_rows(path)
     groups = {}
     for qid in baseline:
