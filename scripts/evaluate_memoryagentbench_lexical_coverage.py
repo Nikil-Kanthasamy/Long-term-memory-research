@@ -110,7 +110,13 @@ def retrieval_query(pair, source, eventqa_query_mode="previous_event_only_candid
 def alias_covered(normalized_chunks, aliases):
     if not aliases:
         return False
-    return any(alias in chunk for alias in aliases for chunk in normalized_chunks)
+    # Match complete normalized token sequences. Plain substring matching
+    # incorrectly counts aliases such as "ann" inside "annual" as evidence.
+    return any(
+        f" {alias} " in f" {chunk} "
+        for alias in aliases
+        for chunk in normalized_chunks
+    )
 
 
 def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_only_candidate_blind"):
