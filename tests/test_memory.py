@@ -18,6 +18,23 @@ class RememberFailureTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_remember_rejects_invalid_text_before_persisting_turn(self):
+        with patch("src.ltm.memory.extract_memories") as extractor:
+            for value in (None, 7, [], {}, "", "   "):
+                with self.subTest(text=value):
+                    with self.assertRaisesRegex(ValueError, "non-empty string"):
+                        remember(self.store, "alice", value)
+        extractor.assert_not_called()
+        self.assertEqual(self.store.search_turns("alice", "", limit=10), [])
+
+    def test_extract_memories_rejects_invalid_text_before_generation(self):
+        with patch("src.ltm.memory.generate") as generator:
+            for value in (None, 7, [], {}, "", "   "):
+                with self.subTest(text=value):
+                    with self.assertRaisesRegex(ValueError, "non-empty string"):
+                        extract_memories(value)
+        generator.assert_not_called()
+
     def test_extraction_failure_is_logged_and_propagated_after_turn_is_saved(self):
         with patch("src.ltm.memory.extract_memories", side_effect=RuntimeError("model unavailable")):
             with self.assertLogs("src.ltm.memory", level=logging.ERROR) as captured:
