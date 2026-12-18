@@ -128,14 +128,13 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             ("dataset_revision", None),
         )
         with tempfile.TemporaryDirectory() as directory:
-            for field, value in invalid:
-                output = Path(directory) / f"{field}-{len(str(value))}.jsonl"
-                kwargs = {field: value}
+            for index, (field, value) in enumerate(invalid):
+                output = Path(directory) / f"invalid-{index}.jsonl"
+                kwargs = {field: value} if field != "split" else {}
+                split = value if field == "split" else "Accurate_Retrieval"
                 with self.subTest(field=field, value=value):
                     with self.assertRaisesRegex(ValueError, f"{field} must be non-empty text"):
-                        export_split(
-                            dataset, "Accurate_Retrieval", output, **kwargs
-                        )
+                        export_split(dataset, split, output, **kwargs)
                     self.assertFalse(output.exists())
                     self.assertFalse(Path(str(output) + ".manifest.json").exists())
 
