@@ -197,7 +197,7 @@ class ContentEvaluationTests(unittest.TestCase):
             ratings_path = Path(tmp) / "ratings.csv"
             for record in ("[]", "null", '"text"', "42"):
                 with self.subTest(record=record):
-                    manifest_path.write_text(record + "\\n", encoding="utf-8")
+                    manifest_path.write_text(record + "\n", encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, "records must be JSON objects"):
                         validate_content_ratings(ratings_path, manifest_path)
 
