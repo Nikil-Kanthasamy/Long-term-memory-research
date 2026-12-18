@@ -117,5 +117,37 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             self.assertIn("pyarrow", runtime)
 
 
+    def test_export_rejects_invalid_provenance_before_publishing(self):
+        dataset = {"Accurate_Retrieval": [{"context": "must not publish"}]}
+        invalid = (
+            ("split", ""),
+            ("split", None),
+            ("dataset_id", ""),
+            ("dataset_id", 7),
+            ("dataset_revision", " "),
+            ("dataset_revision", None),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for field, value in invalid:
+                output = Path(directory) / f"{field}-{len(str(value))}.jsonl"
+                kwargs = {field: value}
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(ValueError, f"{field} must be non-empty text"):
+                        export_split(
+                            dataset, "Accurate_Retrieval", output, **kwargs
+                        )
+                    self.assertFalse(output.exists())
+                    self.assertFalse(Path(str(output) + ".manifest.json").exists())
+
+    def test_export_requires_boolean_overwrite_option(self):
+        dataset = {"Accurate_Retrieval": [{"context": "must not publish"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "export.jsonl"
+            with self.assertRaisesRegex(ValueError, "overwrite must be a boolean"):
+                export_split(dataset, "Accurate_Retrieval", output, overwrite=1)
+            self.assertFalse(output.exists())
+            self.assertFalse(Path(str(output) + ".manifest.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
