@@ -143,3 +143,7 @@ The TinyLM generation API now rejects invalid sampling controls before decoding:
 ### Engineering addendum — 19 December 2026 (TinyLM generation inputs)
 
 Additional generation-boundary checks now reject empty or malformed input tensors, unsupported dtypes, token IDs outside the configured vocabulary, and invalid stop-token sequences. These are input-integrity safeguards only; they do not imply any change in the experimental model's measured capability. Implementation/test head: `89189d41c511504c357a802a78fda35bffc990c7`; exact-head CI pending.
+
+### Engineering addendum — 19 December 2026 (retrieval cutoff)
+
+The offline retrieval-ranking API now rejects invalid `k` cutoffs before scoring, including negative, zero, boolean, fractional, and string values. This avoids silently misleading metric calculations from Python negative slicing. Regression tests cover direct scoring and empty evaluation sets. Implementation/test head: `91f423528862b5e0d778968a4d4083dd66c0d3cc`; exact-head CI pending.
