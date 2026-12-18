@@ -122,6 +122,18 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "labeled evidence turns must have non-empty string content"):
             build_turn_cases([item])
 
+
+    def test_turn_builder_rejects_malformed_non_evidence_turn_text(self):
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][0]["content"] = 17
+        with self.assertRaisesRegex(ValueError, "content must be text"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][0]["role"] = []
+        with self.assertRaisesRegex(ValueError, "role must be trimmed, non-empty text"):
+            build_turn_cases([item])
+
     def test_turn_cases_preserve_question_date(self):
         cases, _ = build_turn_cases(self.fixture())
         self.assertEqual(cases[0]["question_date"], "2024/03/01 12:00")
