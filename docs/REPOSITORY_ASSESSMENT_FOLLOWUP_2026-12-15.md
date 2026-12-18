@@ -675,3 +675,10 @@ Implementation commit: `ae7b52423120a0a21a02cec9ecc60051550f050c`; test commit: 
 A deterministic-fold review found that assigning each group independently by SHA-256 modulo the fold count can collide: even with at least as many groups as folds, one or more folds may be empty and evaluation aborts. The evaluator now sorts the complete set of group IDs by SHA-256 digest and distributes them round-robin, preserving deterministic group separation while guaranteeing non-empty folds whenever `groups >= folds`. Regression coverage uses three known group IDs that previously collided into only two folds. This changes only fold assignment, not training-only arm selection or held-out scoring.
 
 Implementation commit: `975d2fffb3d524b31aa3700ae63dfd120734c2b3`; test commit: `0067b57dcf02656d5e0dea0549f550c67c6c5c94`. Exact-head CI pending.
+
+
+### MemoryAgentBench lexical alias boundary correctness — 19 Dec 2026
+
+A final metric-validity review found that lexical answer-alias coverage used raw substring containment after normalization. This could count a short alias (for example, `ann`) inside a longer unrelated token (`annual`) as evidence. Coverage now requires a complete normalized token sequence, with regression tests for false-positive substring cases and valid single-/multi-token matches. This tightens the existing literal lexical diagnostic; it does not turn it into semantic evidence recall or answer accuracy.
+
+Implementation: `51105c4117a409dad44242b105139ab737fd681f`; tests: `d89ae64ada10c6cc4934ecd272bdccb95b0f3fc3`. Exact-head CI pending.
