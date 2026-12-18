@@ -168,3 +168,6 @@ Engineering validation update — 19 December 2026: content-generation and blind
 
 
 Engineering validation update — 19 December 2026: content-evaluation input schema validation passed exact-head CI at `37be991841cb262d9085216754acb20e9302831e`: push and PR Python 3.11/3.12/3.13 suites (698 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime suite (92 tests). Malformed case collections and non-string/empty topics are rejected before output or external callbacks. No new research outcomes or human-rating evidence are implied.
+
+
+Engineering validation update — 19 December 2026: malformed content-evaluation manifest rows are now rejected with a clear `ValueError`. Exact head `7d3535ffd29f6ac1c1f787c812b5d947a69668d1` passed push and PR Python 3.11/3.12/3.13 suites (699 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). The prior failed run was caused by a newline-escaping defect in the test fixture and was corrected before successful reruns. No human-rating outcomes or research improvements are asserted.
