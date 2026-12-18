@@ -19,9 +19,9 @@ class LongMemEvalDownloadTests(unittest.TestCase):
         payload = b'{"question_id":"q1"}\\n'
         seen = {}
 
-        def downloader(url, destination):
+        def downloader(url, handle):
             seen["url"] = url
-            Path(destination).write_bytes(payload)
+            handle.write(payload)
 
         with tempfile.TemporaryDirectory() as directory:
             destination, manifest_path, manifest = download_dataset_file(
@@ -42,16 +42,16 @@ class LongMemEvalDownloadTests(unittest.TestCase):
         real_fsync = os.fsync
         real_link = os.link
 
-        def downloader(_url, destination):
-            Path(destination).write_bytes(payload)
+        def downloader(_url, handle):
+            handle.write(payload)
 
         def record_fsync(descriptor):
             events.append("fsync")
             return real_fsync(descriptor)
 
-        def record_link(source, destination):
+        def record_link(source, destination, **kwargs):
             events.append("link")
-            return real_link(source, destination)
+            return real_link(source, destination, **kwargs)
 
         with tempfile.TemporaryDirectory() as directory:
             with patch("scripts.download_longmemeval.os.fsync", side_effect=record_fsync), patch(
@@ -67,8 +67,8 @@ class LongMemEvalDownloadTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
 
     def test_interrupted_download_leaves_no_partial_destination(self):
-        def interrupted(_url, destination):
-            Path(destination).write_bytes(b"partial")
+        def interrupted(_url, handle):
+            handle.write(b"partial")
             raise OSError("network interrupted")
 
         with tempfile.TemporaryDirectory() as directory:
@@ -83,8 +83,8 @@ class LongMemEvalDownloadTests(unittest.TestCase):
     def test_manifest_race_does_not_delete_competing_manifest(self):
         payload = b'{"question_id":"q1"}\\n'
 
-        def downloader(_url, destination):
-            Path(destination).write_bytes(payload)
+        def downloader(_url, handle):
+            handle.write(payload)
 
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "longmemeval_s_cleaned.json"
@@ -107,8 +107,8 @@ class LongMemEvalDownloadTests(unittest.TestCase):
     def test_rollback_does_not_delete_replaced_dataset_entry(self):
         payload = b'{"question_id":"q1"}\\n'
 
-        def downloader(_url, destination):
-            Path(destination).write_bytes(payload)
+        def downloader(_url, handle):
+            handle.write(payload)
 
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "longmemeval_s_cleaned.json"

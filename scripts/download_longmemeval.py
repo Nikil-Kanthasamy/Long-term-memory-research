@@ -7,7 +7,7 @@ import stat
 import tempfile
 import sys
 from pathlib import Path
-from urllib.request import urlretrieve
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -25,7 +25,17 @@ DATASET_REVISION = "98d7416c24c778c2fee6e6f3006e7a073259d48f"
 BASE = f"https://huggingface.co/datasets/{DATASET_ID}/resolve/{DATASET_REVISION}/"
 
 
-def download_dataset_file(variant, output_dir, downloader=urlretrieve):
+def _download_to_handle(url, handle):
+    """Stream the response into an already-open private file descriptor."""
+    with urlopen(url) as response:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            handle.write(chunk)
+
+
+def download_dataset_file(variant, output_dir, downloader=None):
     if variant not in FILES:
         raise ValueError(f"unsupported LongMemEval variant: {variant}")
     destination = Path(output_dir) / FILES[variant]
@@ -37,43 +47,61 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
             "move or remove both before downloading again"
         )
     url = BASE + FILES[variant]
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.", suffix=".download", dir=destination.parent
-    )
-    os.close(descriptor)
-    temporary = Path(temporary_name)
+
+    # Keep the temporary file inside a private 0700 directory and stream through
+    # its already-open descriptor. Reopening a temporary pathname with
+    # urlretrieve would create a symlink-replacement race.
+    temporary_directory = Path(tempfile.mkdtemp(
+        prefix=f".{destination.name}.", suffix=".download",
+        dir=destination.parent,
+    ))
+    if os.name == "posix":
+        os.chmod(temporary_directory, 0o700)
+    temporary = temporary_directory / "payload"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(temporary, flags, 0o600 if os.name == "posix" else 0o666)
     published_destination_identity = None
     try:
-        downloader(url, temporary)
-        # Validate and fingerprint through one open descriptor, then flush the
-        # downloaded bytes before the hard-link makes the dataset visible.
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-        descriptor = os.open(temporary, flags)
-        try:
-            metadata = os.fstat(descriptor)
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
-                raise ValueError("downloaded dataset must be a regular, singly-linked file")
-            if os.name == "posix" and metadata.st_uid != os.getuid():
+        with os.fdopen(os.dup(descriptor), "wb") as handle:
+            (downloader or _download_to_handle)(url, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError("downloaded dataset must be a regular, singly-linked file")
+        if os.name == "posix":
+            if metadata.st_uid != os.getuid():
                 raise PermissionError("downloaded dataset must be owned by the current user")
-            if os.name == "posix":
-                os.fchmod(descriptor, 0o600)
-            digest_builder = hashlib.sha256()
-            size = 0
-            with os.fdopen(descriptor, "rb") as handle:
-                descriptor = None
-                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                    digest_builder.update(chunk)
-                    size += len(chunk)
-                if os.name == "posix":
-                    os.fsync(handle.fileno())
-            digest = digest_builder.hexdigest()
-        finally:
-            if descriptor is not None:
-                os.close(descriptor)
-        # Hard-link publication is atomic and refuses a path created after preflight.
-        os.link(temporary, destination)
-        published_stat = os.stat(temporary, follow_symlinks=False)
-        published_destination_identity = (published_stat.st_dev, published_stat.st_ino)
+            os.fchmod(descriptor, 0o600)
+
+        # Fingerprint the exact open inode; do not reopen a path that could have
+        # been substituted between validation and reading.
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        digest_builder = hashlib.sha256()
+        size = 0
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            digest_builder.update(chunk)
+            size += len(chunk)
+        os.fsync(descriptor)
+        digest = digest_builder.hexdigest()
+
+        path_metadata = os.stat(temporary, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(path_metadata.st_mode)
+            or path_metadata.st_dev != metadata.st_dev
+            or path_metadata.st_ino != metadata.st_ino
+            or path_metadata.st_nlink != 1
+        ):
+            raise ValueError("temporary dataset path no longer identifies the downloaded file")
+
+        # The source resides in a private directory; hard-link publication is
+        # atomic and refuses a destination created after the initial check.
+        os.link(temporary, destination, follow_symlinks=False)
+        published_destination_identity = (metadata.st_dev, metadata.st_ino)
         manifest = {
             "schema_version": 1,
             "dataset_id": DATASET_ID,
@@ -85,15 +113,9 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
             "bytes": size,
         }
         write_private_json(manifest_path, manifest, overwrite=False)
-        # The dataset and manifest are now a valid published pair. Failure to
-        # remove the private temporary hard link must not roll back that pair.
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
     except BaseException:
-        # Keep the temporary hard link alive until after the identity check so
-        # the published inode cannot be recycled and mistaken for a replacement.
+        # Roll back only the exact inode published by this process. Never
+        # remove a competing writer's replacement or manifest.
         if published_destination_identity is not None:
             try:
                 current = os.stat(destination, follow_symlinks=False)
@@ -101,10 +123,14 @@ def download_dataset_file(variant, output_dir, downloader=urlretrieve):
                     destination.unlink()
             except FileNotFoundError:
                 pass
-        temporary.unlink(missing_ok=True)
-        # Never unlink the manifest on failure: no-clobber publication may
-        # have failed because another process created it after preflight.
         raise
+    finally:
+        os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        try:
+            temporary_directory.rmdir()
+        except OSError:
+            pass
     return destination, manifest_path, manifest
 
 
