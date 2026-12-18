@@ -186,3 +186,8 @@ The memory-ingestion entry points now reject null, non-text, empty, and whitespa
 ### Engineering addendum — 19 December 2026 (Gemini response validation)
 
 The Gemini client now fails closed on malformed candidate/content/parts structures and non-text or empty generated content, with sanitized errors and regression tests. Exact-head `310761e1479ba6e4fb30048ac69f20fff412faf6` passed push and PR Python 3.11/3.12/3.13 suites (707 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This is defensive provider-client validation; no new research outcomes or provider-backed benchmark runs are claimed.
+
+
+### Engineering addendum — 19 December 2026 (user-scope validation)
+
+The SQLite store now requires non-blank string user IDs across user-scoped operations and rejects invalid raw-turn text; the memory API checks user scope before provider work. Exact-head `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2` passed push and PR Python 3.11/3.12/3.13 suites (711 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). These are local input-partition regression tests, not a substitute for deployment authorization or privacy review.
