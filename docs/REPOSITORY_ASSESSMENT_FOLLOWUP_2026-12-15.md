@@ -722,3 +722,12 @@ The unit-test jobs and optional runtime all completed successfully. The next doc
 The report-comparison compatibility API now validates the top-level `conditions` object and reader-manifest condition list before iteration/comparison. Condition names must be non-empty strings; manifest conditions must be a non-empty list of distinct strings; per-source and per-split coverage keys must be non-empty strings. This prevents malformed direct-API inputs from escaping as raw `AttributeError`/sorting errors and ensures report and manifest condition metadata have an explicit shape. Regression tests cover malformed containers, duplicate/empty/non-string manifest entries, and non-string coverage keys.
 
 Implementation: `48f1ad8f5b6d188f07d953b197a0ec1f3946a116`; tests: `f05a95bcfdb514df3ee77368508568c5ad6b9f6a`. Exact-head CI pending.
+
+### Exact-head CI verification — report-comparison validation
+
+The implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed all exact-head checks:
+- Push unit tests: [run 50364896799](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364896799), Python 3.11/3.12/3.13.
+- PR unit tests: [run 50364902586](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902586), Python 3.11/3.12/3.13.
+- Optional TinyLM CPU/PyTorch runtime: [run 50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638), passed.
+
+All six unit-test jobs and the optional runtime completed successfully. The documentation-only follow-up will have a new exact-head workflow run.
