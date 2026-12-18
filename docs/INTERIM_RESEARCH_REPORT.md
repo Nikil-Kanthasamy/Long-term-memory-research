@@ -139,3 +139,7 @@ The engineering status does not change scientific or release readiness. No blind
 ### Engineering addendum — 19 December 2026 (TinyLM generation validation)
 
 The TinyLM generation API now rejects invalid sampling controls before decoding: negative, fractional, boolean, or string token limits/top-k values are rejected; temperature must be finite and positive. Regression tests include NaN and infinite temperatures. Implementation/test head: `d702d148632a8e106aa06363cb69c3020215948f`; exact-head CI remains pending. This engineering hardening does not change the model's experimental status or establish benchmark performance.
+
+### Engineering addendum — 19 December 2026 (TinyLM generation inputs)
+
+Additional generation-boundary checks now reject empty or malformed input tensors, unsupported dtypes, token IDs outside the configured vocabulary, and invalid stop-token sequences. These are input-integrity safeguards only; they do not imply any change in the experimental model's measured capability. Implementation/test head: `89189d41c511504c357a802a78fda35bffc990c7`; exact-head CI pending.
