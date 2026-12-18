@@ -73,6 +73,20 @@ class GroupedRetrieverSelectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "finite and in \\[0, 1\\]"):
                     load_rows(artifact)
 
+    def test_rejects_non_monotonic_recall_and_hit_metrics(self):
+        metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
+        for changed, message in (("recall_at_5", "recall_at_5 cannot exceed"), ("hit_at_5", "hit_at_5 cannot exceed")):
+            row = {"question_id": "g:1", **{metric: 0.5 for metric in metrics}}
+            row[changed] = 0.75
+            payload = {"per_question": {"bm25": [row], "rrf_bm25_jaccard": [
+                {"question_id": "g:1", **{metric: 0.5 for metric in metrics}}
+            ]}}
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as directory:
+                artifact = Path(directory) / "bad.json"
+                artifact.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    load_rows(artifact)
+
     def test_rejects_invalid_fold_count_and_question_identity(self):
         for folds in (True, 1, 2.5, "5"):
             with self.subTest(folds=folds):
