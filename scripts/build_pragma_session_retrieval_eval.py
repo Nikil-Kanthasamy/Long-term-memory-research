@@ -136,6 +136,9 @@ def build_pragma_cases(full_sessions, metadata):
                 and isinstance(session_types, list)
                 and len(sessions) == len(timestamps) == len(session_types)):
             raise ValueError(f"Inconsistent session arrays for user {uid}")
+        if any(index >= len(sessions) for index in gold):
+            excluded["invalid_session_index"] += 1
+            continue
 
         query_time = _parse_time(item.get("query_timestamp"))
         turns = []
