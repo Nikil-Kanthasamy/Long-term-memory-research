@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_text, write_private_text_chunks,
+)
 
 PRIMARY_PREFIXES = ("eventqa_", "factconsolidation_")
 QUESTION_METADATA_FIELDS = (
@@ -23,30 +25,47 @@ QUESTION_METADATA_FIELDS = (
     "question_types", "previous_events",
 )
 def sha256_file(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_export_manifest(path, source_path, split):
     manifest_path = Path(path)
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"export manifest is unreadable: {manifest_path}") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if (not isinstance(manifest, dict)
+            or isinstance(manifest.get("schema_version"), bool)
+            or not isinstance(manifest.get("schema_version"), int)
+            or manifest.get("schema_version") != 1):
         raise ValueError("export manifest has an unsupported schema")
     if manifest.get("artifact_type") != "memoryagentbench-export":
         raise ValueError("export manifest has an invalid artifact type")
     if manifest.get("split") != split:
         raise ValueError("export manifest split does not match preparation split")
-    if manifest.get("export_jsonl_sha256") != sha256_file(source_path):
+    digest = manifest.get("export_jsonl_sha256")
+    if (not isinstance(digest, str) or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)):
+        raise ValueError("export manifest JSONL digest is invalid")
+    try:
+        source_digest = sha256_file(source_path)
+    except OSError as exc:
+        raise ValueError(f"cannot read source JSONL: {source_path}") from exc
+    if digest != source_digest:
         raise ValueError("export manifest hash does not match source JSONL")
-    if not isinstance(manifest.get("dataset_id"), str) or not manifest["dataset_id"].strip():
-        raise ValueError("export manifest dataset ID is invalid")
-    if not isinstance(manifest.get("dataset_revision"), str) or not manifest["dataset_revision"].strip():
-        raise ValueError("export manifest dataset revision is invalid")
-    if (isinstance(manifest.get("exported_rows"), bool)
-            or not isinstance(manifest.get("exported_rows"), int)
-            or manifest["exported_rows"] < 0):
+    for field, label in (
+        ("dataset_id", "dataset ID"), ("dataset_revision", "dataset revision"),
+    ):
+        value = manifest.get(field)
+        if not isinstance(value, str) or not value.strip() or value != value.strip():
+            raise ValueError(f"export manifest {label} is invalid")
+    row_count = manifest.get("exported_rows")
+    if (isinstance(row_count, bool) or not isinstance(row_count, int)
+            or row_count < 0):
         raise ValueError("export manifest row count is invalid")
     return manifest
 
@@ -89,7 +108,9 @@ def _nltk_resource_sha256(nltk, resource):
         for child in sorted(path for path in resource_path.rglob("*") if path.is_file()):
             digest.update(child.relative_to(resource_path).as_posix().encode("utf-8"))
             digest.update(b"\\0")
-            digest.update(child.read_bytes())
+            with child.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
         return digest.hexdigest()
     if resource_path.is_file():
         return sha256_file(resource_path)
@@ -136,8 +157,10 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
     that behavior for parity. A single sentence longer than chunk_size remains
     intact, also matching upstream behavior.
     """
-    if chunk_size < 1:
-        raise ValueError("chunk_size must be positive")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text must be non-empty text")
+    if isinstance(chunk_size, bool) or not isinstance(chunk_size, int) or chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
     if sentence_splitter is None or token_counter is None:
         default_splitter, default_counter = _official_tokenizer()
         sentence_splitter = sentence_splitter or default_splitter
@@ -146,8 +169,20 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
     chunks = []
     current_sentences = []
     current_tokens = 0
-    for sentence in sentence_splitter(text):
+    for sentence_index, sentence in enumerate(sentence_splitter(text)):
+        if not isinstance(sentence, str) or not sentence.strip():
+            raise ValueError(
+                f"sentence splitter returned an empty or non-text sentence at index {sentence_index}"
+            )
         sentence_tokens = token_counter(sentence)
+        if (
+            isinstance(sentence_tokens, bool)
+            or not isinstance(sentence_tokens, int)
+            or sentence_tokens < 1
+        ):
+            raise ValueError(
+                f"token counter returned a non-positive or invalid count at sentence index {sentence_index}"
+            )
         if current_tokens + sentence_tokens > chunk_size:
             if current_sentences:
                 chunks.append(" ".join(current_sentences))
@@ -158,6 +193,8 @@ def chunk_text_into_sentences(text, chunk_size=4096, sentence_splitter=None,
             current_tokens += sentence_tokens
     if current_sentences:
         chunks.append(" ".join(current_sentences))
+    if not chunks:
+        raise ValueError("sentence splitter returned no sentences for non-empty text")
     return chunks
 
 
@@ -171,10 +208,21 @@ def _metadata_value(metadata, field, index):
 def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                  token_counter=None):
     """Return one ordered record per primary source context row."""
+    if not isinstance(rows, list):
+        raise ValueError("MemoryAgentBench export rows must be a JSON array")
     prepared = []
     for row_index, row in enumerate(rows):
-        metadata = row.get("metadata") or {}
-        source = str(metadata.get("source", "")).strip().lower()
+        if not isinstance(row, dict):
+            raise ValueError(f"row {row_index + 1}: expected an object")
+        metadata = row.get("metadata")
+        if metadata is None:
+            metadata = {}
+        if not isinstance(metadata, dict):
+            raise ValueError(f"row {row_index + 1}: metadata must be an object")
+        source_value = metadata.get("source")
+        if not isinstance(source_value, str) or not source_value.strip():
+            raise ValueError(f"row {row_index + 1}: metadata.source must be non-empty text")
+        source = source_value.strip().lower()
         if not source.startswith(PRIMARY_PREFIXES):
             continue
         context = row.get("context")
@@ -198,9 +246,16 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                 raise ValueError(
                     f"row {row_index + 1}: metadata.qa_pair_ids must align with questions"
                 )
+            if any(
+                isinstance(value, bool)
+                or not isinstance(value, (str, int))
+                or (isinstance(value, str) and not value.strip())
+                for value in qa_pair_ids
+            ):
+                raise ValueError(
+                    f"row {row_index + 1}: qa_pair_ids must be non-empty strings or integers (booleans are not allowed)"
+                )
             normalized_ids = [str(value) for value in qa_pair_ids]
-            if any(not value.strip() for value in normalized_ids):
-                raise ValueError(f"row {row_index + 1}: qa_pair_ids must be non-empty")
             if len(set(normalized_ids)) != len(normalized_ids):
                 raise ValueError(f"row {row_index + 1}: qa_pair_ids must be unique")
         qa_pairs = []
@@ -228,6 +283,24 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
                     )
                 value = values[index]
                 if value is not None:
+                    if field in ("question_ids", "question_dates", "question_types"):
+                        if not isinstance(value, str) or not value.strip():
+                            raise ValueError(
+                                f"row {row_index + 1}: metadata.{field} at index {index} "
+                                "must be non-empty text or null"
+                            )
+                    elif field == "previous_events":
+                        if (
+                            not isinstance(value, list)
+                            or any(
+                                not isinstance(event, str) or not event.strip()
+                                for event in value
+                            )
+                        ):
+                            raise ValueError(
+                                f"row {row_index + 1}: metadata.previous_events "
+                                f"at index {index} must be a list of non-empty strings or null"
+                            )
                     pair[QUESTION_METADATA_OUTPUT_NAMES.get(field, field)] = value
             qa_pairs.append(pair)
         prepared.append({
@@ -243,8 +316,12 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
+    with Path(path).open("rb") as handle:
+        for line_number, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
@@ -262,19 +339,37 @@ def main():
     parser.add_argument("--chunk-size", type=int, default=4096)
     parser.add_argument("--export-manifest", help="source export manifest; defaults to <jsonl>.manifest.json")
     parser.add_argument("--manifest-output", help="prepared manifest; defaults to <output>.manifest.json")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing prepared JSONL and manifest files",
+    )
     args = parser.parse_args()
     source_path = Path(args.jsonl)
     export_manifest_path = Path(args.export_manifest) if args.export_manifest else Path(str(source_path) + ".manifest.json")
+    destination = Path(args.output)
+    manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
+    try:
+        validate_distinct_output_paths(
+            {"source JSONL": source_path, "export manifest": export_manifest_path},
+            {"prepared output": destination, "prepared manifest output": manifest_output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
     source_rows = read_jsonl(source_path)
     if len(source_rows) != export_manifest["exported_rows"]:
         raise ValueError("export manifest row count does not match source JSONL")
     records = prepare_rows(source_rows, args.split, args.chunk_size)
-    destination = Path(args.output)
-    rendered = "".join(
-        json.dumps(record, ensure_ascii=False) + "\n" for record in records
+    # Resolve tokenizer/resource provenance before publishing either artifact.
+    # Otherwise a missing package or unavailable NLTK resource could leave a
+    # prepared JSONL without the manifest required to trust it.
+    chunking = chunking_provenance(args.chunk_size)
+    write_private_text_chunks(
+        destination,
+        (json.dumps(record, ensure_ascii=False) + "\n" for record in records),
+        overwrite=args.overwrite,
     )
-    write_private_text(destination, rendered)
     prepared_manifest = {
         "schema_version": 1,
         "artifact_type": "memoryagentbench-prepared",
@@ -286,14 +381,14 @@ def main():
         "preparation_script_sha256": sha256_file(__file__),
         "prepared_jsonl_sha256": sha256_file(destination),
         "chunk_size": args.chunk_size,
-        "chunking": chunking_provenance(args.chunk_size),
+        "chunking": chunking,
         "exported_rows": len(source_rows),
         "prepared_contexts": len(records),
         "prepared_questions": sum(len(record["qa_pairs"]) for record in records),
     }
-    manifest_output = Path(args.manifest_output) if args.manifest_output else Path(str(destination) + ".manifest.json")
     write_private_text(
-        manifest_output, json.dumps(prepared_manifest, indent=2, sort_keys=True) + "\n"
+        manifest_output, json.dumps(prepared_manifest, indent=2, sort_keys=True) + "\n",
+        overwrite=args.overwrite,
     )
     print(json.dumps({
         "split": args.split,

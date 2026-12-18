@@ -67,11 +67,11 @@ See [MemoryAgentBench Reproducibility](MEMORYAGENTBENCH_REPRODUCIBILITY.md).
 
 LongMemEval S, LoCoMo, and PRAGMA retrieval-only evaluations have completed. The main findings are:
 
-- **LongMemEval S:** session BM25 hit@1 0.870 and recall@5 0.914 on 470 answerable questions; turn BM25 hit@10 0.849 on 470 answerable questions over 231,595 turns.
+- **LongMemEval S:** session BM25 hit@1 0.870 and hit@5 0.914 on 470 answerable questions; turn BM25 hit@10 0.849 on 470 answerable questions over 231,595 turns.
 - **LoCoMo:** turn BM25 hit@10 0.536 across 1,531 eligible questions and 10 conversation clusters. Broad stopword removal improved hit@10 by 4.18 percentage points, but the evidence is based on only 10 independent clusters.
 - **PRAGMA:** session BM25 hit@10 0.995 across 400 questions/100 users. BM25+Jaccard RRF improved paired recall@10 by 9.05 percentage points and MRR by 4.66 points in user-cluster bootstrap analysis.
 
-These results are task-specific retrieval evidence, not answer accuracy. BM25 remains the default; no global retriever change is justified by the current cross-dataset evidence. A separate 500-question full-session LongMemEval diagnostic in [TinyLM run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) measured BM25 recall@1 0.862, recall@5 0.968, recall@10 0.982, and MRR 0.906; lexical Jaccard was substantially lower. This distinct protocol is documented separately and does not supersede the 470-answerable-question result.
+These results are task-specific retrieval evidence, not answer accuracy. BM25 remains the default; no global retriever change is justified by the current cross-dataset evidence. A separate 500-question full-session LongMemEval diagnostic in [TinyLM run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) measured BM25 question hit@1 0.862, hit@5 0.968, hit@10 0.982, and MRR 0.906; lexical Jaccard was substantially lower. This distinct protocol is documented separately and does not supersede the 470-answerable-question result.
 
 See [Retrieval Evaluation Results](RETRIEVAL_EVALUATION_RESULTS.md).
 
@@ -117,3 +117,82 @@ For MemoryAgentBench preparation and preflight:
     python scripts/run_memoryagentbench_reader.py --help
 
 A real reader run requires a configured Gemini API key and can incur provider charges. Do not run it without explicit budget approval.
+
+
+## Technical remediation addendum — 18 December 2026
+
+The research findings and human-evaluation status above remain unchanged; this addendum updates the engineering/reproducibility status only. Since the 5 December report, the remediation branch has added regression-tested validation across MemoryAgentBench export, preparation, scoring, reader checkpoint/resume, evidence and lexical evaluation, annotation agreement, LoCoMo/PRAGMA retrieval construction, and LongMemEval session/turn/span retrieval builders. The latest 18 December implementation checkpoint is recorded in [Repository Assessment Follow-up](REPOSITORY_ASSESSMENT_FOLLOWUP_2026-12-15.md) and [Project Completion Plan](PROJECT_COMPLETION_PLAN.md).
+
+The latest reviewed PR head at this addendum was `e56cf39f2efd893fa510a54138ec5d4378449760`. Its pull-request Python 3.11/3.12/3.13 matrix and optional TinyLM CPU/PyTorch runtime passed. The push-triggered Python 3.13 job remained queued at the time of the check; Python 3.11 and 3.12 passed. This is automated regression evidence, not independent review or release approval. PR #4 remains open, draft, and unmerged.
+
+No new benchmark answer-generation, provider-paid run, full TinyLM training, blinded human content rating, or independent evidence annotation is claimed by this engineering addendum. Dataset rights/legal review, software license selection, administrator confirmation of branch protection, deployment-specific security review, independent human review, and owner approval remain outstanding. Do not interpret the engineering fixes as resolving those gates.
+
+
+### Engineering addendum — 19 December 2026
+
+Subsequent to the 18 December checkpoint, the MemoryAgentBench lexical answer-alias diagnostic was tightened to require complete normalized token sequences rather than arbitrary substrings, preventing false positives such as `ann` matching `annual`. The annotation-agreement direct API now validates all three top-level collection arguments (prepared rows and both annotator files) before iteration. Both changes have targeted regression tests and are documented in the repository assessment follow-up.
+
+At reviewed code/documentation head `00d2f9b7bc64ea0309056f0f4a3f805501234ccc`, push and pull-request Python unit-test matrices passed on Python 3.11, 3.12, and 3.13; the optional TinyLM CPU/PyTorch runtime check also passed. The preceding implementation head `56f3a3c596709197a76be793feb737b3aac45751` independently passed push and PR unit-test matrices. These are automated CI results only. PR #4 remains open, draft, and unmerged; no independent submitted reviews or review comments were present at the latest check.
+
+The engineering status does not change scientific or release readiness. No blinded human content ratings or independent evidence annotations have been collected; no full provider-backed MemoryAgentBench generation, paid benchmark, or full training run is claimed. Dataset/source rights review, project license selection, deployment/security review, administrator verification of branch protection, independent human review, and explicit owner approval remain open.
+
+### Engineering addendum — 19 December 2026 (TinyLM generation validation)
+
+The TinyLM generation API now rejects invalid sampling controls before decoding: negative, fractional, boolean, or string token limits/top-k values are rejected; temperature must be finite and positive. Regression tests include NaN and infinite temperatures. Implementation/test head: `d702d148632a8e106aa06363cb69c3020215948f`; exact-head CI remains pending. This engineering hardening does not change the model's experimental status or establish benchmark performance.
+
+### Engineering addendum — 19 December 2026 (TinyLM generation inputs)
+
+Additional generation-boundary checks now reject empty or malformed input tensors, unsupported dtypes, token IDs outside the configured vocabulary, and invalid stop-token sequences. These are input-integrity safeguards only; they do not imply any change in the experimental model's measured capability. Implementation/test head: `89189d41c511504c357a802a78fda35bffc990c7`; exact-head CI pending.
+
+### Engineering addendum — 19 December 2026 (retrieval cutoff)
+
+The offline retrieval-ranking API now rejects invalid `k` cutoffs before scoring, including negative, zero, boolean, fractional, and string values. This avoids silently misleading metric calculations from Python negative slicing. Regression tests cover direct scoring and empty evaluation sets. Implementation/test head: `91f423528862b5e0d778968a4d4083dd66c0d3cc`; exact-head CI pending.
+
+### CI verification addendum — 19 December 2026
+
+The implementation/test head `e9c7c5f4039467791b6696b9cc29ee20c369d9b7` passed push unit tests ([50364110796](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364110796)) and PR unit tests ([50364114579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114579)) on Python 3.11, 3.12, and 3.13. The optional TinyLM CPU/PyTorch runtime ([50364114588](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114588)) also passed. These results are automated regression evidence only and do not establish scientific performance, independent review, or release readiness.
+
+### Engineering addendum — 19 December 2026 (comparison metadata)
+
+The comparison-report compatibility validator now checks condition metadata container shapes and key types before attempting iteration or sorting. The added tests ensure malformed condition lists/objects and coverage keys fail with domain-specific validation errors rather than incidental Python exceptions. Implementation/test head: `f05a95bcfdb514df3ee77368508568c5ad6b9f6a`; exact-head CI pending. This is defensive artifact validation, not a change in benchmark findings.
+
+### CI verification addendum — report-comparison validation
+
+The implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed push unit tests ([50364896799](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364896799)) and PR unit tests ([50364902586](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902586)) on Python 3.11, 3.12 and 3.13. The optional TinyLM CPU/PyTorch runtime ([50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638)) also passed. This is regression-test evidence only and does not change the research conclusions or experimental status.
+
+
+Engineering validation update — 19 December 2026: the MemoryAgentBench BM25 ranking helper now enforces a positive-integer cutoff, with regression tests. Exact implementation/test head `17e4497c5f5bbbd286cb133467e08a96e41e4c15` and subsequent documentation checkpoint `b1e57e1768899eb76c2b527ee2ebabc6574253b6` passed standard CI on Python 3.11/3.12/3.13 (695 tests per version; 71 optional-dependency skips) and the CPU-PyTorch runtime suite (92 tests). This is software validation only; no new benchmark outcomes or human-evaluation claims are implied.
+
+
+Engineering validation update — 19 December 2026: content-generation and blinded content-evaluation APIs now enforce positive-integer retrieval cutoffs and reject invalid values without invoking callbacks or creating output artifacts. Exact-head `f6fde74eed169b088097259477022f076f9b7a03` passed push and PR Python 3.11/3.12/3.13 suites (697 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime tests (92 focused tests). This is software validation only and does not represent human-rating or benchmark-result evidence.
+
+
+Engineering validation update — 19 December 2026: content-evaluation input schema validation passed exact-head CI at `37be991841cb262d9085216754acb20e9302831e`: push and PR Python 3.11/3.12/3.13 suites (698 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime suite (92 tests). Malformed case collections and non-string/empty topics are rejected before output or external callbacks. No new research outcomes or human-rating evidence are implied.
+
+
+Engineering validation update — 19 December 2026: malformed content-evaluation manifest rows are now rejected with a clear `ValueError`. Exact head `7d3535ffd29f6ac1c1f787c812b5d947a69668d1` passed push and PR Python 3.11/3.12/3.13 suites (699 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). The prior failed run was caused by a newline-escaping defect in the test fixture and was corrected before successful reruns. No human-rating outcomes or research improvements are asserted.
+
+
+### Engineering addendum — 19 December 2026 (content API boundary validation)
+
+Content creation now rejects malformed topic and format inputs before retrieval; content revision and editorial review reject non-string/empty inputs before generation. Regression tests cover invalid input values and no-side-effect behavior. Exact-head `26151760ef3b572cd655a12f3bc199a3bbba46e9` passed push and PR Python 3.11/3.12/3.13 suites (704 tests per version; 71 optional-dependency skips) and the CPU-PyTorch runtime suite (92 tests). This is software validation only and does not imply improved generated-content quality or new research findings.
+
+
+### Engineering addendum — 19 December 2026 (conversation-ingestion validation)
+
+The memory-ingestion entry points now reject null, non-text, empty, and whitespace-only conversation inputs before persistence or provider generation. Exact-head `f9794464b91cb780faa04e8f85d3d7fc7de98c99` passed push and PR Python 3.11/3.12/3.13 suites (706 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This verifies input-boundary behavior only and does not establish research or benchmark outcomes.
+
+
+### Engineering addendum — 19 December 2026 (Gemini response validation)
+
+The Gemini client now fails closed on malformed candidate/content/parts structures and non-text or empty generated content, with sanitized errors and regression tests. Exact-head `310761e1479ba6e4fb30048ac69f20fff412faf6` passed push and PR Python 3.11/3.12/3.13 suites (707 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This is defensive provider-client validation; no new research outcomes or provider-backed benchmark runs are claimed.
+
+
+### Engineering addendum — 19 December 2026 (user-scope validation)
+
+The SQLite store now requires non-blank string user IDs across user-scoped operations and rejects invalid raw-turn text; the memory API checks user scope before provider work. Exact-head `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2` passed push and PR Python 3.11/3.12/3.13 suites (711 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). These are local input-partition regression tests, not a substitute for deployment authorization or privacy review.
+
+
+### Engineering addendum — 19 December 2026 (Gemini request-input validation)
+
+The Gemini client now rejects malformed/blank prompts and system instructions before network access, with regression tests for no-call behavior. Exact-head `f5f2afa9d53c18d0f4793c6e6dfbb2d1e46804ae` passed push and PR Python 3.11/3.12/3.13 suites (712 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This is request-boundary hardening only; no provider-backed benchmark run or new research result is claimed.

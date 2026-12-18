@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 from src.ltm.store import MemoryStore
-from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint
+from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
 def normalize(text):
@@ -228,8 +228,10 @@ def score_expected_response(model, tokenizer, prompt, response, device):
     if block_size < 2:
         raise ValueError("model block_size must be at least 2")
     if len(response_ids) >= block_size:
-        response_ids = response_ids[-(block_size - 1):]
-        prompt_ids = prompt_ids[-1:]
+        raise ValueError(
+            "gold response exceeds the model context window; filter or shorten this case "
+            "rather than scoring only a truncated answer suffix"
+        )
     else:
         prompt_ids = prompt_ids[-(block_size - len(response_ids)):]
     combined = prompt_ids + response_ids
@@ -260,15 +262,36 @@ def main():
     parser.add_argument("--cases", required=True)
     parser.add_argument("--database", help="SQLite path; defaults to an isolated temporary database")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the evaluation report")
     parser.add_argument("--max-new-tokens", type=int, default=48)
+    parser.add_argument(
+        "--legacy-byte-tokenizer", action="store_true",
+        help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
+    )
     args = parser.parse_args()
+    source_paths = {"checkpoint": args.checkpoint, "evaluation cases": args.cases}
+    if args.database:
+        try:
+            validate_distinct_output_paths(
+                source_paths, {"evaluation database": args.database}, overwrite=True
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        source_paths["evaluation database"] = args.database
+    try:
+        validate_distinct_output_paths(
+            source_paths, {"evaluation report": args.output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.max_new_tokens < 1:
         parser.error("max-new-tokens must be positive")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
-    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     temporary = tempfile.TemporaryDirectory() if not args.database else None
     database = args.database or str(Path(temporary.name) / "memory.sqlite3")
     store = MemoryStore(database)
@@ -423,7 +446,7 @@ def main():
         ],
     }
     output = Path(args.output)
-    write_private_json(output, report)
+    write_private_json(output, report, overwrite=args.overwrite)
     print(json.dumps({"summary": summary, "retrieval_summary": report["retrieval_summary"], "cluster_analysis": report["cluster_analysis"], "gold_answer_likelihood": report["gold_answer_likelihood"], "output": str(output)}, indent=2))
     if temporary:
         temporary.cleanup()

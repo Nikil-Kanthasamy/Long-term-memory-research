@@ -2,7 +2,7 @@
 
 **Project:** Long-Term Memory Model with content-creation integration  
 **Working branch:** `integration/research-audit-2026-12-05`  
-**Status reviewed:** 7 December 2026  
+**Status reviewed:** 13 December 2026  
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
@@ -206,7 +206,7 @@ The project is complete only when all of the following are true:
 - **PRAGMA:** retrieval-only evaluation covered 400 questions across 100 users under the dataset's temporal visibility rule. BM25 achieved hit@1 0.735, hit@5 0.9625, hit@10 0.995, and MRR 0.8416. BM25+Jaccard RRF achieved hit@1 0.8075, hit@5 1.000, hit@10 1.000, and MRR 0.8882; paired user-cluster bootstrap showed recall@10 change +0.0905 (95% CI [0.0785, 0.1023]) and MRR change +0.0466 (95% CI [0.0244, 0.0692]). The broad stopword ablation reduced MRR and recall, while selective stopword changes were negligible. This supports a PRAGMA-specific RRF result, not a global retriever-default change. PRAGMA's dataset license restricts use to non-commercial research/evaluation. [Run 47463286686](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286686).
 - Both workflows uploaded aggregate-only sanitized reports; no dialogue text, question-level arrays, or raw datasets were included. Neither workflow called a generation provider. LongMemEval's separate retrieval workflow is still being evaluated; it must be reviewed before adding any result to this table.
 
-- **LongMemEval S retrieval (5 Dec 2026):** retrieval-only run covered 500 questions, of which 470 had gold evidence and 30 were abstention/no-evidence cases. Session-level BM25 achieved hit@1 0.8702, recall@5 0.9144, and MRR 0.9075; lexical Jaccard reached hit@1 0.1170, recall@5 0.3209, and MRR 0.2098. Separately, turn-level BM25 over 231,595 turns and 470 answerable questions achieved hit@10 0.8489, recall@10 0.7623, and MRR 0.6630. A broad stopword ablation reached hit@10 0.8723 and recall@10 0.7890, but this run does not provide paired uncertainty for that change; it remains exploratory and does not change the default. The turn-level labels are official `has_answer` evidence labels, not answer generation or semantic correctness. [Run 47463286648](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286648). The uploaded artifact was inspected and contains aggregate-only metrics, not questions, dialogue text, or per-question arrays.
+- **LongMemEval S retrieval (5 Dec 2026):** retrieval-only run covered 500 questions, of which 470 had gold evidence and 30 were abstention/no-evidence cases. Session-level BM25 achieved hit@1 0.8702, hit@5 0.9144, and MRR 0.9075; lexical Jaccard reached hit@1 0.1170, hit@5 0.3209, and MRR 0.2098. Separately, turn-level BM25 over 231,595 turns and 470 answerable questions achieved hit@10 0.8489, recall@10 0.7623, and MRR 0.6630. A broad stopword ablation reached hit@10 0.8723 and recall@10 0.7890, but this run does not provide paired uncertainty for that change; it remains exploratory and does not change the default. The turn-level labels are official `has_answer` evidence labels, not answer generation or semantic correctness. [Run 47463286648](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286648). The uploaded artifact was inspected and contains aggregate-only metrics, not questions, dialogue text, or per-question arrays.
 
 - **Implemented (5 Dec 2026):** added a distributable, dependency-light wheel and the `ltm` console entry point. The package uses Python 3.11+ and no mandatory third-party runtime dependencies; MemoryAgentBench dependencies are available through the `memoryagentbench` extra. Standard CI now builds the wheel, installs it without optional dependencies, invokes the installed CLI from outside the repository, and then runs the unit suite. The optional-environment smoke workflow now installs the packaged extra. This closes the basic packaging/installability gap; a clean external-user install walkthrough and deployment-specific secret/configuration review remain release checks.
 
@@ -224,7 +224,7 @@ The project is complete only when all of the following are true:
 
 - **Release governance:** no repository `LICENSE` file is currently provided. Select and add an appropriate project license only after owner approval; separately review each benchmark dataset's terms before redistribution or public artifacts. The PR remains open and unmerged; explicit approval is required before merging to `main`.
 
-- **Full TinyLM run and artifact gate passed (5 Dec 2026):** corrected [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) completed all training, held-out QA, independent paraphrase, full-session LongMemEval retrieval, oracle-span evaluation, sanitization, and aggregate-only upload steps. The uploaded 43-file archive (32,812 bytes) was inspected locally: it contains aggregate metrics and protocol metadata, not raw question/answer text, per-case rows, checkpoints, or generated chats. New full-session BM25 diagnostic: 500 questions, recall@1 0.862, recall@5 0.968, recall@10 0.982, MRR 0.906; the strict oracle-span subset retained only 20/500 examples and reached 3.3% mean exact span across three seeds. These findings do not change the TinyLM no-go decision.
+- **Full TinyLM run and artifact gate passed (5 Dec 2026):** corrected [run 47463286623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47463286623) completed all training, held-out QA, independent paraphrase, full-session LongMemEval retrieval, oracle-span evaluation, sanitization, and aggregate-only upload steps. The uploaded 43-file archive (32,812 bytes) was inspected locally: it contains aggregate metrics and protocol metadata, not raw question/answer text, per-case rows, checkpoints, or generated chats. New full-session BM25 diagnostic: 500 questions, question hit@1 0.862, hit@5 0.968, hit@10 0.982, MRR 0.906; the strict oracle-span subset retained only 20/500 examples and reached 3.3% mean exact span across three seeds. These findings do not change the TinyLM no-go decision.
 - **Latest standard CI matrix (5 Dec 2026):** [run 47469468845](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47469468845) passed 327 tests on each of Python 3.11, 3.12, and 3.13 (56 optional PyTorch skips per version).
 
 - **Preliminary dataset licence review (5 Dec 2026):** added [Third-party Dataset Notices](THIRD_PARTY_DATASET_NOTICES.md). Official dataset cards/repos declare MemoryAgentBench MIT (but embedded source-passage rights remain unresolved), LongMemEval MIT, LoCoMo CC BY-NC 4.0, and PRAGMA NVIDIA License/non-commercial research and evaluation. No raw datasets or per-case text are included in the repository or aggregate CI artifacts. The project still has no software `LICENSE`; owner selection is required before public release.
@@ -237,7 +237,7 @@ The project is complete only when all of the following are true:
 
 - **Status refresh (5 Dec 2026):** the research and isolated integration branches now point to the same source tree, and the latest standard CI matrices pass on Python 3.11–3.13. Current compare counts are 1,125 commits ahead / 6 behind for the research branch and 7 ahead / 0 behind for the isolated integration branch. The integration snapshot remains unmerged; PR #1 is still dirty because it targets `main` from the divergent research history. Do not infer that green unit CI closes the human-evaluation, provider-budget, dataset-rights, license, or final security-review gates.
 
-- **Repeat TinyLM validation (5 Dec 2026):** full CPU training/evaluation [run 47552708754](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552708754) completed successfully. I downloaded and inspected its aggregate-only artifact (43 JSON files, 32,808 compressed bytes; SHA-256 `5df2fbaa5545fb6991cbef88abbb79491d24d0f9f3ebae443fabb3d8f10a61f0`): no checkpoints, raw question/answer text, dialogue, generated chats, or per-case rows. Full-session LongMemEval BM25 metrics repeated at recall@1 0.862, recall@5 0.968, recall@10 0.982, MRR 0.906 on 500 questions; the strict 20-question oracle-span subset remained 3.3% mean exact span across three seeds. This is repeatability evidence only; TinyLM remains experimental and is not approved as the default generator.
+- **Repeat TinyLM validation (5 Dec 2026):** full CPU training/evaluation [run 47552708754](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552708754) completed successfully. I downloaded and inspected its aggregate-only artifact (43 JSON files, 32,808 compressed bytes; SHA-256 `5df2fbaa5545fb6991cbef88abbb79491d24d0f9f3ebae443fabb3d8f10a61f0`): no checkpoints, raw question/answer text, dialogue, generated chats, or per-case rows. Full-session LongMemEval BM25 metrics repeated at question hit@1 0.862, hit@5 0.968, hit@10 0.982, MRR 0.906 on 500 questions; the strict 20-question oracle-span subset remained 3.3% mean exact span across three seeds. This is repeatability evidence only; TinyLM remains experimental and is not approved as the default generator.
 
 
 - **Artifact sanitizer regression fix (5 Dec 2026):** inspection of the successful repeat TinyLM artifact [run 47552708754](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47552708754) found that the sanitizer's private-key list removed the aggregate `memory` condition from QA summaries. This was over-redaction, not exposure. The sanitizer now renames a structured condition object to `relevant_memory` and retains only allowlisted numeric metrics; raw strings and arbitrary nested values are dropped. Added regression coverage with a private text field, an age-like numeric field, and nested content to ensure only the approved metrics survive. Latest PR-head standard CI [run 47554583912](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47554583912) passed **330 tests on Python 3.11, 3.12, and 3.13**, with 56 optional PyTorch skips in this standard environment. The prior artifact remains safe but incomplete; rerun the artifact workflow with the corrected sanitizer before republishing. This does not authorize provider calls or change the TinyLM no-go decision.
@@ -308,7 +308,7 @@ The corrected LongMemEval rerun [47557251780](https://github.com/Nikil-Kanthasam
 
 The sanitizer-hardened full CPU/PyTorch workflow [run 47557251696](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/47557251696) passed all 40 steps. Artifact 15948956160 was downloaded and inspected: 43 JSON files, no model checkpoints or weights, no logs, and no raw question/answer/memory/conversation text or per-question rank records. The strict numeric relevant-memory metric allowlist retained aggregate metrics. ZIP SHA-256: `c356d0307a98b75a9ad4d4f080233277b2c7b0534451f097c3efd5804806b026`.
 
-The new evaluation confirms that retrieval can expose the gold answer (16/16 synthetic QA examples and 59/64 unseen-fact examples), and teacher-forced answer-token likelihood improves with relevant memory, but exact free-generation accuracy remains zero in all tested QA conditions. LongMemEval S full-session BM25 retrieval is strong (MRR 0.90635, recall@10 0.982), but is a retrieval-only result. Oracle-evidence span selection averages 0.0333 exact-span accuracy across three seeds (20 examples, max 0.10). These findings do not pass the TinyLM answer-generation quality gate; keep it experimental and do not make it the default generator.
+The new evaluation confirms that retrieval can expose the gold answer (16/16 synthetic QA examples and 59/64 unseen-fact examples), and teacher-forced answer-token likelihood improves with relevant memory, but exact free-generation accuracy remains zero in all tested QA conditions. LongMemEval S full-session BM25 retrieval is strong (MRR 0.90635, question hit@10 0.982), but is a retrieval-only result. Oracle-evidence span selection averages 0.0333 exact-span accuracy across three seeds (20 examples, max 0.10). These findings do not pass the TinyLM answer-generation quality gate; keep it experimental and do not make it the default generator.
 
 
 ## Engineering and governance refresh — 6 December 2026
@@ -744,3 +744,177 @@ Added validate_extraction_events to the live replay path. It now rejects missing
 
 This closes the event-journal/SQLite provenance consistency check for the extraction replay path. It does not prove that every possible operating-system crash or storage-device failure is recoverable, and it does not resolve uncertain provider submissions automatically.
 
+
+
+## Repository assessment checkpoint — 13 December 2026
+
+The active remediation branch is `fix/repository-assessment-remediation`, targeting `integration/research-audit-2026-12-05` through [draft PR #4](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/pull/4). The current head at this checkpoint is `e3f81be14d6d587956384d7a836fe519302c678d`. PR #4 remains open and draft; it has not been merged, and no change to `main` is authorized by this work.
+
+Recent remediation includes temporal and linear-supersession SQLite guards, safe conditional trigger migration, memory deletion/reparenting regression coverage, private no-follow TinyLM sweep log handling, and explicit overwrite authorization for WikiText, MemoryAgentBench, LongMemEval, LoCoMo, and PRAGMA preparation/evaluation artifacts. The standard exact-head workflow [49069478675](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49069478675) passed on Python 3.11, 3.12, and 3.13: **532 tests per version, zero failures, and 64 optional PyTorch-dependent skips per version**. This does not validate the skipped runtime paths; the dedicated CPU/PyTorch training workflow was not run in this checkpoint.
+
+The project is not release-approved or research-complete. The repository still has no `LICENSE` or `COPYING` file and `pyproject.toml` does not declare a project license. The owner/legal reviewer must select the project license and review third-party dataset/source-passage rights. Human content ratings and independent MemoryAgentBench evidence annotation/adjudication remain outstanding. Provider-backed MemoryAgentBench generation remains blocked pending explicit budget/model approval; no paid provider calls were made. Deployment-specific security/privacy review, clean external installation/deployment walkthrough, verified branch protection/ruleset settings, independent review, and owner approval before merge remain open. GitHub branch metadata currently reports both `main` and `integration/research-audit-2026-12-05` as `protected=false`; the integration connection cannot read the branch-protection endpoint (HTTP 403), so ruleset and required-check details remain unverified. Enable and verify required checks/reviews before any merge.
+
+TinyLM remains an experimental research prototype, not an approved default generator. Green standard CI establishes regression-suite health only; it does not establish benchmark quality, human validity, legal rights, or production readiness.
+
+
+## Artifact-writer follow-up — 13 December 2026
+
+Extended the explicit no-clobber policy to MemoryAgentBench scoring, evidence and lexical-coverage reports, and cross-run comparison reports. These CLIs now reject output/input aliases and existing output files unless `--overwrite` is supplied; paired-score sidecars are included in the same preflight. The retrieval-builder follow-up also covers LongMemEval session/turn/span, LoCoMo, and PRAGMA output artifacts. These are filesystem-safety changes only and do not alter benchmark metrics or authorize new benchmark execution.
+
+Exact-head PR CI [run 49069595341](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49069595341) passed on commit `5922c7b79dd2339ec5cd46c5d0b5af5eae01b549`: **532 tests on each of Python 3.11, 3.12, and 3.13; 64 optional PyTorch-dependent tests skipped per version; zero failures**. The standard suite does not validate the skipped PyTorch runtime paths.
+
+The assessment remains open. PR #4 is still a draft and unmerged; no `main` changes were made. Project license selection, third-party source rights, human content ratings, independent evidence annotation/adjudication, provider budget/model approval, external deployment/security review, verified branch protection, and owner approval remain unresolved. No paid provider benchmark calls were made.
+
+
+## Backup/restore symlink-safety follow-up — 13 December 2026
+
+Review found that resolving the complete destination path before publication followed an existing final-component symlink. With explicit overwrite enabled, backup/restore could therefore replace the symlink target rather than replace the requested destination entry. The destination parent is now canonicalized while the final component is preserved; existing and dangling symlinks count as occupied paths unless overwrite is explicit. Same-file aliases (including symlinks to the source) remain rejected. Regression tests verify backup and restore replace the symlink itself while preserving unrelated targets, and that a dangling symlink is not silently accepted without overwrite.
+
+Exact-head push CI [49070081006](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49070081006) passed on `c84bdf93276636b99d0a4c73514d753af2404dfe`; all three standard Python versions passed (534 tests per version). The preceding PR CI [49070068942](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/49070068942) passed for the immediately preceding backup/restore implementation commit `acd9154fb38cc0176f31b7b81d2111e7510c1b01`. The latest exact-head PR workflow should be checked after the final commit.
+
+
+## Repository assessment checkpoint — 18 December 2026
+
+The active remediation branch remains `fix/repository-assessment-remediation`, targeting `integration/research-audit-2026-12-05` through [draft PR #4](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/pull/4). The pre-checkpoint branch head was `ad4bbccce3634aab85de71978430b431e9be74a3`; exact-head push CI was queued, PR unit tests were queued, and the optional CPU/PyTorch runtime workflow was in progress at the time of this update. Do not infer a pass until those exact-head runs complete.
+
+Recent December 18 follow-ups added strict direct-API and record validation to the MemoryAgentBench lexical/evidence evaluators, annotation-agreement CLI wiring, grouped retriever selection, PRAGMA/LoCoMo paired bootstrap APIs, PRAGMA session-record ingestion, and LongMemEval session/turn/span retrieval builders. The latest retrieval-builder changes reject malformed non-evidence turn content and roles rather than silently omitting or coercing them; PRAGMA now distinguishes out-of-range evidence indexes from evidence that is genuinely after the query cutoff. Regression tests and the detailed implementation/test commit trail are recorded in `docs/REPOSITORY_ASSESSMENT_FOLLOWUP_2026-12-15.md`.
+
+PR #4 remains open, draft, and unmerged. The review timeline currently contains no submitted reviews, inline review threads, or comments. No changes to `main`, branch protection, or rulesets were made. The integration connection cannot verify classic branch protection; an authorized repository administrator must confirm required checks and review rules. Independent review, project license selection, third-party dataset/source-rights review, blinded human content ratings, independent evidence annotation/adjudication, deployment-specific security/privacy review, and owner approval remain open. MemoryAgentBench provider generation remains blocked pending explicit model/budget approval; no paid provider calls, full benchmark generation, or full TinyLM training were started.
+
+These follow-ups improve input and artifact integrity but do not close scientific-protocol, human-evaluation, legal, deployment, or governance gates. Keep PR #4 in draft until the owner and independent reviewers clear them.
+
+
+### Engineering checkpoint update — 18 December 2026 (later review)
+
+After the earlier checkpoint above, the evidence scorer added explicit top-level collection validation, and grouped retriever cross-validation changed from per-group hash-modulo assignment to deterministic SHA-256 ordering with round-robin fold allocation. The latter prevents accidental empty folds when there are enough independent groups. Both changes include regression tests and are recorded in the assessment follow-up.
+
+The reviewed implementation/test/documentation head `e56cf39f2efd893fa510a54138ec5d4378449760` passed the PR Python 3.11/3.12/3.13 matrix and optional TinyLM CPU/PyTorch runtime. Its push-triggered Python 3.11 and 3.12 jobs passed; Python 3.13 was queued. A subsequent interim-report addendum and README wording update are at `2e95a25a6b1d78b98da94ac24a1e7596c2784493`; CI for those documentation-only commits must still be checked at their exact head. PR #4 remains draft and unmerged.
+
+
+### Engineering checkpoint — 19 December 2026
+
+Two additional validation improvements are now committed: lexical answer-alias coverage uses complete normalized token boundaries (avoiding substring false positives), and the annotation-agreement API rejects malformed top-level prepared/reviewer collections with targeted `ValueError`s. Regression tests cover both. See the 19 December entries in `docs/REPOSITORY_ASSESSMENT_FOLLOWUP_2026-12-15.md`.
+
+At implementation/documentation head `00d2f9b7bc64ea0309056f0f4a3f805501234ccc`, push and PR unit tests passed on Python 3.11/3.12/3.13 and the PR optional TinyLM CPU/PyTorch runtime passed. The latest interim research report was then updated at `9e3370ce1c9c23053ec887185e3b9527f00f3f9d`; CI for that documentation-only head must be checked separately. PR #4 remains open, draft, and unmerged, with no independent review submitted as of the latest PR review check.
+
+No additional benchmark generation, paid provider use, full training, human ratings, or evidence annotations were initiated. Remaining legal, human, security, branch-protection, and owner-approval gates remain unchanged.
+
+### Engineering checkpoint — 19 December 2026 (TinyLM generation API)
+
+A further direct-API boundary review tightened `TinyLanguageModel.generate()`: token limits/top-k must be non-negative integers, and temperature must be finite and positive. Regression tests cover malformed numeric types and non-finite values. Implementation/test head: `d702d148632a8e106aa06363cb69c3020215948f`; exact-head CI is pending. This is defensive input validation, not evidence of model quality or benchmark readiness.
+
+### Engineering checkpoint — 19 December 2026 (TinyLM generation inputs)
+
+The TinyLM generation boundary now also validates non-empty 2D integer input tensors, vocabulary bounds, and list/tuple stop sequences containing valid token IDs. Regression coverage was added for malformed shapes, dtypes, token IDs, and stop-sequence values. Implementation/test head: `89189d41c511504c357a802a78fda35bffc990c7`; exact-head CI pending.
+
+### Engineering checkpoint — 19 December 2026 (retrieval evaluator)
+
+The shared retrieval evaluator now validates the ranking cutoff as a positive integer at both direct ranking and case-evaluation entry points. This prevents negative Python slicing from generating misleading metrics and validates even when the case set is empty. Implementation/test head: `91f423528862b5e0d778968a4d4083dd66c0d3cc`; exact-head CI pending.
+
+### Exact-head CI checkpoint — 19 December 2026
+
+The TinyLM generation parameter/tensor/stop-token validation and retrieval-evaluator cutoff validation changes at head `e9c7c5f4039467791b6696b9cc29ee20c369d9b7` passed exact-head CI: push unit tests [50364110796](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364110796), PR unit tests [50364114579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114579), and optional TinyLM CPU/PyTorch runtime [50364114588](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114588). All three Python versions passed in both unit-test workflows; the optional runtime passed. This verifies the engineering changes only, not model quality or research conclusions.
+
+### Engineering checkpoint — 19 December 2026 (report-comparison metadata)
+
+The report-comparison API now rejects malformed condition metadata at the boundary: top-level conditions must be a non-empty object with non-empty string names, manifest conditions a non-empty distinct string list, and coverage dimension keys non-empty strings. Regression tests exercise malformed shapes and values. Implementation/test head: `f05a95bcfdb514df3ee77368508568c5ad6b9f6a`; exact-head CI pending.
+
+### Exact-head CI checkpoint — 19 December 2026 (comparison validation)
+
+Report-comparison condition-metadata validation at implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed push unit tests [50364896799](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364896799), PR unit tests [50364902586](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902586), and optional TinyLM CPU/PyTorch runtime [50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638). Both unit-test workflows passed on Python 3.11, 3.12 and 3.13. The runtime passed. These automated checks verify engineering regressions only, not research validity or release readiness.
+
+
+Latest follow-up (19 Dec 2026): `scripts/run_memoryagentbench_reader.py` now strictly validates the BM25 `top_k` argument as a positive integer (booleans and coercible/non-integer values rejected); regression coverage added. Await exact-head CI before considering this checkpoint verified.
+
+
+Latest engineering checkpoint (19 Dec 2026): exact-head CI for `b1e57e1768899eb76c2b527ee2ebabc6574253b6` passed on Python 3.11/3.12/3.13 (695 tests per version; 71 optional-dependency skips), plus the CPU-PyTorch runtime workflow (92 tests). The MemoryAgentBench BM25 helper now rejects invalid `top_k` types and values. Human evaluation, dataset-rights/legal review, deployment security/privacy review, independent review, and owner/governance approvals remain release gates.
+
+
+Latest follow-up (19 Dec 2026): `create_content()` and `run_content_evaluation()` now require a positive-integer `top_k`, rejecting booleans and malformed values before external callbacks or filesystem output. Regression tests cover invalid values and no-side-effect behavior. Exact-head CI is pending.
+
+
+Latest verified engineering checkpoint (19 Dec 2026): exact-head `f6fde74eed169b088097259477022f076f9b7a03` passed push and PR matrices on Python 3.11/3.12/3.13 (697 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content generation and content evaluation now reject invalid `top_k` values before invoking external callbacks or creating outputs. Research and release gates remain outstanding.
+
+
+Latest follow-up (19 Dec 2026): the content-evaluation loader and direct API now strictly validate a non-empty list of case objects with non-empty string topics, with no-side-effect regression tests for malformed inputs. Exact-head CI pending.
+
+
+Latest verified checkpoint (19 Dec 2026): exact head `37be991841cb262d9085216754acb20e9302831e` passed push and PR tests on Python 3.11/3.12/3.13 (698 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content-evaluation inputs are validated before any output or external callback. Human evaluation, rights/legal review, deployment security/privacy review, independent review, and owner approvals remain outstanding.
+
+
+Latest follow-up (19 Dec 2026): content-rating validation now rejects non-object JSONL manifest rows with a deliberate `ValueError`, with regression tests. Exact-head CI pending.
+
+
+Latest verified checkpoint (19 Dec 2026): exact head `7d3535ffd29f6ac1c1f787c812b5d947a69668d1` passed push and PR matrices on Python 3.11/3.12/3.13 (699 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content-rating validation rejects non-object JSONL rows. A fixture-only failure was corrected and the complete matrix rerun successfully. Research/release gates remain open.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (content API validation)
+
+At exact head `26151760ef3b572cd655a12f3bc199a3bbba46e9`, content topic/format validation and revision/editorial-review input checks passed push CI [50369684223](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369684223), PR CI [50369691077](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691077), and CPU-PyTorch runtime [50369691031](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691031). All Python 3.11/3.12/3.13 suites passed (704 tests per version; 71 optional-dependency skips); the runtime suite passed 92 tests. Remaining research, legal, privacy/security, independent-review, and owner-approval gates are unchanged.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (conversation-ingestion validation)
+
+At exact head `f9794464b91cb780faa04e8f85d3d7fc7de98c99`, conversation-ingestion input validation passed push CI [50370329021](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370329021), PR CI [50370333699](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370333699), and CPU-PyTorch runtime [50370333623](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370333623). All Python 3.11/3.12/3.13 suites passed (706 tests per version; 71 optional-dependency skips), and the runtime suite passed 92 tests. Legal, independent research validation, privacy/security, and owner-approval gates remain open.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (Gemini response validation)
+
+At exact head `310761e1479ba6e4fb30048ac69f20fff412faf6`, malformed Gemini response handling passed push CI [50370630654](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370630654), PR CI [50370634656](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370634656), and CPU-PyTorch runtime [50370634681](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370634681). All Python 3.11/3.12/3.13 suites passed (707 tests per version; 71 optional-dependency skips); the runtime suite passed 92 tests. Provider-backed generation, paid benchmarks, human evaluation, legal review, privacy/security review, and owner approval remain separate gates.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (user-scope validation)
+
+At exact head `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2`, user-scope and raw-turn validation passed push CI [50371311650](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371311650), PR CI [50371315596](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315596), and CPU-PyTorch runtime [50371315583](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315583). All Python 3.11/3.12/3.13 suites passed (711 tests per version; 71 optional-dependency skips); runtime passed 92 tests. Deployment security/privacy review, independent human evaluation, legal review, and owner approval remain open.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (Gemini request validation)
+
+At exact head `f5f2afa9d53c18d0f4793c6e6dfbb2d1e46804ae`, Gemini request-input validation passed push CI [50371821730](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371821730), PR CI [50371825989](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825989), and CPU-PyTorch runtime [50371825767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825767). All Python 3.11/3.12/3.13 suites passed (712 tests per version; 71 optional-dependency skips); runtime passed 92 tests. Remaining research validation, legal, deployment privacy/security, independent review, and owner approvals remain open.
+
+
+### Retrieval evaluation API boundary validation — 19 December 2026
+
+The legacy LongMemEval adapter now rejects non-integer, boolean, zero, and negative `k`/ `limit` values before opening the dataset. The generic retrieval-evaluation API and JSON/JSONL case loader now validate the full case set before embedding or store access: query text must be non-empty, user partition keys must be explicit non-empty strings when supplied, and relevance/ranking IDs must be positive integers. Optional per-case user scope remains optional when absent; malformed values are not coerced to strings or integers. Regression tests cover invalid types, no-callback behavior, and the optional-scope loader path.
+
+Exact head `e48c05cb41cdf12e9827c59408ac201b10818bd7` passed:
+- Push CI [50374925181](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374925181): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50374933875](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374933875): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50374934024](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374934024): passed 92 tests across six focused suites.
+
+These are engineering validation results only. They do not alter retrieval metrics, establish answer quality, or close human, legal, deployment-security, independent-review, or owner-approval gates.
+
+
+### LongMemEval download staging hardening — 19 December 2026
+
+A filesystem race was identified in the revision-pinned LongMemEval downloader: closing the `mkstemp` descriptor and then calling path-based `urlretrieve` allowed a writable shared output directory to replace the staging pathname with a symlink before the downloader reopened it. The downloader now stages in a private owner-only temporary directory, streams into an already-open file descriptor, hashes and fsyncs that same inode, verifies the path still identifies it, and publishes with an atomic no-clobber hard link. Failure cleanup checks inode identity so it does not remove a competing writer's replacement. Regression tests cover streaming, fsync-before-publication, interruption cleanup, manifest races, replacement races, and no-clobber behavior.
+
+Exact head `ce10ca105be495e3b04dd70ae1e152c19887bd8d` passed:
+- Push CI [50375305691](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375305691): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50375315611](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375315611): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50375315695](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375315695): passed 92 tests across six focused suites.
+
+This closes the identified local staging-path race in this downloader. It does not provide encryption, protect a compromised same-user process, or change the external dataset-rights review requirement.
+
+
+### Governance and release-readiness snapshot — 19 December 2026
+
+The current PR graph remains deliberately staged and unmerged:
+- PR #4 is open, draft, and unmerged; it targets `integration/research-audit-2026-12-05` at `e842e5c834cb3d76f300a4f12fc257fa6939c2e4`. Its current head is `be2f3feb2869b207cec19106a7334e4c588e88f1`, with 104 changed files and 895 commits. It has no submitted reviews or inline review threads.
+- PR #3 is open, draft, and unmerged; it targets `main` at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad` from integration head `e842e5c834cb3d76f300a4f12fc257fa6939c2e4`, with 169 changed files and 174 commits. It has no submitted reviews or inline review threads.
+- PR #1 remains open and non-draft but is not mergeable; it proposes the long-diverged research branch directly to `main` (165 changed files, 1,167 commits). Do not use it as the integration path. PR #2 is closed and unmerged.
+- The repository branches endpoint reports all five listed branches as `protected: false`; the repository rulesets endpoint returns an empty list. Required reviews/checks are therefore not evidenced as enforced. Configure and verify protection before any merge.
+
+Release metadata is still incomplete: the remediation branch has no `LICENSE` or `COPYING`, no `SECURITY.md`, `CODE_OF_CONDUCT.md`, or `CONTRIBUTING.md`, and no dependency lockfile. Optional dependencies are specified as version ranges. CI builds and tests a wheel, but this is not a signed/published release or a reproducible fully locked environment. The dataset-rights inventory remains separate from the missing project software license.
+
+**Decision:** keep PR #4 and PR #3 draft and unmerged. The green engineering matrices do not substitute for independent review, owner approval, project-license selection, source-dataset rights review, human research evaluation/adjudication, provider budget approval, or deployment privacy/security sign-off. No merge, rebase, force-push, or write to `main` was performed.
+
+
+### POSIX staging-directory descriptor anchoring — 19 December 2026
+
+The LongMemEval downloader's POSIX staging operations are now anchored to an open descriptor for the owner-only temporary directory. It verifies directory ownership and permissions, opens and stats the payload relative to that descriptor, and uses descriptor-relative no-follow hard-link publication and cleanup. This prevents a parent-directory pathname swap from redirecting the staging file between validation and publication. Non-POSIX platforms retain the private temporary-directory path fallback.
+
+Exact head `fbacbcd91c449ff80e5db7f9955cff82ac7d82c2` passed:
+- Push CI [50375984423](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375984423): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50375993767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993767): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50375993710](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993710): passed 92 tests across six focused suites.

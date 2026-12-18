@@ -56,11 +56,14 @@ typical locations, sensitivity, and operator deletion boundaries.
 - Keep the local `.env` file out of source control (it is Git-ignored) and
   restrict its filesystem permissions; this repository does not set `.env`
   permissions automatically. Prefer managed secret injection in deployment.
-- Restrict filesystem and process access. The live POSIX SQLite database and
-  generated content/evaluation artifacts are written with owner-only permissions;
-  backups and private output files use temporary files in the destination directory
-  and atomic publication. Verify permissions and ownership after copying files
-  across systems or filesystems.
+- Restrict filesystem and process access. On POSIX, SQLite initialization
+  creates the database file with mode `0600`, tightens an existing regular
+  database file to `0600` before opening it, and rejects symlink database paths
+  where `O_NOFOLLOW` is available. Newly created final database parent
+  directories use mode `0700`; an already-existing parent directory remains
+  the operator's responsibility. Generated content/evaluation artifacts and
+  backups are also written with owner-only permissions. Verify permissions and
+  ownership after copying files across systems or filesystems.
 - Use encrypted storage and encrypted, access-controlled off-host backups when
   required by the sensitivity of the data. This repository does not implement
   encryption at rest or key management.
@@ -122,6 +125,12 @@ typical locations, sensitivity, and operator deletion boundaries.
 The shared `write_private_json` helper now serializes JSON and delegates to the atomic owner-only text writer. Sensitive content-rating, benchmark-evidence, retrieval-case, and TinyLM evaluation outputs use the private writers rather than direct `Path.write_text()` calls. `tests/test_secure_io.py` checks atomic JSON output and POSIX mode `0600`; `tests/test_private_artifact_outputs.py` adds an AST guard over the sensitive evaluation scripts. This protects local output files against accidental access by other local users and partial writes. It does not encrypt data, protect against the owning account/root, or change provider-side retention.
 
 
+## Output and sanitizer follow-up — 13 Dec 2026
+
+A further CLI audit narrowed several stdout disclosures: when `ltm evaluate` writes a private report, stdout now contains only a case-count/mode summary; content creation no longer prints memory IDs; and the local artifact inventory prints only a completion summary when its private JSON output is requested. The retrieval-report sanitizer now uses explicit allowlists for aggregate containers, metric names, and safe metadata, writes through the owner-only private writer, and rejects input/output path aliases. Content revision and rating commands no longer initialize SQLite when they do not use memory.
+
+These are command-specific controls, not a blanket guarantee that CLI output is safe for log capture. Commands that intentionally print generated content, answers, search results, history, or timelines can still disclose private user data when their stdout is captured. Local files created outside the private writers, third-party provider copies, backups, logs, and host-level snapshots require separate retention and access controls. The inventory remains limited to the roots explicitly supplied by the operator.
+
 ## SQLite connection lifecycle verification — 5 Dec 2026
 
 A Python 3.13 test run surfaced unclosed SQLite connection warnings because sqlite3's connection context manager does not close connections on exit. The store now wraps connections so context exit commits/rolls back and then closes, including backup/restore connections. Tests verify closure on normal and exceptional exits. This reduces descriptor/resource leakage; it does not change the threat model's limits around file permissions, backups, provider retention, or secure erasure.
@@ -130,3 +139,22 @@ A Python 3.13 test run surfaced unclosed SQLite connection warnings because sqli
 ## Aggregate artifact field-pattern regression — 5 Dec 2026
 
 Artifact review found a per-question rank dictionary under `first_relevant_rank_by_question`: hashed question IDs mapped to individual ranks. It contained no raw question text, but still violated the aggregate-only artifact contract. The sanitizer now drops keys ending in `_by_question`, with a regression test that preserves grouped metrics such as `metrics_by_question_type`. A clean LongMemEval rerun was downloaded and verified to omit the per-question map; LoCoMo and PRAGMA rerun artifacts were also inspected. The earlier artifact remains in GitHub Actions storage until retention expiry unless manually deleted by the repository owner.
+
+
+## SQLite database permission enforcement — 17 Dec 2026
+
+A focused implementation review found that the threat model described the live SQLite database as owner-only, but database initialization relied on the host's default umask. A common POSIX umask could therefore create a database readable by other local users. The store now securely creates the database file with mode `0600`, tightens an existing regular file before opening it, and rejects symlink paths where `O_NOFOLLOW` is supported. Newly created final parent directories use mode `0700`; pre-existing parent-directory permissions remain an operator responsibility. Regression tests cover creation, tightening, and symlink rejection.
+
+This is a local filesystem defense, not encryption. It does not protect against the owning account, root, malware under that account, compromised hosts, or copies made elsewhere. The exact implementation head passed standard push and PR CI on Python 3.11, 3.12, and 3.13. Optional CPU-PyTorch runtime CI was still running when this note was prepared.
+
+
+## SQLite database path hardening follow-up — 17 Dec 2026
+
+The POSIX initialization path now rejects an existing database file with more
+than one hard link before tightening permissions. The constructor also avoids
+a second pathname-based `chmod` after SQLite initialization: permissions are
+established through the verified file descriptor before SQLite opens the
+database. This avoids a redundant operation that could follow a replaced
+directory entry in a parent directory writable by another local principal.
+Existing parent-directory permissions remain the operator's responsibility;
+this does not eliminate path-replacement races in shared directories.

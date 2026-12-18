@@ -1,10 +1,12 @@
 import sys
 import unittest
+import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from analyze_memoryagentbench_annotation_agreement import analyze_agreement
+from analyze_memoryagentbench_annotation_agreement import analyze_agreement, main
 from evaluate_memoryagentbench_evidence import PINNED_DATASET_REVISION
 
 
@@ -73,6 +75,52 @@ class AnnotationAgreementTests(unittest.TestCase):
         self.assertNotIn("q-1", serialized)
 
 
+    def test_requires_full_prepared_question_coverage_by_default(self):
+        prepared, a, b = fixture()
+        with self.assertRaisesRegex(ValueError, "cover every prepared QA identity"):
+            analyze_agreement(prepared, a[:2], b[:2])
+        report = analyze_agreement(
+            prepared, a[:2], b[:2], allow_partial_coverage=True
+        )
+        self.assertEqual(report["prepared_questions"], 3)
+        self.assertEqual(report["questions_labeled_by_both"], 2)
+        self.assertEqual(report["unannotated_questions"], 1)
+        self.assertAlmostEqual(report["annotation_coverage_fraction"], 2 / 3)
+        self.assertTrue(report["partial_coverage_allowed"])
+
+    def test_partial_coverage_flag_is_forwarded_by_cli(self):
+        prepared, a, b = fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("prepared.jsonl", "a.jsonl", "b.jsonl")]
+            for path in paths:
+                path.write_text("{}\\n", encoding="utf-8")
+            output = Path(directory) / "report.json"
+            with patch("sys.argv", [
+                "analyze_memoryagentbench_annotation_agreement",
+                "--prepared", str(paths[0]),
+                "--annotator-a", str(paths[1]),
+                "--annotator-b", str(paths[2]),
+                "--output", str(output),
+                "--allow-partial-coverage",
+            ]), patch(
+                "analyze_memoryagentbench_annotation_agreement.read_jsonl",
+                side_effect=[prepared, a[:2], b[:2]],
+            ), patch(
+                "analyze_memoryagentbench_annotation_agreement.analyze_agreement",
+                return_value={"partial_coverage_allowed": True},
+            ) as analyze, patch(
+                "analyze_memoryagentbench_annotation_agreement.write_private_json"
+            ):
+                main()
+            self.assertTrue(analyze.call_args.kwargs["allow_partial_coverage"])
+
+    def test_partial_coverage_api_requires_boolean(self):
+        prepared, a, b = fixture()
+        for value in (1, "yes", None):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "must be a boolean"):
+                    analyze_agreement(prepared, a, b, allow_partial_coverage=value)
+
     def test_cohen_kappa_is_null_when_only_one_answerability_class_is_used(self):
         prepared, a, b = fixture()
         for rows in (a, b):
@@ -137,6 +185,19 @@ class AnnotationAgreementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "annotator_id"):
             analyze_agreement(prepared, a, b)
 
+
+
+    def test_rejects_invalid_top_level_collection_shapes(self):
+        prepared, a, b = fixture()
+        invalid = [
+            ("prepared_rows", None, a, b, "prepared_rows must be a list or tuple"),
+            ("annotator_a_rows", prepared, None, b, "annotator_a_rows must be a list or tuple"),
+            ("annotator_b_rows", prepared, a, {}, "annotator_b_rows must be a list or tuple"),
+        ]
+        for label, rows, left, right, message in invalid:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(ValueError, message):
+                    analyze_agreement(rows, left, right)
 
 if __name__ == "__main__":
     unittest.main()

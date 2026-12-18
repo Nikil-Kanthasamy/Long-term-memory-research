@@ -3,8 +3,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.audit_memoryagentbench_question_types import (
+    main,
     PINNED_DATASET_REVISION,
     audit_question_types,
     load_and_audit,
@@ -12,6 +14,22 @@ from scripts.audit_memoryagentbench_question_types import (
 
 
 class QuestionTypeAuditTests(unittest.TestCase):
+    def test_question_type_audit_rejects_output_aliasing_reader_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            manifest = root / "reader-manifest.json"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "audit_memoryagentbench_question_types",
+                "--prepared", str(prepared), "--manifest", str(manifest),
+                "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "{}\\n")
+
     def test_counts_values_and_missing_metadata_without_classifying_semantics(self):
         rows = [
             {

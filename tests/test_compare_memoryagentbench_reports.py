@@ -1,13 +1,18 @@
 import copy
+import os
+import json
 import sys
+import tempfile
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from compare_memoryagentbench_reports import (
     IncompatibleReportsError, compatibility_signature, compare_reports,
-    compare_paired_score_artifacts,
+    compare_paired_score_artifacts, main, write_json_atomic,
 )
+import compare_memoryagentbench_reports as comparison
 
 
 def make_report():
@@ -77,6 +82,134 @@ def make_report():
 
 
 class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
+    def test_atomic_comparison_writer_refuses_existing_output_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "comparison.json"
+            path.write_text('{"keep": true}', encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_json_atomic(path, {"replace": True}, overwrite=False)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"keep": True})
+
+    def test_comparison_writer_fsyncs_parent_directory_after_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "comparison.json"
+            events = []
+            real_replace = os.replace
+
+            def record_replace(source, destination):
+                events.append("replace")
+                return real_replace(source, destination)
+
+            with patch(
+                "compare_memoryagentbench_reports.os.replace",
+                side_effect=record_replace,
+            ):
+                with patch(
+                    "compare_memoryagentbench_reports.fsync_directory",
+                    side_effect=lambda parent: events.append(("fsync_directory", Path(parent))),
+                ):
+                    write_json_atomic(path, {"complete": True}, overwrite=True)
+
+            self.assertEqual(events, ["replace", ("fsync_directory", path.parent)])
+            self.assertTrue(path.is_file())
+
+    def test_comparison_output_cannot_overwrite_report_or_paired_sidecar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            left = root / "left.json"
+            right = root / "right.json"
+            left_sidecar = root / "left-paired.json"
+            right_sidecar = root / "right-paired.json"
+            for path in (left, right, left_sidecar, right_sidecar):
+                path.write_text("{}", encoding="utf-8")
+            for output, args in (
+                (left, []),
+                (left_sidecar, [
+                    "--left-paired-scores", str(left_sidecar),
+                    "--right-paired-scores", str(right_sidecar),
+                ]),
+            ):
+                with self.subTest(output=output):
+                    before = output.read_text(encoding="utf-8")
+                    with patch("sys.argv", [
+                        "compare_memoryagentbench_reports",
+                        "--left", str(left), "--right", str(right),
+                        "--output", str(output), *args,
+                    ]):
+                        with self.assertRaises(SystemExit):
+                            main()
+                    self.assertEqual(output.read_text(encoding="utf-8"), before)
+
+    def test_malformed_condition_coverage_metadata_raises_domain_error(self):
+        malformed_reports = []
+
+        report = make_report()
+        report["conditions"]["oracle"] = []
+        malformed_reports.append(report)
+
+        report = make_report()
+        report["conditions"]["oracle"]["by_source"]["eventqa_full"] = []
+        malformed_reports.append(report)
+
+        report = make_report()
+        report["conditions"]["oracle"]["by_split"] = []
+        malformed_reports.append(report)
+
+        for report in malformed_reports:
+            with self.subTest(report=report):
+                with self.assertRaises(IncompatibleReportsError):
+                    compatibility_signature(report)
+
+    def test_malformed_top_level_condition_metadata_raises_domain_error(self):
+        for value in ([], None, "conditions", {}):
+            report = make_report()
+            report["conditions"] = value
+            with self.subTest(conditions=value):
+                with self.assertRaisesRegex(IncompatibleReportsError, "conditions must be"):
+                    compatibility_signature(report)
+
+    def test_manifest_conditions_must_be_distinct_nonempty_strings(self):
+        for value in ([], ["oracle", "oracle"], ["oracle", ""], ["oracle", 2], "oracle"):
+            report = make_report()
+            report["reproducibility"]["reader_manifest"]["conditions"] = value
+            with self.subTest(conditions=value):
+                with self.assertRaisesRegex(IncompatibleReportsError, "manifest conditions"):
+                    compatibility_signature(report)
+
+    def test_coverage_source_and_split_keys_must_be_strings(self):
+        report = make_report()
+        report["conditions"]["oracle"]["by_source"] = {
+            1: {"questions": 2, "contexts": 1}
+        }
+        with self.assertRaisesRegex(IncompatibleReportsError, "per-source coverage keys"):
+            compatibility_signature(report)
+        report = make_report()
+        report["conditions"]["oracle"]["by_split"] = {
+            1: {"questions": 2, "contexts": 1}
+        }
+        with self.assertRaisesRegex(IncompatibleReportsError, "per-split coverage keys"):
+            compatibility_signature(report)
+
+    def test_unsupported_scorer_metrics_are_rejected(self):
+        report = make_report()
+        report["reproducibility"]["scorer"]["primary_metric"] = "arbitrary_metric"
+        with self.assertRaisesRegex(IncompatibleReportsError, "metric metadata is unsupported"):
+            compatibility_signature(report)
+
+    def test_non_string_scorer_metric_names_are_rejected(self):
+        report = make_report()
+        report["reproducibility"]["scorer"]["primary_metric"] = ["substring_exact_match"]
+        with self.assertRaisesRegex(IncompatibleReportsError, "metric metadata is unsupported"):
+            compatibility_signature(report)
+
+    def test_invalid_aggregate_means_are_rejected(self):
+        for value in (True, float("nan"), float("inf"), -0.1, 1.1, "0.5"):
+            report = make_report()
+            report["conditions"]["oracle"]["substring_exact_match"]["mean"] = value
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(IncompatibleReportsError, "mean must be finite"):
+                    compatibility_signature(report)
+
     def test_matching_complete_reports_compare_with_descriptive_deltas(self):
         left = make_report()
         right = copy.deepcopy(left)
@@ -144,6 +277,97 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
             with self.assertRaisesRegex(IncompatibleReportsError, "does not match"):
                 compare_paired_score_artifacts(
                     left, right, paths[0], paths[1], seed=17, resamples=200
+                )
+
+    def test_paired_sidecar_rejects_float_metrics(self):
+        import hashlib
+        import json
+        import tempfile
+
+        report = make_report()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.json"
+            rows = [
+                {"question_id_sha256": "a" * 64, "cluster_id_sha256": "b" * 64,
+                 "substring_exact_match": 1.0, "exact_match": 1},
+                {"question_id_sha256": "c" * 64, "cluster_id_sha256": "b" * 64,
+                 "substring_exact_match": 0, "exact_match": 0},
+            ]
+            artifact = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-paired-question-scores",
+                "questions_scored": 2, "contexts_scored": 1,
+                "conditions": ["bm25", "oracle"],
+                "metrics": ["substring_exact_match", "exact_match"],
+                "scores": {"oracle": rows, "bm25": rows},
+            }
+            raw = json.dumps(artifact).encode("utf-8")
+            path.write_bytes(raw)
+            report["paired_scores_artifact"] = {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "questions_scored": 2, "contexts_scored": 1,
+            }
+            with self.assertRaisesRegex(IncompatibleReportsError, "binary integers"):
+                compare_paired_score_artifacts(
+                    report, report, path, path, seed=1, resamples=100
+                )
+
+    def test_paired_sidecar_rejects_non_object_rows(self):
+        import hashlib
+        import json
+        import tempfile
+
+        report = make_report()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.json"
+            rows = ["not-an-object", {"question_id_sha256": "a" * 64, "cluster_id_sha256": "b" * 64,
+                                      "substring_exact_match": 1, "exact_match": 1}]
+            artifact = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-paired-question-scores",
+                "questions_scored": 2, "contexts_scored": 1,
+                "conditions": ["bm25", "oracle"],
+                "metrics": ["substring_exact_match", "exact_match"],
+                "scores": {"oracle": rows, "bm25": rows},
+            }
+            raw = json.dumps(artifact).encode("utf-8")
+            path.write_bytes(raw)
+            report["paired_scores_artifact"] = {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "questions_scored": 2, "contexts_scored": 1,
+            }
+            with self.assertRaisesRegex(IncompatibleReportsError, "rows must be JSON objects"):
+                compare_paired_score_artifacts(
+                    report, report, path, path, seed=1, resamples=100
+                )
+
+    def test_empty_paired_sidecar_is_rejected_before_mean_calculation(self):
+        import hashlib
+        import json
+        import tempfile
+
+        report = make_report()
+        report["questions_scored"] = 0
+        report["contexts_scored"] = 0
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.json"
+            artifact = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-paired-question-scores",
+                "questions_scored": 0, "contexts_scored": 0,
+                "conditions": ["bm25", "oracle"],
+                "metrics": ["substring_exact_match", "exact_match"],
+                "scores": {"oracle": [], "bm25": []},
+            }
+            raw = json.dumps(artifact).encode("utf-8")
+            path.write_bytes(raw)
+            report["paired_scores_artifact"] = {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "questions_scored": 0, "contexts_scored": 0,
+            }
+            with self.assertRaisesRegex(IncompatibleReportsError, "positive integer"):
+                compare_paired_score_artifacts(
+                    report, report, path, path, seed=1, resamples=100
                 )
 
     def test_paired_sidecar_hash_mismatch_is_rejected(self):

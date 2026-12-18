@@ -4,8 +4,8 @@
 
 The installable `long-term-memory-research` wheel and core memory application,
 Gemini REST transport, JSONL scoring, and ordinary unit-test suite use only the
-Python standard library at runtime. CI currently exercises Python 3.11 and
-builds/installs the wheel before running tests. The benchmark data pipeline adds optional dependencies declared in
+Python standard library at runtime. CI exercises Python 3.11, 3.12, and 3.13,
+building/installing the wheel before running the standard unit-test suite. The benchmark data pipeline adds optional dependencies declared in
 `requirements-memoryagentbench.txt`:
 
 - `datasets`: fetch the pinned Hugging Face dataset revision.

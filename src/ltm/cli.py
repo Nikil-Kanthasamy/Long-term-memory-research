@@ -1,11 +1,34 @@
 """Command-line interface for the memory research baseline."""
 import argparse
-from .config import db_path, load_env_file, top_k
+from pathlib import Path
+from .config import db_path, load_env_file, top_k, setting
 from .llm import generate
 from .memory import answer, remember, retrieve
 from .eval import evaluate_cases, load_cases
 from .store import MemoryStore
-from .secure_io import write_private_text
+from .secure_io import validate_distinct_output_paths, write_private_text
+
+
+def _reject_path_aliases(parser, named_paths):
+    """Reject output paths that alias any input or other output path."""
+    resolved = []
+    for label, value in named_paths:
+        if value is None:
+            continue
+        original = Path(value).expanduser()
+        path = original.resolve()
+        for previous_label, previous_original, previous_resolved in resolved:
+            same_path = path == previous_resolved
+            same_file = (
+                original.exists()
+                and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(
+                    f"--{label} must refer to a different file than --{previous_label}"
+                )
+        resolved.append((label, original, path))
 
 
 def main():
@@ -33,14 +56,16 @@ def main():
     restore = sub.add_parser("restore", help="Restore a validated SQLite database backup")
     restore.add_argument("--input", required=True, help="Existing backup file")
     restore.add_argument("--force", action="store_true", help="Replace the configured live database")
-    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output")
-    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl")
+    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
+    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
     content = sub.add_parser("content", help="Create or revise multi-format content using long-term memory")
     content_sub = content.add_subparsers(dest="content_action", required=True)
     create = content_sub.add_parser(
         "create",
         help="Generate a draft (memory enabled by default)",
-        description="Generate content using retrieved user-scoped memories by default. Pass --no-memory to skip retrieval.",
+        description=("Provider privacy: the brief and generated prompt are sent to the configured Gemini provider. "
+                     "Retrieved user-scoped memories are included by default; pass --no-memory to exclude them. "
+                     "The brief itself is still sent to Gemini."),
     )
     create.add_argument("--user", required=True); create.add_argument("--topic", required=True)
     create.add_argument("--type", dest="content_type", choices=["blog", "article", "social", "email", "newsletter", "report", "script", "product"], default="blog")
@@ -51,21 +76,89 @@ def main():
     create.add_argument("--k", type=int, default=5)
     create.add_argument("--no-memory", action="store_true",
                         help="Skip memory retrieval and exclude stored memories (the brief is still sent to Gemini)")
-    create.add_argument("--output"); create.add_argument("--review", action="store_true", help="Request a separate editorial review")
+    create.add_argument("--output"); create.add_argument("--review", action="store_true", help="Request a separate editorial review"); create.add_argument("--overwrite", action="store_true", help="explicitly replace an existing content file")
     revise = content_sub.add_parser("revise", help="Revise an existing text or Markdown draft")
-    revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True); revise.add_argument("--output")
+    revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True); revise.add_argument("--output"); revise.add_argument("--overwrite", action="store_true", help="explicitly replace an existing revised file")
     content_eval = content_sub.add_parser("evaluate", help="Compare no-memory and memory-assisted content generation")
     content_eval.add_argument("--user", required=True); content_eval.add_argument("--dataset", required=True)
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=int, default=5)
     content_eval.add_argument("--no-review", action="store_true", help="Skip the memory-plus-review condition")
+    content_eval.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace prior content-evaluation artifacts in the output directory",
+    )
     content_rate = content_sub.add_parser("rate", help="Validate blinded ratings and create a redacted aggregate report")
     content_rate.add_argument("--ratings", required=True); content_rate.add_argument("--manifest", required=True)
     content_rate.add_argument("--output", default="results/content-ratings-summary.json")
     content_rate.add_argument("--bootstrap-resamples", type=int, default=10000)
     content_rate.add_argument("--bootstrap-seed", type=int, default=2026)
     content_rate.add_argument("--adjudications", help="Optional separate adjudication CSV; never overwrites original ratings")
+    content_rate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing aggregate report")
     args = parser.parse_args()
-    store = None if args.command in {"longmemeval", "restore"} else MemoryStore(db_path())
+
+    # Validate irreversible-operation confirmation before constructing the
+    # store: initialization can create a database or run schema migrations.
+    if args.command == "forget-user" and args.confirm_user != args.user:
+        parser.error("--confirm-user must exactly match --user")
+
+    # Refuse path aliases before any command opens storage or writes output.
+    if args.command == "evaluate":
+        _reject_path_aliases(parser, [("dataset", args.dataset), ("output", args.output)])
+        if args.output:
+            try:
+                validate_distinct_output_paths(
+                    {"dataset": args.dataset}, {"report": args.output},
+                    overwrite=args.overwrite,
+                )
+            except (ValueError, FileExistsError) as exc:
+                parser.error(str(exc))
+    elif args.command == "longmemeval":
+        _reject_path_aliases(parser, [
+            ("dataset", args.dataset), ("output", args.output),
+            ("predictions", args.predictions),
+        ])
+        outputs = {"report": args.output}
+        if args.generate_answers:
+            outputs["predictions"] = args.predictions
+        try:
+            validate_distinct_output_paths(
+                {"dataset": args.dataset}, outputs, overwrite=args.overwrite,
+            )
+        except (ValueError, FileExistsError) as exc:
+            parser.error(str(exc))
+    elif args.command == "content" and args.content_action == "evaluate":
+        dataset_path = Path(args.dataset).expanduser().resolve()
+        output_directory = Path(args.output_dir).expanduser().resolve()
+        try:
+            dataset_path.relative_to(output_directory)
+        except ValueError:
+            pass
+        else:
+            parser.error("--dataset must not be located inside --output-dir; overwrite could delete the input dataset")
+    elif args.command == "content" and args.content_action in {"create", "revise"}:
+        output_path = args.output
+        if output_path:
+            inputs = {"input": args.input} if args.content_action == "revise" else {}
+            try:
+                validate_distinct_output_paths(
+                    inputs, {"output": output_path}, overwrite=args.overwrite,
+                )
+            except (ValueError, FileExistsError) as exc:
+                parser.error(str(exc))
+    elif args.command == "content" and args.content_action == "rate":
+        _reject_path_aliases(parser, [
+            ("ratings", args.ratings), ("manifest", args.manifest),
+            ("output", args.output), ("adjudications", args.adjudications),
+        ])
+
+    commands_requiring_store = {
+        "add", "search", "ask", "generate", "forget", "forget-turn",
+        "forget-user", "history", "timeline", "evaluate",
+    }
+    needs_store = args.command in commands_requiring_store or (
+        args.command == "content" and args.content_action in {"create", "evaluate"}
+    )
+    store = MemoryStore(db_path()) if needs_store else None
     if args.command == "add":
         turn, count = remember(store, args.user, args.text); print(f"Saved turn {turn}; extracted {count} memory item(s).")
     elif args.command == "search":
@@ -99,8 +192,6 @@ def main():
               if store.delete_turn(args.user, args.turn_id)
               else "Conversation turn not found.")
     elif args.command == "forget-user":
-        if args.confirm_user != args.user:
-            parser.error("--confirm-user must exactly match --user")
         result = store.delete_user_data(args.user)
         print("Local user data erased: " + __import__("json").dumps(result))
     elif args.command == "history":
@@ -110,7 +201,13 @@ def main():
         for item in store.memory_history(args.user, args.memory_id):
             print(f"[{item['id']}] {item['status']} | {item['created_at']} | {item['content']}")
     elif args.command == "backup":
-        print(f"Database backup created: {store.backup(args.output, overwrite=args.force)}")
+        database_path = Path(db_path())
+        if not database_path.is_file():
+            raise FileNotFoundError(
+                f"Cannot back up missing database: {database_path}"
+            )
+        backup_store = MemoryStore(str(database_path))
+        print(f"Database backup created: {backup_store.backup(args.output, overwrite=args.force)}")
     elif args.command == "restore":
         print(
             "Database restored: "
@@ -118,14 +215,20 @@ def main():
         )
     elif args.command == "evaluate":
         from .llm import embed
-        report = evaluate_cases(store, load_cases(args.dataset), args.user, args.mode, args.k, embed)
+        report = evaluate_cases(
+            store, load_cases(args.dataset), args.user, args.mode, args.k, embed,
+            embedding_model=setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
+        )
         rendered = __import__("json").dumps(report, indent=2)
         if args.output:
-            from pathlib import Path
-            write_private_text(args.output, rendered + "\n")
-        print(rendered)
+            write_private_text(args.output, rendered + "\n", overwrite=args.overwrite)
+            print(
+                f"Saved evaluation report to {args.output} "
+                f"({report.get('cases', 0)} case(s); mode={args.mode}; k={args.k})."
+            )
+        else:
+            print(rendered)
     elif args.command == "content":
-        from pathlib import Path
         import json
         from .content import create_content, revise_content, editorial_review, write_content
         if args.content_action == "create":
@@ -135,39 +238,39 @@ def main():
             if args.output: print(f"Saved content to {write_content(result['content'], args.output)}")
             else: print(result["content"])
             print(json.dumps({"content_type": result["content_type"], "topic": result["topic"],
-                "memory_count": result["memory_count"], "memory_ids": result["memory_ids"]}, indent=2))
+                "memory_count": result["memory_count"]}, indent=2))
             if args.review:
                 print("EDITORIAL REVIEW")
                 print(json.dumps(editorial_review(result["content"]), indent=2, ensure_ascii=False))
         elif args.content_action == "revise":
             source = Path(args.input).read_text(encoding="utf-8")
             revised = revise_content(source, args.instructions)
-            if args.output: print(f"Saved revised content to {write_content(revised, args.output)}")
+            if args.output: print(f"Saved revised content to {write_content(revised, args.output, overwrite=args.overwrite)}")
             else: print(revised)
         elif args.content_action == "evaluate":
             from .content_eval import load_content_cases, run_content_evaluation
             summary = run_content_evaluation(store, args.user, load_content_cases(args.dataset),
-                args.output_dir, top_k=args.k, include_review=not args.no_review)
+                args.output_dir, top_k=args.k, include_review=not args.no_review,
+                overwrite=args.overwrite)
             print(json.dumps(summary, indent=2))
         elif args.content_action == "rate":
             from .content_eval import validate_content_ratings
             report = validate_content_ratings(args.ratings, args.manifest, args.output,
                 bootstrap_resamples=args.bootstrap_resamples, bootstrap_seed=args.bootstrap_seed,
-                adjudications_path=args.adjudications)
+                adjudications_path=args.adjudications, overwrite=args.overwrite)
             print(json.dumps({"report": args.output, "ratings_rows": report["ratings_rows"],
                 "reviewer_count": report["reviewer_count"],
                 "missing_rating_cells": report["missing_rating_cells"],
                 "adjudication_records": report["adjudications"]["records"]}, indent=2))
     elif args.command == "longmemeval":
         import json
-        from pathlib import Path
         from .longmemeval import run_longmemeval, write_hypotheses_jsonl
         report = run_longmemeval(args.dataset, k=args.k, limit=args.limit, generate_answers=args.generate_answers, retrieval_mode=args.retrieval_mode)
         hypotheses = report.pop("hypotheses")
         output = Path(args.output)
-        write_private_text(output, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        write_private_text(output, json.dumps(report, indent=2, ensure_ascii=False) + "\n", overwrite=args.overwrite)
         if args.generate_answers:
-            write_hypotheses_jsonl(hypotheses, args.predictions)
+            write_hypotheses_jsonl(hypotheses, args.predictions, overwrite=args.overwrite)
             print(f"Saved {len(hypotheses)} hypotheses to {args.predictions}")
         print(json.dumps({"metrics": report["metrics"], "questions_scored": report["questions_scored"],
             "no_gold_evidence_questions": report["no_gold_evidence_questions"], "report": str(output)}, indent=2))

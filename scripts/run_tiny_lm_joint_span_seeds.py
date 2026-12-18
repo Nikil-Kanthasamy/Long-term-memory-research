@@ -1,9 +1,21 @@
 """Run a reproducible multi-seed sweep for answer-length-free joint span selection."""
 import argparse
+import hashlib
 import json
+import math
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+
+def _input_fingerprint(path):
+    source = Path(path).expanduser()
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"sha256": digest.hexdigest(), "size_bytes": source.stat().st_size}
 
 
 def main():
@@ -15,10 +27,45 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[13, 29, 47])
     parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace artifacts from a prior sweep in the output directory",
+    )
     args = parser.parse_args()
+    if not args.seeds or len(set(args.seeds)) != len(args.seeds):
+        parser.error("seeds must be non-empty and unique")
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
 
-    output_dir = Path(args.output_dir)
+    output_dir = Path(args.output_dir).expanduser()
+    output_names = [
+        name for seed in args.seeds for name in (
+            f"joint-span-seed-{seed}.pt",
+            f"joint-span-seed-{seed}.json",
+            f"joint-span-seed-{seed}.log",
+        )
+    ] + ["joint-span-seed-summary.json"]
+    inputs = [Path(args.input), Path(args.checkpoint), Path(args.eval_cases)]
+    outputs = [output_dir / name for name in output_names]
+    resolved_outputs = [path.resolve() for path in outputs]
+    if len(set(resolved_outputs)) != len(resolved_outputs):
+        parser.error("seed values produce colliding output paths")
+    for output in outputs:
+        for source in inputs:
+            if output.resolve() == source.expanduser().resolve() or (
+                output.exists() and source.exists() and output.samefile(source)
+            ):
+                parser.error(f"output path aliases input file: {source}")
+    existing = [path for path in outputs if path.exists()]
+    if existing and not args.overwrite:
+        parser.error(
+            "output artifacts already exist; choose a fresh --output-dir or pass --overwrite"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for seed in args.seeds:
@@ -34,10 +81,14 @@ def main():
             "--output", str(result),
             "--steps", str(args.steps),
             "--batch-size", str(args.batch_size),
+            "--learning-rate", str(args.learning_rate),
             "--seed", str(seed),
             "--device", args.device,
         ]
-        with log.open("w", encoding="utf-8") as stream:
+        if args.overwrite:
+            command.append("--overwrite")
+        from src.ltm.secure_io import open_private_log
+        with open_private_log(log, overwrite=args.overwrite) as stream:
             subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
         payload = json.loads(result.read_text(encoding="utf-8"))
         metrics = payload["after_joint_span_supervision"]
@@ -58,13 +109,25 @@ def main():
     summary = {
         "protocol": "same copy-enabled base checkpoint initialization per seed; language model and joint-span head both fine-tuned; independent head initialization; no gold answer length",
         "seeds": args.seeds,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "device": args.device,
+        "inputs": {
+            "training_data": _input_fingerprint(args.input),
+            "base_checkpoint": _input_fingerprint(args.checkpoint),
+            "evaluation_cases": _input_fingerprint(args.eval_cases),
+        },
+        "source_revision": os.getenv("GITHUB_SHA"),
+        "sweep_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "runs": rows,
         "joint_exact_span_accuracy_mean": sum(accuracies) / len(accuracies),
         "joint_exact_span_accuracy_min": min(accuracies),
         "joint_exact_span_accuracy_max": max(accuracies),
     }
     summary_path = output_dir / "joint-span-seed-summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    from src.ltm.secure_io import write_private_text
+    write_private_text(summary_path, json.dumps(summary, indent=2) + "\n", overwrite=args.overwrite)
     print(json.dumps(summary, indent=2))
 
 

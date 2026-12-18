@@ -11,7 +11,9 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             "question_id": "q1",
             "question_type": "multi-session",
             "question": "Which city did I move to?",
+            "question_date": "2024/03/01 12:00",
             "haystack_session_ids": ["s1", "s2"],
+            "answer_session_ids": ["s1"],
             "haystack_dates": ["2024/01/01", "2024/02/01"],
             "haystack_sessions": [
                 [
@@ -33,12 +35,132 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         self.assertFalse(cases[0]["turns"][0]["relevant"])
         self.assertEqual(cases[0]["turns"][1]["session_id"], "s1")
 
+    def test_turn_builder_rejects_invalid_nested_session_and_turn_shapes(self):
+        item = self.fixture()[0]
+        item["haystack_sessions"] = ["not-a-session"]
+        item["haystack_session_ids"] = ["s1"]
+        item["haystack_dates"] = ["2024/01/01"]
+        with self.assertRaisesRegex(ValueError, "haystack session 1 must be a list"):
+            build_turn_cases([item])
+        item = self.fixture()[0]
+        item["haystack_sessions"] = [["not-a-turn"]]
+        item["haystack_session_ids"] = ["s1"]
+        item["haystack_dates"] = ["2024/01/01"]
+        with self.assertRaisesRegex(ValueError, "turn 1 must be an object"):
+            build_turn_cases([item])
+        item = self.fixture()[0]
+        item["haystack_dates"] = "not-a-list"
+        with self.assertRaisesRegex(ValueError, "haystack_dates must be a list"):
+            build_turn_cases([item])
+
+    def test_turn_builder_rejects_invalid_question_type(self):
+        for question_type in (None, [], " "):
+            with self.subTest(question_type=question_type):
+                item = {**self.fixture()[0], "question_type": question_type}
+                with self.assertRaisesRegex(ValueError, "question_type must be trimmed"):
+                    build_turn_cases([item])
+
+    def test_turn_builder_rejects_invalid_and_duplicate_question_ids(self):
+        valid = self.fixture()[0]
+        with self.assertRaisesRegex(ValueError, "expected an object"):
+            build_turn_cases(["bad-row"])
+        with self.assertRaisesRegex(ValueError, "question_id must be a non-empty"):
+            build_turn_cases([{**valid, "question_id": " "}])
+        with self.assertRaisesRegex(ValueError, "duplicate question_id"):
+            build_turn_cases([valid, dict(valid)])
+
+    def test_turn_builder_rejects_missing_or_misaligned_temporal_metadata(self):
+        item = self.fixture()[0]
+        del item["question_date"]
+        with self.assertRaisesRegex(ValueError, "question_date must be a non-empty string"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_dates"] = ["2024/01/01"]
+        with self.assertRaisesRegex(ValueError, "haystack_dates must align one-to-one"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_dates"] = ["2024/01/01", " "]
+        with self.assertRaisesRegex(ValueError, "every haystack_dates entry"):
+            build_turn_cases([item])
+
+    def test_turn_builder_rejects_unparseable_and_future_session_dates(self):
+        item = self.fixture()[0]
+        item["haystack_dates"] = ["not-a-date", "2024/02/01"]
+        with self.assertRaisesRegex(ValueError, "haystack_dates\\[0\\] has an unsupported date format"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_dates"] = ["2024/01/01", "2024/04/01"]
+        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
+            build_turn_cases([item])
+
+    def test_turn_builder_accepts_documented_weekday_and_iso_date_formats(self):
+        item = self.fixture()[0]
+        item["question_date"] = "2024/03/01 (Fri) 12:00"
+        item["haystack_dates"] = [
+            "2024/01/01 (Mon) 09:30",
+            "2024-02-01T10:00:00Z",
+        ]
+        cases, _ = build_turn_cases([item])
+        self.assertEqual(len(cases), 1)
+
+        item["haystack_dates"] = [
+            "2024/01/01 (Mon) 09:30",
+            "2024/03/01 (Fri) 12:01",
+        ]
+        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
+            build_turn_cases([item])
+
+    def test_turn_builder_requires_session_and_turn_evidence_labels_to_match(self):
+        item = self.fixture()[0]
+        item["answer_session_ids"] = ["s2"]
+        with self.assertRaisesRegex(ValueError, "has_answer turn labels must match"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][1]["has_answer"] = "true"
+        with self.assertRaisesRegex(ValueError, "has_answer must be a boolean"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][1]["content"] = " "
+        with self.assertRaisesRegex(ValueError, "labeled evidence turns must have non-empty string content"):
+            build_turn_cases([item])
+
+
+    def test_turn_builder_rejects_malformed_non_evidence_turn_text(self):
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][0]["content"] = 17
+        with self.assertRaisesRegex(ValueError, "content must be text"):
+            build_turn_cases([item])
+
+        item = self.fixture()[0]
+        item["haystack_sessions"][0][0]["role"] = []
+        with self.assertRaisesRegex(ValueError, "role must be trimmed, non-empty text"):
+            build_turn_cases([item])
+
+    def test_turn_cases_preserve_question_date(self):
+        cases, _ = build_turn_cases(self.fixture())
+        self.assertEqual(cases[0]["question_date"], "2024/03/01 12:00")
+        self.assertEqual(
+            [turn["date"] for turn in cases[0]["turns"]],
+            ["2024/01/01", "2024/01/01", "2024/02/01"],
+        )
+
+    def test_turn_builder_rejects_duplicate_session_ids(self):
+        item = self.fixture()[0]
+        item["haystack_session_ids"] = ["s1", "s1"]
+        with self.assertRaisesRegex(ValueError, "session IDs must be non-empty and unique"):
+            build_turn_cases([item])
+
     def test_abstentions_and_unlabeled_questions_are_accounted_for(self):
         data = self.fixture() + [{
             "question_id": "q2_abs", "question": "Unknown?", "haystack_sessions": [],
             "haystack_session_ids": [], "answer_session_ids": [],
         }, {
-            "question_id": "q3", "question": "What color?", "haystack_session_ids": ["s3"],
+            "question_id": "q3", "question": "What color?", "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"], "haystack_session_ids": ["s3"], "answer_session_ids": [],
             "haystack_sessions": [[{"role": "user", "content": "The sky is blue.", "has_answer": False}]],
         }]
         cases, summary = build_turn_cases(data)

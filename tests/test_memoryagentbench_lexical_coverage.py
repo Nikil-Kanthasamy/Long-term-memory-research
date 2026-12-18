@@ -1,12 +1,27 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from evaluate_memoryagentbench_lexical_coverage import evaluate, normalize_answer, retrieval_query
+from evaluate_memoryagentbench_lexical_coverage import evaluate, normalize_answer, retrieval_query, main
 
 
 class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
+    def test_report_output_cannot_overwrite_prepared_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            prepared.write_text("keep\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_lexical_coverage",
+                "--prepared", str(prepared), "--output", str(prepared),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\\n")
+
+
     def test_normalization_matches_article_and_punctuation_rules(self):
         self.assertEqual(normalize_answer("The Eiffel Tower!"), "eiffel tower")
 
@@ -91,6 +106,41 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
         self.assertEqual(query, "Who changed the policy?")
         self.assertEqual(protocol, "full_question")
 
+    def test_rejects_malformed_prepared_context_and_qa_shapes(self):
+        malformed = [
+            ([None], "row 0 must be a JSON object"),
+            ([{"source": [], "chunks": ["x"], "qa_pairs": []}], "source must be"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": {}}], "qa_pairs must be a list"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": [None]}], "QA pair 0:0 must be"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": [{"question": "Q", "answers": "bad"}]}], "answers must be a list"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": [{"question": "Q", "answers": [["ok", 3]]}]}], "answer aliases must contain"),
+            ([{"source": "s", "chunks": [1], "qa_pairs": []}], "string chunks list"),
+        ]
+        for rows, message in malformed:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    evaluate(rows)
+
+    def test_eventqa_previous_event_list_rejects_non_string_entries(self):
+        pair = {"previous_event": ["known event", None]}
+        with self.assertRaisesRegex(ValueError, "previous_event list must contain only strings"):
+            retrieval_query(pair, "eventqa_demo")
+
+    def test_evaluate_rejects_unsupported_query_mode_even_for_non_eventqa(self):
+        rows = [{
+            "source": "locomo", "chunks": ["some evidence"],
+            "qa_pairs": [{"question": "what?", "answers": ["evidence"]}],
+        }]
+        with self.assertRaisesRegex(ValueError, "unsupported EventQA query mode"):
+            evaluate(rows, eventqa_query_mode="unsupported")
+
+    def test_rejects_invalid_cutoffs(self):
+        rows = [{"source": "s", "chunks": ["x"], "qa_pairs": []}]
+        for ks in ((1, 1), (0,), (True,), "5"):
+            with self.subTest(ks=ks):
+                with self.assertRaisesRegex(ValueError, "distinct positive integers"):
+                    evaluate(rows, ks=ks)
+
     def test_rejects_missing_aliases(self):
         rows = [{
             "source": "eventqa_test", "chunks": ["Some text."],
@@ -99,6 +149,15 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "aliases"):
             evaluate(rows)
 
+
+
+    def test_alias_coverage_requires_complete_token_boundaries(self):
+        from evaluate_memoryagentbench_lexical_coverage import alias_covered
+
+        self.assertFalse(alias_covered(["the annual report"], ["ann"]))
+        self.assertFalse(alias_covered(["joanne attended"], ["ann"]))
+        self.assertTrue(alias_covered(["the ann report"], ["ann"]))
+        self.assertTrue(alias_covered(["the eiffel tower"], ["eiffel tower"]))
 
 if __name__ == "__main__":
     unittest.main()

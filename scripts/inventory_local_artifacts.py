@@ -10,6 +10,14 @@ import stat
 from datetime import datetime, timezone
 from pathlib import Path
 
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
+
 
 def classify_artifact(path, root):
     name = path.name.lower()
@@ -98,13 +106,30 @@ def main():
     parser.add_argument("--root", action="append", required=True,
                         help="Local file or directory to inventory; may be repeated")
     parser.add_argument("--output", help="Optional JSON output path (owner-only on POSIX)")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing inventory report",
+    )
     args = parser.parse_args()
+    if args.output:
+        try:
+            validate_distinct_output_paths(
+                {f"root_{index}": root for index, root in enumerate(args.root)},
+                {"inventory": args.output},
+                overwrite=args.overwrite,
+            )
+        except (FileExistsError, ValueError) as exc:
+            parser.error(str(exc))
     report = inventory_roots(args.root)
     rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     if args.output:
-        from src.ltm.secure_io import write_private_text
-        write_private_text(args.output, rendered)
-    print(rendered, end="")
+        write_private_text(args.output, rendered, overwrite=args.overwrite)
+        print(
+            f"Saved private artifact inventory to {args.output} "
+            f"({report['file_count']} file(s))."
+        )
+    else:
+        print(rendered, end="")
 
 
 if __name__ == "__main__":

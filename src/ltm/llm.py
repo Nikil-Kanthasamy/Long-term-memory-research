@@ -33,6 +33,10 @@ def _post(url, payload, api_key):
 
 def generate(prompt, system="You are a careful, concise assistant.", max_output_tokens=1200, temperature=0.3):
     """Generate text; callers may set a task-appropriate output token budget."""
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt must be a non-empty string")
+    if not isinstance(system, str) or not system.strip():
+        raise ValueError("system instruction must be a non-empty string")
     if not isinstance(max_output_tokens, int) or isinstance(max_output_tokens, bool) or max_output_tokens < 1:
         raise ValueError("max_output_tokens must be a positive integer")
     if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
@@ -45,24 +49,47 @@ def generate(prompt, system="You are a careful, concise assistant.", max_output_
     data = _post(url, {"system_instruction":{"parts":[{"text":system}]},
         "contents":[{"role":"user","parts":[{"text":prompt}]}],
         "generationConfig":{"temperature":temperature,"maxOutputTokens":max_output_tokens}}, key)
-    try:
-        candidate = data["candidates"][0]
-        if candidate.get("finishReason") == "MAX_TOKENS":
-            raise GeminiError("Gemini stopped at the output token limit; increase the budget or request a shorter draft.")
-        return "".join(p.get("text","") for p in candidate["content"]["parts"]).strip()
-    except GeminiError:
-        raise
-    except (KeyError, IndexError, TypeError) as exc:
-        raise GeminiError("Gemini API response was missing expected candidate content.") from None
+    candidates = data.get("candidates") if isinstance(data, dict) else None
+    if (
+        not isinstance(candidates, list)
+        or not candidates
+        or not isinstance(candidates[0], dict)
+    ):
+        raise GeminiError("Gemini API response was missing expected candidate content.")
+    candidate = candidates[0]
+    if candidate.get("finishReason") == "MAX_TOKENS":
+        raise GeminiError("Gemini stopped at the output token limit; increase the budget or request a shorter draft.")
+    content = candidate.get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if (
+        not isinstance(parts, list)
+        or not parts
+        or any(
+            not isinstance(part, dict) or not isinstance(part.get("text"), str)
+            for part in parts
+        )
+    ):
+        raise GeminiError("Gemini API response was missing expected text content.")
+    generated = "".join(part["text"] for part in parts).strip()
+    if not generated:
+        raise GeminiError("Gemini API response contained no generated text.")
+    return generated
 
 
 def embed(text):
+    if not isinstance(text, str):
+        raise TypeError("embedding input must be text")
+    if len(text) > 8000:
+        raise ValueError(
+            "embedding input exceeds the 8000-character request limit; "
+            "split the text or use lexical retrieval instead of silently truncating it"
+        )
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return None
     model = setting("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
-    data = _post(url, {"model":f"models/{model}","content":{"parts":[{"text":text[:8000]}]}}, key)
+    data = _post(url, {"model":f"models/{model}","content":{"parts":[{"text":text}]}}, key)
     try:
         return data["embedding"]["values"]
     except (KeyError, TypeError) as exc:

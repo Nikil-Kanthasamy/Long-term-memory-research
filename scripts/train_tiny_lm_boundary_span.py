@@ -5,7 +5,9 @@ predicts start and end byte positions independently from the question state;
 evaluation never uses answer length to construct candidate spans.
 """
 import argparse
+import hashlib
 import json
+import math
 import random
 import re
 import sys
@@ -19,7 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel
+from src.ltm.tiny_lm_eval_utils import file_fingerprint
+from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+ )
+from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, byte_tokenizer_from_checkpoint, load_checkpoint
 from scripts.train_tiny_lm_span_copy import PROMPT_RE, fit_memory_prompt, load_jsonl, locate_answer_span
 
 
@@ -158,16 +165,44 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing output checkpoint/report files",
+    )
     args = parser.parse_args()
-    if args.steps < 1 or args.batch_size < 1:
-        parser.error("steps and batch-size must be positive")
+    try:
+        inputs = {
+            "training data": args.input,
+            "base checkpoint": args.checkpoint,
+        }
+        if args.eval_cases:
+            inputs["evaluation cases"] = args.eval_cases
+        validate_distinct_output_paths(
+            inputs,
+            {
+                "output checkpoint": args.output_checkpoint,
+                "evaluation report": args.output,
+            },
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
+    try:
+        byte_tokenizer_from_checkpoint(checkpoint)
+    except ValueError as error:
+        parser.error(str(error))
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
     head = SpanBoundaryHead(model.config.d_model).to(device)
@@ -178,6 +213,18 @@ def main():
         parser.error("no extractive training examples fit the context")
     eval_cases = load_jsonl(args.eval_cases)
     baseline = evaluate(model, head, eval_cases, device, model.config.block_size)
+    training_metadata = {
+        "seed": args.seed,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "device": device,
+        "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
+        "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "training_data": file_fingerprint(args.input),
+        "base_checkpoint": file_fingerprint(args.checkpoint),
+        "evaluation_cases": file_fingerprint(args.eval_cases),
+    }
     print("Before boundary training: " + json.dumps({k: v for k, v in baseline.items() if k != "per_case"}))
     optimizer = torch.optim.AdamW(list(model.parameters()) + list(head.parameters()), lr=args.learning_rate)
     model.train()
@@ -205,16 +252,18 @@ def main():
     payload = {
         "model": model.checkpoint(),
         "span_boundary_head": head.state_dict(),
+        "tokenizer": "utf8-byte-v1",
         "stage": "answer_length_free_boundary_supervision",
         "steps": args.steps,
         "training_examples": len(prepared),
         "objective": "sum_of_start_and_end_boundary_cross_entropy",
+        "training_metadata": training_metadata,
     }
     output_checkpoint = Path(args.output_checkpoint)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output_checkpoint)
-    report = {"baseline_before_supervision": baseline, "after_boundary_supervision": trained}
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_private_torch_checkpoint(payload, output_checkpoint, overwrite=args.overwrite)
+    report = {"training_metadata": training_metadata, "baseline_before_supervision": baseline, "after_boundary_supervision": trained}
+    write_private_json(args.output, report, overwrite=args.overwrite)
     print("After boundary training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved boundary-supervised checkpoint to {output_checkpoint}")
 

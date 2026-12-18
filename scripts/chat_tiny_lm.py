@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.config import db_path
 from src.ltm.store import MemoryStore
-from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint
+from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
 def main():
@@ -25,14 +25,18 @@ def main():
     parser.add_argument("--remember", action="store_true",
                         help="Explicitly store the question as a raw turn and memory")
     parser.add_argument("--database", default=db_path())
+    parser.add_argument(
+        "--legacy-byte-tokenizer", action="store_true",
+        help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
+    )
     args = parser.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     store = MemoryStore(args.database)
     memories = store.search(args.user, args.question, limit=args.top_k, mode="lexical")
-    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     prompt = build_memory_prompt(
         args.question, [item["content"] for item in memories],
         model.config.block_size, include_memory=True, tokenizer=tokenizer,
