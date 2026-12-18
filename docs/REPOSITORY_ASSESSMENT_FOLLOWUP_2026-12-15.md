@@ -647,3 +647,10 @@ Implementation commit: `e81fae6e439f51406e38f11763f268c2e91c8e99`; test commit: 
 The turn-level retrieval builder had a parallel gap: malformed non-evidence turn content could be silently skipped, and supplied roles were string-coerced. It now rejects non-text content on every turn and validates any supplied role as trimmed, non-empty text. Blank text remains excluded as an empty turn, while malformed non-text values fail closed. Regression tests cover malformed ordinary-history content and roles.
 
 Implementation commit: `2f393ee76a309b493b3b8012dfdcd682615342ad`; test commit: `414c4d675837dc3a42942cbe0658fe957de85e41`. Exact-head CI pending. No benchmark generation or provider calls were run.
+
+
+### LongMemEval span-builder API validation — 18 Dec 2026
+
+The public span-case builder accepted invalid block sizes when called directly (booleans, non-integers, zero, or negative values), which could silently classify valid cases as context-overflow exclusions or raise incidental type errors. It now requires a positive integer block size and a trimmed, non-empty question-type label. Regression tests cover malformed values. This is input validation only; no span training or benchmark evaluation was run.
+
+Implementation commit: `6aa403847ffdc0cb4eb88a776aa31aac62ee0a7a`; test commit: `f7546814f4a76f530b85e9d106ccfc9c73eaa518`. Exact-head CI pending.
