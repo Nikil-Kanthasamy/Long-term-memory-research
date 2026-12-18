@@ -165,3 +165,6 @@ Engineering validation update — 19 December 2026: the MemoryAgentBench BM25 ra
 
 
 Engineering validation update — 19 December 2026: content-generation and blinded content-evaluation APIs now enforce positive-integer retrieval cutoffs and reject invalid values without invoking callbacks or creating output artifacts. Exact-head `f6fde74eed169b088097259477022f076f9b7a03` passed push and PR Python 3.11/3.12/3.13 suites (697 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime tests (92 focused tests). This is software validation only and does not represent human-rating or benchmark-result evidence.
+
+
+Engineering validation update — 19 December 2026: content-evaluation input schema validation passed exact-head CI at `37be991841cb262d9085216754acb20e9302831e`: push and PR Python 3.11/3.12/3.13 suites (698 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime suite (92 tests). Malformed case collections and non-string/empty topics are rejected before output or external callbacks. No new research outcomes or human-rating evidence are implied.
