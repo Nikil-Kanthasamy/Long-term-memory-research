@@ -873,3 +873,15 @@ Exact head `e48c05cb41cdf12e9827c59408ac201b10818bd7` passed:
 - CPU-PyTorch runtime [50374934024](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50374934024): passed 92 tests across six focused suites.
 
 These are engineering validation results only. They do not alter retrieval metrics, establish answer quality, or close human, legal, deployment-security, independent-review, or owner-approval gates.
+
+
+### LongMemEval download staging hardening — 19 December 2026
+
+A filesystem race was identified in the revision-pinned LongMemEval downloader: closing the `mkstemp` descriptor and then calling path-based `urlretrieve` allowed a writable shared output directory to replace the staging pathname with a symlink before the downloader reopened it. The downloader now stages in a private owner-only temporary directory, streams into an already-open file descriptor, hashes and fsyncs that same inode, verifies the path still identifies it, and publishes with an atomic no-clobber hard link. Failure cleanup checks inode identity so it does not remove a competing writer's replacement. Regression tests cover streaming, fsync-before-publication, interruption cleanup, manifest races, replacement races, and no-clobber behavior.
+
+Exact head `ce10ca105be495e3b04dd70ae1e152c19887bd8d` passed:
+- Push CI [50375305691](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375305691): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50375315611](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375315611): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50375315695](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375315695): passed 92 tests across six focused suites.
+
+This closes the identified local staging-path race in this downloader. It does not provide encryption, protect a compromised same-user process, or change the external dataset-rights review requirement.
