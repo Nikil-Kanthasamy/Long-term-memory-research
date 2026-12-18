@@ -584,3 +584,10 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 The aggregate lexical-coverage evaluator now validates prepared input row objects, trimmed source identifiers, non-empty string chunk lists, QA-pair list/object shapes, and nested answer-alias structures before ranking. It also rejects malformed or duplicate top-K cutoffs. This replaces incidental attribute/type failures and prevents malformed alias values from being silently ignored. Regression tests cover malformed contexts, QA rows, aliases, chunks, and cutoffs.
 
 Implementation commit: `a8d08cdcce872593db0cb38fe0c522aff9b7753d`; regression-test commit: `a646fc76639bcdf0a6288d100a79b7b5c239aef4`. Exact-head CI has not yet been confirmed. No benchmark generation or provider calls were run.
+
+
+### MemoryAgentBench evidence-scoring revision binding — 18 Dec 2026
+
+A provenance consistency gap was found in the evidence-scoring CLI: the prepared artifact manifest was hash-verified, but its recorded dataset revision was not compared with the revision selected for annotation/ranking validation. The CLI now fails closed when the selected revision is blank/malformed or differs from the prepared manifest. The direct annotation-validation API also rejects malformed revision identifiers. Regression coverage exercises matching, mismatching, and malformed revisions.
+
+Implementation commit: `2025faf796b957affbe920d6431246bf12275928`; regression-test commit: `992e31c2f613c705fc3571aeb61c732f6ecec163`. Exact-head CI is pending. No benchmark generation or provider calls were run.
