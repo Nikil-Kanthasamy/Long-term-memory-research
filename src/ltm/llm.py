@@ -45,15 +45,31 @@ def generate(prompt, system="You are a careful, concise assistant.", max_output_
     data = _post(url, {"system_instruction":{"parts":[{"text":system}]},
         "contents":[{"role":"user","parts":[{"text":prompt}]}],
         "generationConfig":{"temperature":temperature,"maxOutputTokens":max_output_tokens}}, key)
-    try:
-        candidate = data["candidates"][0]
-        if candidate.get("finishReason") == "MAX_TOKENS":
-            raise GeminiError("Gemini stopped at the output token limit; increase the budget or request a shorter draft.")
-        return "".join(p.get("text","") for p in candidate["content"]["parts"]).strip()
-    except GeminiError:
-        raise
-    except (KeyError, IndexError, TypeError) as exc:
-        raise GeminiError("Gemini API response was missing expected candidate content.") from None
+    candidates = data.get("candidates") if isinstance(data, dict) else None
+    if (
+        not isinstance(candidates, list)
+        or not candidates
+        or not isinstance(candidates[0], dict)
+    ):
+        raise GeminiError("Gemini API response was missing expected candidate content.")
+    candidate = candidates[0]
+    if candidate.get("finishReason") == "MAX_TOKENS":
+        raise GeminiError("Gemini stopped at the output token limit; increase the budget or request a shorter draft.")
+    content = candidate.get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if (
+        not isinstance(parts, list)
+        or not parts
+        or any(
+            not isinstance(part, dict) or not isinstance(part.get("text"), str)
+            for part in parts
+        )
+    ):
+        raise GeminiError("Gemini API response was missing expected text content.")
+    generated = "".join(part["text"] for part in parts).strip()
+    if not generated:
+        raise GeminiError("Gemini API response contained no generated text.")
+    return generated
 
 
 def embed(text):
