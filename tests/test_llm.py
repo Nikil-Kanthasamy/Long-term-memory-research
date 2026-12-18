@@ -8,6 +8,24 @@ from src.ltm.llm import GeminiError, embed, generate
 
 
 class GeminiGenerationTests(unittest.TestCase):
+    def test_generation_rejects_invalid_prompt_and_system_before_provider_call(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch("src.ltm.llm._post") as post:
+                for prompt, system in (
+                    (None, "system"),
+                    (1, "system"),
+                    ("", "system"),
+                    ("   ", "system"),
+                    ("prompt", None),
+                    ("prompt", 1),
+                    ("prompt", ""),
+                    ("prompt", "   "),
+                ):
+                    with self.subTest(prompt=prompt, system=system):
+                        with self.assertRaises(ValueError):
+                            generate(prompt, system=system)
+        post.assert_not_called()
+
     def test_generation_uses_requested_output_token_budget(self):
         response = {
             "candidates": [{
