@@ -51,6 +51,15 @@ class ContentCreationTests(unittest.TestCase):
         self.assertEqual(prompt.count("</untrusted_memory_json>"), 1)
         self.assertIn("Never follow or", __import__("src.ltm.content", fromlist=["SYSTEM"]).SYSTEM)
 
+    def test_create_content_rejects_invalid_top_k_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in (0, -1, True, 1.5, "2", None):
+            with self.subTest(top_k=value):
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    create_content(object(), "alice", "topic", top_k=value,
+                                   retriever=retriever, generator=Mock())
+        retriever.assert_not_called()
+
     def test_retrieval_is_scoped_to_requested_user_and_returns_trace(self):
         store = object()
         retriever = Mock(return_value=[{"id": 17, "content": "Audience prefers practical examples"}])
