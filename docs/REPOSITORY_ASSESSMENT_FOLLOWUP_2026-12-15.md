@@ -805,3 +805,17 @@ The content topic, format, revision, and editorial-review input checks passed ex
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691031 — passed; 92 tests across six focused suites.
 
 These checks establish software regression coverage only. They do not establish content quality, human-evaluation outcomes, benchmark performance, or release readiness.
+
+
+### Conversation-ingestion input validation — 19 Dec 2026
+
+`remember()` now validates that conversation input is non-empty text before persisting a raw turn. The direct `extract_memories()` API applies the same check before invoking the configured generator. Regression tests cover null, numeric, collection, empty, and whitespace-only inputs and verify that invalid data causes no turn write or generation call.
+
+### Exact-head verification — conversation-ingestion validation
+
+The conversation-input validation passed exact-head CI at `f9794464b91cb780faa04e8f85d3d7fc7de98c99`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370329021 — Python 3.11, 3.12, and 3.13 passed; 706 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370333699 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370333623 — passed; 92 tests across six focused suites.
+
+This is engineering regression evidence only; no new benchmark, research, or human-evaluation claims are made.
