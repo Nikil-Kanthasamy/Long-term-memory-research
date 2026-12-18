@@ -908,3 +908,13 @@ The current PR graph remains deliberately staged and unmerged:
 Release metadata is still incomplete: the remediation branch has no `LICENSE` or `COPYING`, no `SECURITY.md`, `CODE_OF_CONDUCT.md`, or `CONTRIBUTING.md`, and no dependency lockfile. Optional dependencies are specified as version ranges. CI builds and tests a wheel, but this is not a signed/published release or a reproducible fully locked environment. The dataset-rights inventory remains separate from the missing project software license.
 
 **Decision:** keep PR #4 and PR #3 draft and unmerged. The green engineering matrices do not substitute for independent review, owner approval, project-license selection, source-dataset rights review, human research evaluation/adjudication, provider budget approval, or deployment privacy/security sign-off. No merge, rebase, force-push, or write to `main` was performed.
+
+
+### POSIX staging-directory descriptor anchoring — 19 December 2026
+
+The LongMemEval downloader's POSIX staging operations are now anchored to an open descriptor for the owner-only temporary directory. It verifies directory ownership and permissions, opens and stats the payload relative to that descriptor, and uses descriptor-relative no-follow hard-link publication and cleanup. This prevents a parent-directory pathname swap from redirecting the staging file between validation and publication. Non-POSIX platforms retain the private temporary-directory path fallback.
+
+Exact head `fbacbcd91c449ff80e5db7f9955cff82ac7d82c2` passed:
+- Push CI [50375984423](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375984423): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI [50375993767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993767): all three Python versions passed; same counts.
+- CPU-PyTorch runtime [50375993710](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993710): passed 92 tests across six focused suites.
