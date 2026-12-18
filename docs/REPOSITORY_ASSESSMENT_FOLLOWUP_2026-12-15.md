@@ -731,3 +731,8 @@ The implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed a
 - Optional TinyLM CPU/PyTorch runtime: [run 50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638), passed.
 
 All six unit-test jobs and the optional runtime completed successfully. The documentation-only follow-up will have a new exact-head workflow run.
+
+
+### MemoryAgentBench BM25 cutoff API validation — 19 Dec 2026
+
+The direct `rank_chunks()` helper now rejects boolean, fractional, string, null, zero, and negative `top_k` values with a deliberate `ValueError`, rather than accepting `True` as one result or leaking a Python slicing `TypeError`. Added focused regression coverage for each invalid value. This is input-boundary hardening only; it does not change benchmark ranking behavior for valid positive integer cutoffs.
