@@ -25,6 +25,35 @@ class ContentEvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_content_cases(path)
 
+            for invalid in (
+                [{"topic": None}], [{"topic": 42}], [{"topic": []}],
+                [{"topic": "   "}], [None],
+            ):
+                with self.subTest(invalid=invalid):
+                    path.write_text(json.dumps(invalid), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "non-empty string topic"):
+                        load_content_cases(path)
+
+    def test_content_eval_rejects_malformed_cases_before_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results"
+            generator = Mock()
+            retriever = Mock()
+            invalid_cases = (
+                None, {}, "topic", [], [None], [{"topic": None}],
+                [{"topic": 42}], [{"topic": []}], [{"topic": "  "}],
+            )
+            for cases in invalid_cases:
+                with self.subTest(cases=cases):
+                    with self.assertRaises(ValueError):
+                        run_content_evaluation(
+                            object(), "alice", cases, output,
+                            generator=generator, retriever=retriever,
+                        )
+            generator.assert_not_called()
+            retriever.assert_not_called()
+            self.assertFalse(output.exists())
+
     def test_content_eval_rejects_invalid_top_k_before_creating_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "results"
