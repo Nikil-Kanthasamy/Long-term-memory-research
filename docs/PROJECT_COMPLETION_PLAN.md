@@ -866,3 +866,8 @@ At exact head `310761e1479ba6e4fb30048ac69f20fff412faf6`, malformed Gemini respo
 ### Latest verified engineering checkpoint — 19 December 2026 (user-scope validation)
 
 At exact head `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2`, user-scope and raw-turn validation passed push CI [50371311650](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371311650), PR CI [50371315596](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315596), and CPU-PyTorch runtime [50371315583](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315583). All Python 3.11/3.12/3.13 suites passed (711 tests per version; 71 optional-dependency skips); runtime passed 92 tests. Deployment security/privacy review, independent human evaluation, legal review, and owner approval remain open.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (Gemini request validation)
+
+At exact head `f5f2afa9d53c18d0f4793c6e6dfbb2d1e46804ae`, Gemini request-input validation passed push CI [50371821730](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371821730), PR CI [50371825989](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825989), and CPU-PyTorch runtime [50371825767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825767). All Python 3.11/3.12/3.13 suites passed (712 tests per version; 71 optional-dependency skips); runtime passed 92 tests. Remaining research validation, legal, deployment privacy/security, independent review, and owner approvals remain open.
