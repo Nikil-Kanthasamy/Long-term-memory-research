@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import Mock
 from pathlib import Path
 
-from src.ltm.eval import evaluate_cases, score_ranking
+from src.ltm.eval import evaluate_cases, load_cases, score_ranking
 from src.ltm.store import MemoryStore
 
 
@@ -66,6 +66,20 @@ class RetrievalEvaluationTests(unittest.TestCase):
             with self.subTest(ranked=ranked, relevant=relevant):
                 with self.assertRaises(ValueError):
                     score_ranking(ranked, relevant)
+
+    def test_load_cases_preserves_optional_user_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cases.json"
+            path.write_text(
+                '[{"query": "PyTorch", "relevant_memory_ids": []}]',
+                encoding="utf-8",
+            )
+            cases = load_cases(path)
+            self.assertNotIn("user_id", cases[0])
+            report = evaluate_cases(
+                self.store, cases, user_id="alice", mode="lexical"
+            )
+            self.assertEqual(report["cases"], 1)
 
     def test_lexical_evaluation(self):
         relevant = self.store.add_memory("alice", "Uses PyTorch for vision training")

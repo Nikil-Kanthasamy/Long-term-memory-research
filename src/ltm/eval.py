@@ -30,11 +30,13 @@ def _validate_case(case, index, default_user_id=None):
         user_id = default_user_id
     relevant_ids = case.get("relevant_memory_ids", [])
     _validate_ids(relevant_ids, f"case {index} relevant_memory_ids")
-    return {
+    validated = {
         "query": query,
-        "user_id": user_id,
         "relevant_memory_ids": list(relevant_ids),
     }
+    if user_id is not None:
+        validated["user_id"] = user_id
+    return validated
 
 
 def score_ranking(ranked_ids, relevant_ids, k=5):
