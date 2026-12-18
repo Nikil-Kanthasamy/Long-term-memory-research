@@ -56,15 +56,19 @@ def _session_text(session):
     if isinstance(session, str):
         return session.strip()
     if not isinstance(session, list):
-        return ""
+        raise ValueError("PRAGMA session must be a message list or text string")
     parts = []
-    for message in session:
+    for index, message in enumerate(session):
         if not isinstance(message, dict):
-            continue
+            raise ValueError(f"PRAGMA session message {index} must be a JSON object")
         content = message.get("content")
-        if not isinstance(content, str) or not content.strip():
+        if not isinstance(content, str):
+            raise ValueError(f"PRAGMA session message {index} content must be text")
+        if not content.strip():
             continue
-        role = str(message.get("role", "unknown")).strip()
+        role = message.get("role", "unknown")
+        if not isinstance(role, str) or not role.strip() or role != role.strip():
+            raise ValueError(f"PRAGMA session message {index} role must be trimmed, non-empty text")
         parts.append(f"{role}: {content.strip()}")
     return "\n".join(parts)
 
@@ -74,10 +78,12 @@ def build_pragma_cases(full_sessions, metadata):
     if not isinstance(full_sessions, list) or not isinstance(metadata, list):
         raise ValueError("PRAGMA full_sessions and metadata must both be JSON arrays")
     users = {}
-    for user in full_sessions:
-        if not isinstance(user, dict) or not user.get("user_id"):
-            raise ValueError("Malformed PRAGMA user record")
-        uid = str(user["user_id"])
+    for user_index, user in enumerate(full_sessions):
+        if not isinstance(user, dict):
+            raise ValueError(f"PRAGMA user record {user_index} must be a JSON object")
+        uid = user.get("user_id")
+        if not isinstance(uid, str) or not uid.strip() or uid != uid.strip():
+            raise ValueError(f"PRAGMA user record {user_index} user_id must be trimmed, non-empty text")
         if uid in users:
             raise ValueError(f"Duplicate PRAGMA user_id: {uid}")
         users[uid] = user
@@ -96,7 +102,10 @@ def build_pragma_cases(full_sessions, metadata):
         if not isinstance(item, dict):
             excluded["missing_or_invalid_query"] += 1
             continue
-        uid = str(item.get("user_id", ""))
+        uid = item.get("user_id")
+        if not isinstance(uid, str) or not uid.strip() or uid != uid.strip():
+            excluded["unknown_user"] += 1
+            continue
         user = users.get(uid)
         if user is None:
             excluded["unknown_user"] += 1
@@ -134,8 +143,8 @@ def build_pragma_cases(full_sessions, metadata):
         for index, (session, timestamp, session_type) in enumerate(
             zip(sessions, timestamps, session_types)
         ):
-            if index < 0:
-                continue
+            if not isinstance(session_type, str) or not session_type.strip() or session_type != session_type.strip():
+                raise ValueError(f"PRAGMA user {uid} session_types[{index}] must be trimmed, non-empty text")
             session_time = _parse_time(timestamp)
             if session_time > query_time:
                 continue
@@ -155,7 +164,9 @@ def build_pragma_cases(full_sessions, metadata):
         if not gold.issubset(visible_ids):
             excluded["future_evidence"] += 1
             continue
-        qtype = str(item.get("query_type", "unknown"))
+        qtype = item.get("query_type", "unknown")
+        if not isinstance(qtype, str) or not qtype.strip() or qtype != qtype.strip():
+            raise ValueError("PRAGMA query_type must be trimmed, non-empty text")
         case_id = f"{uid}:{qtype}"
         if case_id in seen_case_ids:
             raise ValueError(f"Duplicate PRAGMA question identity: {case_id}")
