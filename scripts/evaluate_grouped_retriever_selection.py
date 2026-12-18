@@ -62,6 +62,10 @@ def _validated_arm(rows, label):
                     or value < 0 or value > 1
                     or (isinstance(value, float) and not math.isfinite(value))):
                 raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
+        if row["recall_at_5"] > row["recall_at_10"]:
+            raise ValueError(f"{label} row {index} recall_at_5 cannot exceed recall_at_10")
+        if row["hit_at_5"] > row["hit_at_10"]:
+            raise ValueError(f"{label} row {index} hit_at_5 cannot exceed hit_at_10")
         result[qid] = row
     return result
 
