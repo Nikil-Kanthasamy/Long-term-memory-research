@@ -598,3 +598,10 @@ Implementation commit: `2025faf796b957affbe920d6431246bf12275928`; regression-te
 A CLI wiring defect was found in the inter-annotator agreement tool: `--allow-partial-coverage` was parsed but not forwarded to `analyze_agreement`, so the documented pilot option still failed on incomplete annotation subsets. The CLI now forwards the flag, and the direct API rejects non-boolean values rather than interpreting arbitrary truthy/falsy objects. Regression tests cover CLI forwarding and API type validation.
 
 Implementation commit: `0b4897b82727f1e4c0e17811516db70cdbe4913d`; regression-test commit: `43619372776f9bc1c75aeaab28d35ca251812901`. Exact-head CI pending.
+
+
+### Grouped retriever-selection artifact validation — 18 Dec 2026
+
+The grouped BM25/RRF policy evaluator previously trusted the metrics-only artifact structure and built dictionaries directly from rows. Duplicate question IDs could silently overwrite earlier observations, malformed rows could raise incidental exceptions, and invalid metric values (including booleans, non-finite values, or values outside [0, 1]) could contaminate selection and held-out summaries. The loader now validates artifact and arm shapes, unique trimmed question IDs, cluster identity format, matching non-empty arms, and every required metric before cross-validation. Fold-count and group inputs are validated at the direct API boundary. Regression tests cover malformed roots/arms/rows, duplicate IDs, invalid metrics, and invalid folds/IDs.
+
+Implementation commits: `f8c4cae38711fff24e7ae2313de01d4728eec72d`, `2f43aa6551c273301aae47088fc09d13c8036a9f`, and `db404daa314f5ca02f106c84898fa4d2f6bd635a`; regression-test commit: `9600bbcda72df9ab8baaea9924f86d20f6c354a3`. Exact-head CI pending.
