@@ -84,6 +84,18 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate question_id"):
             build_retrieval_cases([valid, dict(valid)])
 
+    def test_retrieval_builder_rejects_invalid_question_type(self):
+        valid = {
+            "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{"role": "user", "content": "I moved to Oslo."}]],
+        }
+        for question_type in (None, [], " "):
+            with self.subTest(question_type=question_type):
+                with self.assertRaisesRegex(ValueError, "question_type must be trimmed"):
+                    build_retrieval_cases([{**valid, "question_type": question_type}])
+
     def test_session_retrieval_rejects_future_or_misaligned_dates(self):
         item = {
             "question_id": "q1", "question": "Where did I move?",
