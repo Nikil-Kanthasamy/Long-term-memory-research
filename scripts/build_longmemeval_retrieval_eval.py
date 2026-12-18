@@ -73,6 +73,9 @@ def build_retrieval_cases(dataset):
         ):
             raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string or integer")
         qid = str(raw_qid).strip()
+        question_type = item.get("question_type", "unknown")
+        if not isinstance(question_type, str) or not question_type.strip() or question_type != question_type.strip():
+            raise ValueError(f"dataset row {row_number}: question_type must be trimmed, non-empty text")
         if qid in seen_question_ids:
             raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
         seen_question_ids.add(qid)
@@ -186,7 +189,7 @@ def build_retrieval_cases(dataset):
             )
         cases.append({"id": qid, "question": question, "question_date": question_date.strip(),
                       "evidence_session_ids": sorted(evidence_ids), "sessions": docs,
-                      "question_type": str(item.get("question_type", "unknown"))})
+                      "question_type": question_type})
     return cases, {"total_questions": len(dataset), "eligible_questions": len(cases),
                    "skipped_questions": sum(skipped.values()), "skipped_by_reason": dict(sorted(skipped.items())),
                    "protocol": "rank full conversation sessions with transparent lexical Jaccard; relevant if session ID is in benchmark evidence list"}
