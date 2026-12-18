@@ -654,3 +654,10 @@ Implementation commit: `2f393ee76a309b493b3b8012dfdcd682615342ad`; test commit: 
 The public span-case builder accepted invalid block sizes when called directly (booleans, non-integers, zero, or negative values), which could silently classify valid cases as context-overflow exclusions or raise incidental type errors. It now requires a positive integer block size and a trimmed, non-empty question-type label. Regression tests cover malformed values. This is input validation only; no span training or benchmark evaluation was run.
 
 Implementation commit: `6aa403847ffdc0cb4eb88a776aa31aac62ee0a7a`; test commit: `f7546814f4a76f530b85e9d106ccfc9c73eaa518`. Exact-head CI pending.
+
+
+### LongMemEval question-type metadata validation — 18 Dec 2026
+
+The session- and turn-level retrieval builders previously string-coerced question_type values, allowing nulls or structured values to appear as misleading subgroup labels. Both now require a trimmed, non-empty string when the field is supplied (defaulting to `unknown` only when absent). Regression tests cover null, list, and blank values. No benchmark generation was run.
+
+Implementation commits: `12198c4aa8f5a2f1865b7c4d92425b0db7091f1e` and `a51081104452fba02adacba768f8eda4e0470c05`; test commits: `4b1beb9cc251eae97cec9c34cf177f876260eccf` and `263735eaacf2b7c8aa5a8cbcb8a3ed079573cfe0`. Exact-head CI pending.
