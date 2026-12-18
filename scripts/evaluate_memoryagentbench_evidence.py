@@ -260,6 +260,12 @@ def score_evidence(
     dataset_revision=PINNED_DATASET_REVISION,
 ):
     """Score top-K rankings against annotated sufficient evidence sets."""
+    if not isinstance(prepared_rows, (list, tuple)):
+        raise ValueError("prepared_rows must be a list or tuple")
+    if not isinstance(annotations, (list, tuple)):
+        raise ValueError("annotations must be a list or tuple")
+    if not isinstance(rankings, (list, tuple)):
+        raise ValueError("rankings must be a list or tuple")
     annotation_coverage = validate_annotations(
         prepared_rows, annotations, dataset_revision=dataset_revision
     )
