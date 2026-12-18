@@ -95,6 +95,11 @@ def compatibility_signature(report, compare_bootstrap=True):
         raise IncompatibleReportsError("report root must be a JSON object")
     if report.get("evaluation_status") != "complete" or report.get("is_complete_evaluation") is not True:
         raise IncompatibleReportsError("partial or unverified evaluations cannot be compared")
+    conditions = report.get("conditions")
+    if not isinstance(conditions, dict) or not conditions:
+        raise IncompatibleReportsError("report conditions must be a non-empty JSON object")
+    if any(not isinstance(name, str) or not name.strip() for name in conditions):
+        raise IncompatibleReportsError("report condition names must be non-empty strings")
     reproducibility = _required(report, "reproducibility", "report")
     manifest = reproducibility.get("reader_manifest") if isinstance(reproducibility, dict) else None
     if not isinstance(manifest, dict):
@@ -105,6 +110,15 @@ def compatibility_signature(report, compare_bootstrap=True):
     scope = _required(report, "reader_evaluation_scope", "report")
     for field in ("dataset_id", "dataset_revision", "conditions", "max_contexts", "limit_per_context"):
         _required(manifest, field, "reader manifest provenance")
+    manifest_conditions = manifest["conditions"]
+    if (
+        not isinstance(manifest_conditions, list) or not manifest_conditions
+        or any(not isinstance(name, str) or not name.strip() for name in manifest_conditions)
+        or len(set(manifest_conditions)) != len(manifest_conditions)
+    ):
+        raise IncompatibleReportsError(
+            "reader manifest conditions must be a non-empty list of distinct strings"
+        )
     for field in ("prepared_jsonl_sha256",):
         _required(inputs, field, "input provenance")
     for field in ("sha256", "protocol", "normalization", "answer_parser", "primary_metric", "diagnostic_metric"):
