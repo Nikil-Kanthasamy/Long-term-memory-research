@@ -34,6 +34,8 @@ def _json_payload(raw):
     return json.loads(raw[start:end+1])
 
 def extract_memories(text, existing=None):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("conversation text must be a non-empty string")
     existing = existing or []
     compact = [{"id": m["id"], "content": m["content"], "category": m["category"]}
                for m in existing[:80]]
@@ -98,6 +100,8 @@ def _bounded(value, default=0.5):
         return default
 
 def remember(store, user_id, text, embedding_fn=embed):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("conversation text must be a non-empty string")
     turn_id = store.add_turn(user_id, text)
     existing = store.active_memories(user_id)
     try:
