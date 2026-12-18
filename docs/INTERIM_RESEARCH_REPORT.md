@@ -171,3 +171,8 @@ Engineering validation update — 19 December 2026: content-evaluation input sch
 
 
 Engineering validation update — 19 December 2026: malformed content-evaluation manifest rows are now rejected with a clear `ValueError`. Exact head `7d3535ffd29f6ac1c1f787c812b5d947a69668d1` passed push and PR Python 3.11/3.12/3.13 suites (699 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). The prior failed run was caused by a newline-escaping defect in the test fixture and was corrected before successful reruns. No human-rating outcomes or research improvements are asserted.
+
+
+### Engineering addendum — 19 December 2026 (content API boundary validation)
+
+Content creation now rejects malformed topic and format inputs before retrieval; content revision and editorial review reject non-string/empty inputs before generation. Regression tests cover invalid input values and no-side-effect behavior. Exact-head `26151760ef3b572cd655a12f3bc199a3bbba46e9` passed push and PR Python 3.11/3.12/3.13 suites (704 tests per version; 71 optional-dependency skips) and the CPU-PyTorch runtime suite (92 tests). This is software validation only and does not imply improved generated-content quality or new research findings.
