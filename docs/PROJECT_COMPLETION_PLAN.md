@@ -818,3 +818,7 @@ The TinyLM generation parameter/tensor/stop-token validation and retrieval-evalu
 ### Engineering checkpoint — 19 December 2026 (report-comparison metadata)
 
 The report-comparison API now rejects malformed condition metadata at the boundary: top-level conditions must be a non-empty object with non-empty string names, manifest conditions a non-empty distinct string list, and coverage dimension keys non-empty strings. Regression tests exercise malformed shapes and values. Implementation/test head: `f05a95bcfdb514df3ee77368508568c5ad6b9f6a`; exact-head CI pending.
+
+### Exact-head CI checkpoint — 19 December 2026 (comparison validation)
+
+Report-comparison condition-metadata validation at implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed push unit tests [50364896799](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364896799), PR unit tests [50364902586](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902586), and optional TinyLM CPU/PyTorch runtime [50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638). Both unit-test workflows passed on Python 3.11, 3.12 and 3.13. The runtime passed. These automated checks verify engineering regressions only, not research validity or release readiness.
