@@ -420,6 +420,8 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         manifest = [json.loads(line) for line in handle if line.strip()]
     if not manifest:
         raise ValueError("Content evaluation manifest must not be empty")
+    if any(not isinstance(record, dict) for record in manifest):
+        raise ValueError("Content evaluation manifest records must be JSON objects")
     manifest_root = Path(manifest_path).resolve().parent
     for record in manifest:
         expected_hash = record.get("draft_sha256") if isinstance(record, dict) else None
