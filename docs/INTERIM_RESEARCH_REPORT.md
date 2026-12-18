@@ -176,3 +176,8 @@ Engineering validation update — 19 December 2026: malformed content-evaluation
 ### Engineering addendum — 19 December 2026 (content API boundary validation)
 
 Content creation now rejects malformed topic and format inputs before retrieval; content revision and editorial review reject non-string/empty inputs before generation. Regression tests cover invalid input values and no-side-effect behavior. Exact-head `26151760ef3b572cd655a12f3bc199a3bbba46e9` passed push and PR Python 3.11/3.12/3.13 suites (704 tests per version; 71 optional-dependency skips) and the CPU-PyTorch runtime suite (92 tests). This is software validation only and does not imply improved generated-content quality or new research findings.
+
+
+### Engineering addendum — 19 December 2026 (conversation-ingestion validation)
+
+The memory-ingestion entry points now reject null, non-text, empty, and whitespace-only conversation inputs before persistence or provider generation. Exact-head `f9794464b91cb780faa04e8f85d3d7fc7de98c99` passed push and PR Python 3.11/3.12/3.13 suites (706 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This verifies input-boundary behavior only and does not establish research or benchmark outcomes.
