@@ -191,6 +191,16 @@ class ContentEvaluationTests(unittest.TestCase):
             self.assertTrue(all(row["blind_draft_id"] != "OLD" for row in manifest))
             self.assertFalse((output / "drafts" / "STALE.md").exists())
 
+    def test_content_rating_validation_rejects_non_object_manifest_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = Path(tmp) / "manifest.jsonl"
+            ratings_path = Path(tmp) / "ratings.csv"
+            for record in ("[]", "null", '"text"', "42"):
+                with self.subTest(record=record):
+                    manifest_path.write_text(record + "\\n", encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "records must be JSON objects"):
+                        validate_content_ratings(ratings_path, manifest_path)
+
     def test_content_rating_validation_detects_modified_draft(self):
         with tempfile.TemporaryDirectory() as tmp:
             run_content_evaluation(
