@@ -608,3 +608,8 @@ Implementation commits: `f8c4cae38711fff24e7ae2313de01d4728eec72d`, `2f43aa6551c
 
 
 The grouped-selection validator also checks per-question metric coherence: Recall@5 cannot exceed Recall@10, and Hit@5 cannot exceed Hit@10. These are required monotonicity invariants for nested retrieval cutoffs; malformed artifacts now fail before fold selection. Regression tests cover both cases (implementation `1dc89e006bda13a9bb8c295952b74310c90b1d4f`; tests `bb3cb5e17848829591578ac091febf1d39656fd1`).
+
+
+### PRAGMA paired-bootstrap API validation — 18 Dec 2026
+
+The PRAGMA paired user-bootstrap helper previously intersected baseline and ablation question IDs silently, which could hide missing observations, and accepted malformed rows/metrics or invalid resampling parameters when called directly (outside the CLI). It now requires complete matching question identity sets, unique valid IDs, finite bounded metrics with consistent nested cutoffs, and valid integer seed/resample settings. Regression tests cover mismatched IDs, malformed/duplicate rows, invalid metrics, and invalid statistics. Implementation commit: `b650ad0bf8c9f7e5ad7ff4d715f026be2ae304d1`; test commit: `efee9eed12775963ac1a65344d4c11e8f2b497c5`. Exact-head CI pending.
