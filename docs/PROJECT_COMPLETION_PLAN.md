@@ -895,3 +895,16 @@ Exact head `ce10ca105be495e3b04dd70ae1e152c19887bd8d` passed:
 - CPU-PyTorch runtime [50375315695](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375315695): passed 92 tests across six focused suites.
 
 This closes the identified local staging-path race in this downloader. It does not provide encryption, protect a compromised same-user process, or change the external dataset-rights review requirement.
+
+
+### Governance and release-readiness snapshot — 19 December 2026
+
+The current PR graph remains deliberately staged and unmerged:
+- PR #4 is open, draft, and unmerged; it targets `integration/research-audit-2026-12-05` at `e842e5c834cb3d76f300a4f12fc257fa6939c2e4`. Its current head is `be2f3feb2869b207cec19106a7334e4c588e88f1`, with 104 changed files and 895 commits. It has no submitted reviews or inline review threads.
+- PR #3 is open, draft, and unmerged; it targets `main` at `fa468bdca2fb3d3cbf3ae5b7e83c19b3e3460fad` from integration head `e842e5c834cb3d76f300a4f12fc257fa6939c2e4`, with 169 changed files and 174 commits. It has no submitted reviews or inline review threads.
+- PR #1 remains open and non-draft but is not mergeable; it proposes the long-diverged research branch directly to `main` (165 changed files, 1,167 commits). Do not use it as the integration path. PR #2 is closed and unmerged.
+- The repository branches endpoint reports all five listed branches as `protected: false`; the repository rulesets endpoint returns an empty list. Required reviews/checks are therefore not evidenced as enforced. Configure and verify protection before any merge.
+
+Release metadata is still incomplete: the remediation branch has no `LICENSE` or `COPYING`, no `SECURITY.md`, `CODE_OF_CONDUCT.md`, or `CONTRIBUTING.md`, and no dependency lockfile. Optional dependencies are specified as version ranges. CI builds and tests a wheel, but this is not a signed/published release or a reproducible fully locked environment. The dataset-rights inventory remains separate from the missing project software license.
+
+**Decision:** keep PR #4 and PR #3 draft and unmerged. The green engineering matrices do not substitute for independent review, owner approval, project-license selection, source-dataset rights review, human research evaluation/adjudication, provider budget approval, or deployment privacy/security sign-off. No merge, rebase, force-push, or write to `main` was performed.
