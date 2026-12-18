@@ -819,3 +819,17 @@ The conversation-input validation passed exact-head CI at `f9794464b91cb780faa04
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370333623 — passed; 92 tests across six focused suites.
 
 This is engineering regression evidence only; no new benchmark, research, or human-evaluation claims are made.
+
+
+### Gemini provider-response schema validation — 19 Dec 2026
+
+The Gemini client now validates the candidate, content, and parts structure before reading generated text. Malformed candidate shapes, missing/non-list parts, non-text part values, and empty text now produce a sanitized `GeminiError` rather than incidental attribute/type errors. Regression tests cover malformed provider payloads and ensure exception messages do not disclose malformed private content.
+
+### Exact-head verification — Gemini response validation
+
+The provider-response validation passed exact-head CI at `310761e1479ba6e4fb30048ac69f20fff412faf6`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370630654 — Python 3.11, 3.12, and 3.13 passed; 707 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370634656 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370634681 — passed; 92 tests across six focused suites.
+
+This is provider-response robustness testing only; no provider-backed generation or paid benchmark call was made.
