@@ -43,8 +43,8 @@ def build_content_prompt(topic, content_type="blog", audience="general readers",
                          instructions=None, memories=None):
     if content_type not in CONTENT_TYPES:
         raise ValueError(f"Unsupported content type: {content_type}")
-    if not str(topic).strip():
-        raise ValueError("topic cannot be empty")
+    if not isinstance(topic, str) or not topic.strip():
+        raise ValueError("topic must be a non-empty string")
     memory_lines = []
     for item in memories or []:
         text = str(item.get("content", "")).strip()
@@ -77,6 +77,8 @@ def create_content(store, user_id, topic, content_type="blog", audience="general
                    tone="professional", length="medium", keywords=None, instructions=None,
                    top_k=5, generator=None, retriever=None, use_memory=True):
     """Generate a draft; memory retrieval can be disabled for privacy."""
+    if not isinstance(topic, str) or not topic.strip():
+        raise ValueError("topic must be a non-empty string")
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         raise ValueError("top_k must be a positive integer")
     if length not in LENGTH_TOKEN_BUDGETS:
