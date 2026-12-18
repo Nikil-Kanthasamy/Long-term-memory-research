@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from evaluate_grouped_retriever_selection import evaluate, fold_for, group_id, main
+from evaluate_grouped_retriever_selection import evaluate, fold_for, group_id, main, load_rows
 
 
 class GroupedRetrieverSelectionTests(unittest.TestCase):
@@ -37,6 +37,51 @@ class GroupedRetrieverSelectionTests(unittest.TestCase):
         self.assertEqual(fold_for("conversation-1", 5), fold_for("conversation-1", 5))
         self.assertGreaterEqual(fold_for("conversation-1", 5), 0)
         self.assertLess(fold_for("conversation-1", 5), 5)
+
+    def test_rejects_malformed_grouped_selection_artifacts(self):
+        cases = [
+            ([], "artifact must be a JSON object"),
+            ({}, "per_question must be a JSON object"),
+            ({"per_question": {"bm25": {}, "rrf_bm25_jaccard": []}}, "BM25 rows must be a list"),
+            ({"per_question": {"bm25": [None], "rrf_bm25_jaccard": []}}, "BM25 row 0 must be a JSON object"),
+            ({"per_question": {"bm25": [{"question_id": "x:1"}], "rrf_bm25_jaccard": []}}, "metric recall_at_5"),
+            ({"per_question": {"bm25": [
+                {"question_id": "x:1", **{m: 0.5 for m in ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")}},
+                {"question_id": "x:1", **{m: 0.5 for m in ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")}},
+            ], "rrf_bm25_jaccard": []}}, "duplicate question_id"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "malformed.json"
+            for payload, message in cases:
+                with self.subTest(message=message):
+                    artifact.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, message):
+                        load_rows(artifact)
+
+    def test_rejects_invalid_metric_values(self):
+        from evaluate_grouped_retriever_selection import load_rows
+        metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
+        for value in (True, float("nan"), float("inf"), -0.1, 1.1, "0.5"):
+            row = {"question_id": "g:1", **{metric: 0.5 for metric in metrics}}
+            row["mrr"] = value
+            payload = {"per_question": {"bm25": [row], "rrf_bm25_jaccard": [
+                {"question_id": "g:1", **{metric: 0.5 for metric in metrics}}
+            ]}}
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory:
+                artifact = Path(directory) / "bad.json"
+                artifact.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "finite and in \\[0, 1\\]"):
+                    load_rows(artifact)
+
+    def test_rejects_invalid_fold_count_and_question_identity(self):
+        for folds in (True, 1, 2.5, "5"):
+            with self.subTest(folds=folds):
+                with self.assertRaisesRegex(ValueError, "folds must be an integer"):
+                    fold_for("group", folds)
+        for qid in ("", " group:1", ":1", "group:"):
+            with self.subTest(qid=qid):
+                with self.assertRaisesRegex(ValueError, "Cannot extract cluster"):
+                    group_id(qid, "locomo")
 
     def test_policy_selects_using_training_groups_and_scores_held_out_groups(self):
         folds = 3
