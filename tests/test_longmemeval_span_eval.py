@@ -86,6 +86,26 @@ class LongMemEvalSpanBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "labeled evidence turns must have non-empty string content"):
             build_cases([item])
 
+
+    def test_span_builder_rejects_invalid_block_size_and_question_type(self):
+        valid = {
+            "question_id": "q1", "question_type": "single-session-user",
+            "question": "Which city?", "answer": "Oslo",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "haystack_session_ids": ["s1"], "answer_session_ids": ["s1"],
+            "haystack_sessions": [[{
+                "role": "user", "content": "I visited Oslo.", "has_answer": True,
+            }]],
+        }
+        for block_size in (True, False, 0, -1, 1.5, "128", None):
+            with self.subTest(block_size=block_size):
+                with self.assertRaisesRegex(ValueError, "block_size must be a positive integer"):
+                    build_cases([valid], block_size=block_size)
+        for question_type in (None, [], " "):
+            with self.subTest(question_type=question_type):
+                with self.assertRaisesRegex(ValueError, "question_type must be trimmed"):
+                    build_cases([{**valid, "question_type": question_type}])
+
     def test_uses_only_labeled_turns_and_keeps_exact_answer(self):
         data = [{
             "question_id": "q1",
