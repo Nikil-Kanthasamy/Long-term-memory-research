@@ -789,3 +789,12 @@ These follow-ups improve input and artifact integrity but do not close scientifi
 After the earlier checkpoint above, the evidence scorer added explicit top-level collection validation, and grouped retriever cross-validation changed from per-group hash-modulo assignment to deterministic SHA-256 ordering with round-robin fold allocation. The latter prevents accidental empty folds when there are enough independent groups. Both changes include regression tests and are recorded in the assessment follow-up.
 
 The reviewed implementation/test/documentation head `e56cf39f2efd893fa510a54138ec5d4378449760` passed the PR Python 3.11/3.12/3.13 matrix and optional TinyLM CPU/PyTorch runtime. Its push-triggered Python 3.11 and 3.12 jobs passed; Python 3.13 was queued. A subsequent interim-report addendum and README wording update are at `2e95a25a6b1d78b98da94ac24a1e7596c2784493`; CI for those documentation-only commits must still be checked at their exact head. PR #4 remains draft and unmerged.
+
+
+### Engineering checkpoint — 19 December 2026
+
+Two additional validation improvements are now committed: lexical answer-alias coverage uses complete normalized token boundaries (avoiding substring false positives), and the annotation-agreement API rejects malformed top-level prepared/reviewer collections with targeted `ValueError`s. Regression tests cover both. See the 19 December entries in `docs/REPOSITORY_ASSESSMENT_FOLLOWUP_2026-12-15.md`.
+
+At implementation/documentation head `00d2f9b7bc64ea0309056f0f4a3f805501234ccc`, push and PR unit tests passed on Python 3.11/3.12/3.13 and the PR optional TinyLM CPU/PyTorch runtime passed. The latest interim research report was then updated at `9e3370ce1c9c23053ec887185e3b9527f00f3f9d`; CI for that documentation-only head must be checked separately. PR #4 remains open, draft, and unmerged, with no independent review submitted as of the latest PR review check.
+
+No additional benchmark generation, paid provider use, full training, human ratings, or evidence annotations were initiated. Remaining legal, human, security, branch-protection, and owner-approval gates remain unchanged.
