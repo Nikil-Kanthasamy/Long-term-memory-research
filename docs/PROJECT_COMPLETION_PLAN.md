@@ -846,3 +846,8 @@ Latest follow-up (19 Dec 2026): content-rating validation now rejects non-object
 
 
 Latest verified checkpoint (19 Dec 2026): exact head `7d3535ffd29f6ac1c1f787c812b5d947a69668d1` passed push and PR matrices on Python 3.11/3.12/3.13 (699 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content-rating validation rejects non-object JSONL rows. A fixture-only failure was corrected and the complete matrix rerun successfully. Research/release gates remain open.
+
+
+### Latest verified engineering checkpoint — 19 December 2026 (content API validation)
+
+At exact head `26151760ef3b572cd655a12f3bc199a3bbba46e9`, content topic/format validation and revision/editorial-review input checks passed push CI [50369684223](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369684223), PR CI [50369691077](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691077), and CPU-PyTorch runtime [50369691031](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691031). All Python 3.11/3.12/3.13 suites passed (704 tests per version; 71 optional-dependency skips); the runtime suite passed 92 tests. Remaining research, legal, privacy/security, independent-review, and owner-approval gates are unchanged.
