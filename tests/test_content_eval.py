@@ -25,6 +25,22 @@ class ContentEvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_content_cases(path)
 
+    def test_content_eval_rejects_invalid_top_k_before_creating_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results"
+            generator = Mock()
+            retriever = Mock()
+            for value in (0, -1, True, 1.5, "2", None):
+                with self.subTest(top_k=value):
+                    with self.assertRaisesRegex(ValueError, "positive integer"):
+                        run_content_evaluation(
+                            object(), "alice", [{"topic": "A topic"}], output,
+                            top_k=value, generator=generator, retriever=retriever,
+                        )
+            generator.assert_not_called()
+            retriever.assert_not_called()
+            self.assertFalse(output.exists())
+
     def test_content_eval_refuses_existing_artifacts_without_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
