@@ -105,6 +105,18 @@ class PragmaSessionRetrievalTests(unittest.TestCase):
                     main()
             self.assertEqual(histories.read_text(encoding="utf-8"), "[]")
 
+
+    def test_out_of_range_evidence_index_is_not_misreported_as_future(self):
+        metadata = [{
+            "user_id": "user-a", "query_type": "type1",
+            "query": "What did I do?", "query_timestamp": "2025-05-04T00:00:00",
+            "evidence_session_index": [99],
+        }]
+        cases, summary = build_pragma_cases(self.histories(), metadata)
+        self.assertEqual(cases, [])
+        self.assertEqual(summary["excluded_by_reason"]["invalid_session_index"], 1)
+        self.assertEqual(summary["excluded_by_reason"]["future_evidence"], 0)
+
     def test_rejects_gold_evidence_after_query_time(self):
         metadata = [{
             "user_id": "user-a",
