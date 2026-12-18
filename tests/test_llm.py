@@ -71,6 +71,25 @@ class GeminiGenerationTests(unittest.TestCase):
                         generate("A private prompt")
         self.assertNotIn(private_output, str(captured.exception))
 
+    def test_malformed_candidate_content_shapes_raise_sanitized_errors(self):
+        malformed = (
+            {"candidates": [None]},
+            {"candidates": [{"content": None}]},
+            {"candidates": [{"content": {"parts": "not-a-list"}}]},
+            {"candidates": [{"content": {"parts": ["private malformed part"]}}]},
+            {"candidates": [{"content": {"parts": [{"text": 42}]}}]},
+            {"candidates": [{"content": {"parts": []}}]},
+            {"candidates": [{"content": {"parts": [{"text": ""}]}}]},
+        )
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch("src.ltm.llm.setting", return_value="gemini-test"):
+                for response in malformed:
+                    with self.subTest(response=response):
+                        with patch("src.ltm.llm._post", return_value=response):
+                            with self.assertRaises(GeminiError) as captured:
+                                generate("A private prompt")
+                        self.assertNotIn("private malformed part", str(captured.exception))
+
     def test_max_tokens_finish_reason_is_reported_as_incomplete(self):
         response = {
             "candidates": [{
