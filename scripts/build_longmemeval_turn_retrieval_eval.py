@@ -165,8 +165,21 @@ def build_turn_cases(dataset):
                     raise ValueError(
                         f"dataset row {row_number}: labeled evidence turns must have non-empty string content"
                     )
-                if not isinstance(content, str) or not content.strip():
+                if not isinstance(content, str):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index + 1} "
+                        f"turn {turn_index + 1} content must be text"
+                    )
+                if not content.strip():
                     continue
+                if "role" in turn and (
+                    not isinstance(turn["role"], str) or not turn["role"].strip()
+                    or turn["role"] != turn["role"].strip()
+                ):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index + 1} "
+                        f"turn {turn_index + 1} role must be trimmed, non-empty text"
+                    )
                 turns.append({
                     "turn_id": f"{session_index}:{turn_index}",
                     "session_id": session_id,
