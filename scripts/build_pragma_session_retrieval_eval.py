@@ -6,6 +6,7 @@ Only aggregate and per-question retrieval metrics are written to the artifact.
 """
 import argparse
 import json
+import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -184,9 +185,45 @@ def paired_user_bootstrap(baseline, ablation, seed=20261127, resamples=20000):
     """Paired bootstrap by user, retaining all that user's questions per draw."""
     import random
 
-    base = {row["question_id"]: row for row in baseline["per_question"]}
-    abla = {row["question_id"]: row for row in ablation["per_question"]}
-    ids = sorted(set(base) & set(abla))
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("bootstrap seed must be an integer")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
+        raise ValueError("bootstrap resamples must be an integer of at least 100")
+
+    metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
+
+    def validate_arm(result, label):
+        if not isinstance(result, dict) or not isinstance(result.get("per_question"), list):
+            raise ValueError(f"{label} result must contain a per_question list")
+        rows = {}
+        for index, row in enumerate(result["per_question"]):
+            if not isinstance(row, dict):
+                raise ValueError(f"{label} row {index} must be a JSON object")
+            qid = row.get("question_id")
+            if not isinstance(qid, str) or not qid.strip() or qid != qid.strip() or ":" not in qid:
+                raise ValueError(f"{label} row {index} has an invalid question_id")
+            if qid in rows:
+                raise ValueError(f"{label} contains duplicate question_id: {qid!r}")
+            for metric in metrics:
+                value = row.get(metric)
+                if (isinstance(value, bool) or not isinstance(value, (int, float))
+                        or value < 0 or value > 1
+                        or (isinstance(value, float) and not math.isfinite(value))):
+                    raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
+            if row["recall_at_5"] > row["recall_at_10"]:
+                raise ValueError(f"{label} row {index} recall_at_5 cannot exceed recall_at_10")
+            if row["hit_at_5"] > row["hit_at_10"]:
+                raise ValueError(f"{label} row {index} hit_at_5 cannot exceed hit_at_10")
+            rows[qid] = row
+        if not rows:
+            raise ValueError(f"{label} result must contain at least one question")
+        return rows
+
+    base = validate_arm(baseline, "baseline")
+    abla = validate_arm(ablation, "ablation")
+    if set(base) != set(abla):
+        raise ValueError("baseline and ablation question IDs do not match")
+    ids = sorted(base)
     by_user = {}
     for qid in ids:
         uid = qid.rsplit(":", 1)[0]
@@ -194,7 +231,6 @@ def paired_user_bootstrap(baseline, ablation, seed=20261127, resamples=20000):
     if not ids:
         return {"matched_questions": 0, "user_clusters": 0, "metrics": {}}
 
-    metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
     users = sorted(by_user)
     user_counts = {uid: len(by_user[uid]) for uid in users}
     user_sums = {
