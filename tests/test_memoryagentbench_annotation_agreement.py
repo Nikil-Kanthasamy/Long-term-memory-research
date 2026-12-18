@@ -186,5 +186,18 @@ class AnnotationAgreementTests(unittest.TestCase):
             analyze_agreement(prepared, a, b)
 
 
+
+    def test_rejects_invalid_top_level_collection_shapes(self):
+        prepared, a, b = fixture()
+        invalid = [
+            ("prepared_rows", None, a, b, "prepared_rows must be a list or tuple"),
+            ("annotator_a_rows", prepared, None, b, "annotator_a_rows must be a list or tuple"),
+            ("annotator_b_rows", prepared, a, {}, "annotator_b_rows must be a list or tuple"),
+        ]
+        for label, rows, left, right, message in invalid:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(ValueError, message):
+                    analyze_agreement(rows, left, right)
+
 if __name__ == "__main__":
     unittest.main()
