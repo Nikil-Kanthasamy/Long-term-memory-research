@@ -157,6 +157,12 @@ def analyze_agreement(
     allow_partial_coverage=False,
 ):
     """Validate independent annotations and report coverage against all prepared questions."""
+    if not isinstance(prepared_rows, (list, tuple)):
+        raise ValueError("prepared_rows must be a list or tuple")
+    if not isinstance(annotator_a_rows, (list, tuple)):
+        raise ValueError("annotator_a_rows must be a list or tuple")
+    if not isinstance(annotator_b_rows, (list, tuple)):
+        raise ValueError("annotator_b_rows must be a list or tuple")
     if not isinstance(allow_partial_coverage, bool):
         raise ValueError("allow_partial_coverage must be a boolean")
     annotator_a, guideline_a = _reviewer_metadata(annotator_a_rows, "annotator A")
