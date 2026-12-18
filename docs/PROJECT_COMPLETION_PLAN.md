@@ -798,3 +798,7 @@ Two additional validation improvements are now committed: lexical answer-alias c
 At implementation/documentation head `00d2f9b7bc64ea0309056f0f4a3f805501234ccc`, push and PR unit tests passed on Python 3.11/3.12/3.13 and the PR optional TinyLM CPU/PyTorch runtime passed. The latest interim research report was then updated at `9e3370ce1c9c23053ec887185e3b9527f00f3f9d`; CI for that documentation-only head must be checked separately. PR #4 remains open, draft, and unmerged, with no independent review submitted as of the latest PR review check.
 
 No additional benchmark generation, paid provider use, full training, human ratings, or evidence annotations were initiated. Remaining legal, human, security, branch-protection, and owner-approval gates remain unchanged.
+
+### Engineering checkpoint — 19 December 2026 (TinyLM generation API)
+
+A further direct-API boundary review tightened `TinyLanguageModel.generate()`: token limits/top-k must be non-negative integers, and temperature must be finite and positive. Regression tests cover malformed numeric types and non-finite values. Implementation/test head: `d702d148632a8e106aa06363cb69c3020215948f`; exact-head CI is pending. This is defensive input validation, not evidence of model quality or benchmark readiness.
