@@ -689,3 +689,9 @@ Implementation: `51105c4117a409dad44242b105139ab737fd681f`; tests: `d89ae64ada10
 The direct `analyze_agreement()` API now validates that prepared rows and both independent annotation collections are lists or tuples before iterating. Invalid `None`/mapping inputs raise targeted `ValueError`s instead of incidental iteration/type failures. Regression tests cover all three collection arguments. CLI JSONL behavior and agreement calculations are unchanged.
 
 Implementation: `4c2097383cba6814d6f73acf60fde7d013ec0bdd`; tests: `61cac576cab0692f459ba8c58ab014adaa8c8ca9`. Exact-head CI pending.
+
+### TinyLM generation API sampling-parameter validation — 19 Dec 2026
+
+The shared TinyLM generation API now validates its public sampling controls before entering the decode loop: `max_new_tokens` and `top_k` must be non-negative integers (booleans and fractional values rejected), and `temperature` must be a finite positive number. This prevents malformed direct API inputs such as NaN temperature from propagating non-finite logits into sampling, and prevents negative/fractional token limits from silently producing surprising behavior. Regression tests cover negative, fractional, boolean, string, zero-temperature, NaN, and infinite values. Existing valid generation defaults and `top_k=0` (sampling without top-k filtering) remain supported.
+
+Implementation: `441df0cc008d62a3e8a254516a8a0dffe097630c`; tests: `d702d148632a8e106aa06363cb69c3020215948f`. Exact-head CI pending.
