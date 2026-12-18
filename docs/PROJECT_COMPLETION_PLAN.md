@@ -834,3 +834,6 @@ Latest follow-up (19 Dec 2026): `create_content()` and `run_content_evaluation()
 
 
 Latest verified engineering checkpoint (19 Dec 2026): exact-head `f6fde74eed169b088097259477022f076f9b7a03` passed push and PR matrices on Python 3.11/3.12/3.13 (697 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content generation and content evaluation now reject invalid `top_k` values before invoking external callbacks or creating outputs. Research and release gates remain outstanding.
+
+
+Latest follow-up (19 Dec 2026): the content-evaluation loader and direct API now strictly validate a non-empty list of case objects with non-empty string topics, with no-side-effect regression tests for malformed inputs. Exact-head CI pending.
