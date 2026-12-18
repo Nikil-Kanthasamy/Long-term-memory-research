@@ -234,6 +234,30 @@ class TinyLanguageModelTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "top_k"):
                     model.generate(prompt, top_k=value)
 
+    def test_generation_rejects_invalid_input_tensors_and_stop_sequences(self):
+        import torch
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
+
+        model = TinyLanguageModel(TinyLMConfig(
+            block_size=16, d_model=16, n_heads=4, n_layers=1, dropout=0.0,
+        ))
+        invalid_inputs = (
+            torch.tensor([1, 2, 3]),
+            torch.empty((1, 0), dtype=torch.long),
+            torch.empty((0, 3), dtype=torch.long),
+            torch.tensor([[1.0, 2.0]]),
+            [[1, 2]],
+        )
+        for value in invalid_inputs:
+            with self.subTest(input_ids=repr(value)):
+                with self.assertRaisesRegex(ValueError, "input_ids"):
+                    model.generate(value, max_new_tokens=1)
+        for value in ([-1], [256], [True], "12", torch.tensor([1, 2])):
+            with self.subTest(stop_sequence_ids=repr(value)):
+                with self.assertRaisesRegex(ValueError, "stop_sequence_ids"):
+                    model.generate(torch.tensor([[1, 2]]), max_new_tokens=1,
+                                   stop_sequence_ids=value)
+
     def test_transformer_forward_loss_and_generation(self):
         import torch
         from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
