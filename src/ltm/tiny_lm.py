@@ -174,8 +174,12 @@ class TinyLanguageModel(nn.Module):
 
     @torch.no_grad()
     def generate(self, input_ids, max_new_tokens=200, temperature=0.8, top_k=40, stop_sequence_ids=None):
-        if temperature <= 0:
-            raise ValueError("temperature must be positive")
+        if type(max_new_tokens) is not int or max_new_tokens < 0:
+            raise ValueError("max_new_tokens must be a non-negative integer")
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("temperature must be finite and positive")
+        if type(top_k) is not int or top_k < 0:
+            raise ValueError("top_k must be a non-negative integer")
         self.eval()
         for _ in range(max_new_tokens):
             context = input_ids[:, -self.config.block_size:]
