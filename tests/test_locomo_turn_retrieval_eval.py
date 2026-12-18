@@ -177,6 +177,31 @@ class LoCoMoRetrievalTests(unittest.TestCase):
         fused = evaluate_turn_retrieval(cases, rank_rrf, ks=(1, 3, 5, 10))
         self.assertEqual(fused["metrics"]["questions"], 2)
 
+    def test_paired_summary_rejects_mismatched_and_duplicate_question_ids(self):
+        row = {
+            "question_id": "conversation-1:0",
+            "recall_at_5": 0.5, "hit_at_5": 0.5, "mrr": 0.5,
+            "recall_at_10": 0.75, "hit_at_10": 1.0,
+        }
+        with self.assertRaisesRegex(ValueError, "question IDs do not match"):
+            paired_summary({"per_question": [row]}, {"per_question": [{**row, "question_id": "conversation-2:0"}]}, resamples=100)
+        with self.assertRaisesRegex(ValueError, "duplicate question_id"):
+            paired_summary({"per_question": [row, row]}, {"per_question": [row]}, resamples=100)
+
+    def test_paired_summary_rejects_invalid_statistics_and_metrics(self):
+        row = {
+            "question_id": "conversation-1:0",
+            "recall_at_5": 0.5, "hit_at_5": 0.5, "mrr": 0.5,
+            "recall_at_10": 0.75, "hit_at_10": 1.0,
+        }
+        for kwargs, message in (({"seed": True}, "seed must be an integer"), ({"resamples": 99}, "at least 100")):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(ValueError, message):
+                    paired_summary({"per_question": [row]}, {"per_question": [row]}, **kwargs)
+        invalid = {**row, "mrr": float("nan")}
+        with self.assertRaisesRegex(ValueError, "finite and in"):
+            paired_summary({"per_question": [invalid]}, {"per_question": [invalid]})
+
     def test_paired_summary_reports_question_level_changes(self):
         cases, _ = build_locomo_cases(self.fixture())
         baseline = evaluate_turn_retrieval(cases, rank_bm25, ks=(1, 3, 5, 10))
