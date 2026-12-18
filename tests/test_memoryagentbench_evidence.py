@@ -450,6 +450,24 @@ class EvidenceAnnotationTests(unittest.TestCase):
             report["temporal_role_analysis"]["note"],
         )
 
+    def test_evidence_scorer_rejects_non_collection_inputs(self):
+        prepared, annotation = fixture()
+        valid_ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION, "condition": "bm25",
+            "ranked_chunk_indices": [0, 1, 2],
+        }
+        for prepared_rows, annotations, rankings, message in (
+            (None, [annotation], [valid_ranking], "prepared_rows"),
+            (prepared, None, [valid_ranking], "annotations"),
+            (prepared, [annotation], None, "rankings"),
+            (prepared, [annotation], {"not": "a list"}, "rankings"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    score_evidence(prepared_rows, annotations, rankings)
+
 
 if __name__ == "__main__":
     unittest.main()
