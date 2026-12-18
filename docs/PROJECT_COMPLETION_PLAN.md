@@ -810,3 +810,7 @@ The TinyLM generation boundary now also validates non-empty 2D integer input ten
 ### Engineering checkpoint — 19 December 2026 (retrieval evaluator)
 
 The shared retrieval evaluator now validates the ranking cutoff as a positive integer at both direct ranking and case-evaluation entry points. This prevents negative Python slicing from generating misleading metrics and validates even when the case set is empty. Implementation/test head: `91f423528862b5e0d778968a4d4083dd66c0d3cc`; exact-head CI pending.
+
+### Exact-head CI checkpoint — 19 December 2026
+
+The TinyLM generation parameter/tensor/stop-token validation and retrieval-evaluator cutoff validation changes at head `e9c7c5f4039467791b6696b9cc29ee20c369d9b7` passed exact-head CI: push unit tests [50364110796](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364110796), PR unit tests [50364114579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114579), and optional TinyLM CPU/PyTorch runtime [50364114588](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114588). All three Python versions passed in both unit-test workflows; the optional runtime passed. This verifies the engineering changes only, not model quality or research conclusions.
