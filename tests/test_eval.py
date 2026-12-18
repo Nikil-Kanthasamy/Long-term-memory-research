@@ -20,6 +20,14 @@ class RetrievalEvaluationTests(unittest.TestCase):
         self.assertEqual(scores["recall_at_k"], 1.0)
         self.assertEqual(scores["reciprocal_rank"], 0.5)
 
+    def test_ranking_cutoff_must_be_positive_integer(self):
+        for value in (0, -1, 1.5, True, "5"):
+            with self.subTest(k=value):
+                with self.assertRaisesRegex(ValueError, "k must be a positive integer"):
+                    score_ranking([1], [1], k=value)
+                with self.assertRaisesRegex(ValueError, "k must be a positive integer"):
+                    evaluate_cases(self.store, [], user_id="alice", mode="lexical", k=value)
+
     def test_lexical_evaluation(self):
         relevant = self.store.add_memory("alice", "Uses PyTorch for vision training")
         self.store.add_memory("alice", "Prefers concise written explanations")
