@@ -837,3 +837,6 @@ Latest verified engineering checkpoint (19 Dec 2026): exact-head `f6fde74eed169b
 
 
 Latest follow-up (19 Dec 2026): the content-evaluation loader and direct API now strictly validate a non-empty list of case objects with non-empty string topics, with no-side-effect regression tests for malformed inputs. Exact-head CI pending.
+
+
+Latest verified checkpoint (19 Dec 2026): exact head `37be991841cb262d9085216754acb20e9302831e` passed push and PR tests on Python 3.11/3.12/3.13 (698 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content-evaluation inputs are validated before any output or external callback. Human evaluation, rights/legal review, deployment security/privacy review, independent review, and owner approvals remain outstanding.
