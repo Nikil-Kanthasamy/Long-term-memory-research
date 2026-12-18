@@ -181,3 +181,8 @@ Content creation now rejects malformed topic and format inputs before retrieval;
 ### Engineering addendum — 19 December 2026 (conversation-ingestion validation)
 
 The memory-ingestion entry points now reject null, non-text, empty, and whitespace-only conversation inputs before persistence or provider generation. Exact-head `f9794464b91cb780faa04e8f85d3d7fc7de98c99` passed push and PR Python 3.11/3.12/3.13 suites (706 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This verifies input-boundary behavior only and does not establish research or benchmark outcomes.
+
+
+### Engineering addendum — 19 December 2026 (Gemini response validation)
+
+The Gemini client now fails closed on malformed candidate/content/parts structures and non-text or empty generated content, with sanitized errors and regression tests. Exact-head `310761e1479ba6e4fb30048ac69f20fff412faf6` passed push and PR Python 3.11/3.12/3.13 suites (707 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This is defensive provider-client validation; no new research outcomes or provider-backed benchmark runs are claimed.
