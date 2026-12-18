@@ -61,6 +61,14 @@ def _coverage_signature(report):
             raise IncompatibleReportsError(
                 f"condition {name!r} per-split coverage entries must be JSON objects"
             )
+        if any(not isinstance(key, str) or not key.strip() for key in by_source):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-source coverage keys must be non-empty strings"
+            )
+        if any(not isinstance(key, str) or not key.strip() for key in by_split):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-split coverage keys must be non-empty strings"
+            )
         signatures[name] = {
             "questions": metrics.get("questions"),
             "contexts": metrics.get("contexts"),
