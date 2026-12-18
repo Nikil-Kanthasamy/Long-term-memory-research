@@ -782,3 +782,10 @@ Recent December 18 follow-ups added strict direct-API and record validation to t
 PR #4 remains open, draft, and unmerged. The review timeline currently contains no submitted reviews, inline review threads, or comments. No changes to `main`, branch protection, or rulesets were made. The integration connection cannot verify classic branch protection; an authorized repository administrator must confirm required checks and review rules. Independent review, project license selection, third-party dataset/source-rights review, blinded human content ratings, independent evidence annotation/adjudication, deployment-specific security/privacy review, and owner approval remain open. MemoryAgentBench provider generation remains blocked pending explicit model/budget approval; no paid provider calls, full benchmark generation, or full TinyLM training were started.
 
 These follow-ups improve input and artifact integrity but do not close scientific-protocol, human-evaluation, legal, deployment, or governance gates. Keep PR #4 in draft until the owner and independent reviewers clear them.
+
+
+### Engineering checkpoint update — 18 December 2026 (later review)
+
+After the earlier checkpoint above, the evidence scorer added explicit top-level collection validation, and grouped retriever cross-validation changed from per-group hash-modulo assignment to deterministic SHA-256 ordering with round-robin fold allocation. The latter prevents accidental empty folds when there are enough independent groups. Both changes include regression tests and are recorded in the assessment follow-up.
+
+The reviewed implementation/test/documentation head `e56cf39f2efd893fa510a54138ec5d4378449760` passed the PR Python 3.11/3.12/3.13 matrix and optional TinyLM CPU/PyTorch runtime. Its push-triggered Python 3.11 and 3.12 jobs passed; Python 3.13 was queued. A subsequent interim-report addendum and README wording update are at `2e95a25a6b1d78b98da94ac24a1e7596c2784493`; CI for those documentation-only commits must still be checked at their exact head. PR #4 remains draft and unmerged.
