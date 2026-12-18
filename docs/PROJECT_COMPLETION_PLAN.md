@@ -822,3 +822,6 @@ The report-comparison API now rejects malformed condition metadata at the bounda
 ### Exact-head CI checkpoint — 19 December 2026 (comparison validation)
 
 Report-comparison condition-metadata validation at implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed push unit tests [50364896799](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364896799), PR unit tests [50364902586](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902586), and optional TinyLM CPU/PyTorch runtime [50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638). Both unit-test workflows passed on Python 3.11, 3.12 and 3.13. The runtime passed. These automated checks verify engineering regressions only, not research validity or release readiness.
+
+
+Latest follow-up (19 Dec 2026): `scripts/run_memoryagentbench_reader.py` now strictly validates the BM25 `top_k` argument as a positive integer (booleans and coercible/non-integer values rejected); regression coverage added. Await exact-head CI before considering this checkpoint verified.
