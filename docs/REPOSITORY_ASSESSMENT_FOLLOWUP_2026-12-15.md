@@ -776,3 +776,8 @@ Strict case validation in the JSON loader and direct evaluation API passed exact
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367597358 — passed; 92 tests across six focused suites.
 
 The same exact head also contains the earlier content retrieval-cutoff fix, which passed in these runs. These results establish software regression coverage only, not human evaluation or content-quality improvement.
+
+
+### Content-evaluation manifest row validation — 19 Dec 2026
+
+`validate_content_ratings()` now rejects JSONL manifest rows that decode to arrays, strings, numbers, or null with a deliberate `ValueError` before accessing record fields. Previously, non-object rows could raise incidental `AttributeError`. Added regression cases for all four malformed JSON value types. Exact-head CI pending.
