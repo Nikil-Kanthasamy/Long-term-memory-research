@@ -114,16 +114,45 @@ def alias_covered(normalized_chunks, aliases):
 
 
 def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_only_candidate_blind"):
+    if not isinstance(prepared_rows, (list, tuple)):
+        raise ValueError("prepared rows must be a list or tuple")
+    if (not isinstance(ks, (list, tuple)) or not ks
+            or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks)
+            or len(set(ks)) != len(ks)):
+        raise ValueError("ks must contain distinct positive integers")
     aggregates = defaultdict(lambda: defaultdict(lambda: {"covered": 0, "questions": 0}))
-    for context in prepared_rows:
-        chunks = context["chunks"]
-        if not chunks:
-            raise ValueError("prepared context has no chunks")
+    for row_index, context in enumerate(prepared_rows):
+        if not isinstance(context, dict):
+            raise ValueError(f"prepared context row {row_index} must be a JSON object")
+        chunks = context.get("chunks")
+        if (not isinstance(chunks, list) or not chunks
+                or any(not isinstance(chunk, str) for chunk in chunks)):
+            raise ValueError(f"prepared context row {row_index} must contain a non-empty string chunks list")
+        source = context.get("source")
+        if (not isinstance(source, str) or not source.strip()
+                or source != source.strip()):
+            raise ValueError(f"prepared context row {row_index} source must be a trimmed, non-empty string")
+        qa_pairs = context.get("qa_pairs")
+        if not isinstance(qa_pairs, list):
+            raise ValueError(f"prepared context row {row_index} qa_pairs must be a list")
         prepared_documents = prepare_bm25_documents(chunks)
         normalized_chunks = prepared_documents[5]
-        source = context["source"]
-        for pair in context["qa_pairs"]:
-            aliases = flatten_aliases(pair.get("answers", []))
+        for pair_index, pair in enumerate(qa_pairs):
+            if not isinstance(pair, dict):
+                raise ValueError(f"prepared QA pair {row_index}:{pair_index} must be a JSON object")
+            answers = pair.get("answers")
+            if not isinstance(answers, list):
+                raise ValueError(f"prepared QA pair {row_index}:{pair_index} answers must be a list")
+            def validate_alias_shape(values):
+                for value in values:
+                    if isinstance(value, list):
+                        validate_alias_shape(value)
+                    elif not isinstance(value, str):
+                        raise ValueError(
+                            f"prepared QA pair {row_index}:{pair_index} answer aliases must contain only strings or lists"
+                        )
+            validate_alias_shape(answers)
+            aliases = flatten_aliases(answers)
             if not aliases:
                 raise ValueError("question has no non-empty normalized answer aliases")
             query, _ = retrieval_query(pair, source, eventqa_query_mode)
