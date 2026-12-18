@@ -42,8 +42,8 @@ SYSTEM = (
 
 
 def rank_chunks(question, chunks, top_k=5):
-    if top_k < 1:
-        raise ValueError("top_k must be positive")
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
     scores = _bm25_scores(question, chunks)
     ranked = sorted(range(len(chunks)), key=lambda index: (-scores[index], index))
     return [(index, chunks[index], scores[index]) for index in ranked[:top_k]]
