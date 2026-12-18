@@ -59,7 +59,8 @@ def _validated_arm(rows, label):
         for metric in METRICS:
             value = row.get(metric)
             if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value) or value < 0 or value > 1):
+                    or value < 0 or value > 1
+                    or (isinstance(value, float) and not math.isfinite(value))):
                 raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
         result[qid] = row
     return result
