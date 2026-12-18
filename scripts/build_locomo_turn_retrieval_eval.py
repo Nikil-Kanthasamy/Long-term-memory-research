@@ -6,6 +6,7 @@ Dataset files are downloaded by CI and are never committed or uploaded.
 """
 import argparse
 import json
+import math
 import sys
 import re
 from collections import Counter
@@ -229,13 +230,46 @@ def paired_summary(baseline, ablation, seed=20261127, resamples=20000):
     """Paired outcomes with conversation-cluster bootstrap confidence intervals."""
     import random
 
-    baseline_rows = {row["question_id"]: row for row in baseline["per_question"]}
-    ablation_rows = {row["question_id"]: row for row in ablation["per_question"]}
-    ids = sorted(set(baseline_rows) & set(ablation_rows))
-    if not ids:
-        return {"matched_questions": 0, "metrics": {}}
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("bootstrap seed must be an integer")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
+        raise ValueError("bootstrap resamples must be an integer of at least 100")
 
     metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
+
+    def validate_arm(result, label):
+        if not isinstance(result, dict) or not isinstance(result.get("per_question"), list):
+            raise ValueError(f"{label} result must contain a per_question list")
+        rows = {}
+        for index, row in enumerate(result["per_question"]):
+            if not isinstance(row, dict):
+                raise ValueError(f"{label} row {index} must be a JSON object")
+            qid = row.get("question_id")
+            if not isinstance(qid, str) or not qid.strip() or qid != qid.strip() or ":" not in qid:
+                raise ValueError(f"{label} row {index} has an invalid question_id")
+            if qid in rows:
+                raise ValueError(f"{label} contains duplicate question_id: {qid!r}")
+            for metric in metrics:
+                value = row.get(metric)
+                if (isinstance(value, bool) or not isinstance(value, (int, float))
+                        or value < 0 or value > 1
+                        or (isinstance(value, float) and not math.isfinite(value))):
+                    raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
+            if row["recall_at_5"] > row["recall_at_10"]:
+                raise ValueError(f"{label} row {index} recall_at_5 cannot exceed recall_at_10")
+            if row["hit_at_5"] > row["hit_at_10"]:
+                raise ValueError(f"{label} row {index} hit_at_5 cannot exceed hit_at_10")
+            rows[qid] = row
+        if not rows:
+            raise ValueError(f"{label} result must contain at least one question")
+        return rows
+
+    baseline_rows = validate_arm(baseline, "baseline")
+    ablation_rows = validate_arm(ablation, "ablation")
+    if set(baseline_rows) != set(ablation_rows):
+        raise ValueError("baseline and ablation question IDs do not match")
+    ids = sorted(baseline_rows)
+
     by_conversation = {}
     for qid in ids:
         conversation_id = qid.rsplit(":", 1)[0]
@@ -254,9 +288,7 @@ def paired_summary(baseline, ablation, seed=20261127, resamples=20000):
         selected = [rng.choice(cluster_ids) for _ in cluster_ids]
         denominators = sum(len(by_conversation[c][metrics[0]]) for c in selected)
         for metric in metrics:
-            total = sum(
-                sum(by_conversation[c][metric]) for c in selected
-            )
+            total = sum(sum(by_conversation[c][metric]) for c in selected)
             samples[metric].append(total / denominators)
 
     output = {
