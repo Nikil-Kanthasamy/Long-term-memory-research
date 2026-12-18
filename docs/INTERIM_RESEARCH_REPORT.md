@@ -191,3 +191,8 @@ The Gemini client now fails closed on malformed candidate/content/parts structur
 ### Engineering addendum — 19 December 2026 (user-scope validation)
 
 The SQLite store now requires non-blank string user IDs across user-scoped operations and rejects invalid raw-turn text; the memory API checks user scope before provider work. Exact-head `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2` passed push and PR Python 3.11/3.12/3.13 suites (711 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). These are local input-partition regression tests, not a substitute for deployment authorization or privacy review.
+
+
+### Engineering addendum — 19 December 2026 (Gemini request-input validation)
+
+The Gemini client now rejects malformed/blank prompts and system instructions before network access, with regression tests for no-call behavior. Exact-head `f5f2afa9d53c18d0f4793c6e6dfbb2d1e46804ae` passed push and PR Python 3.11/3.12/3.13 suites (712 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). This is request-boundary hardening only; no provider-backed benchmark run or new research result is claimed.
