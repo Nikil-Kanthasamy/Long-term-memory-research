@@ -630,3 +630,6 @@ The LoCoMo conversation-cluster paired bootstrap had the same direct-API weaknes
 A follow-up review found that malformed PRAGMA conversation records could be silently skipped while constructing retrieval sessions. This could change the searchable history without an explicit data-quality failure. User IDs were also string-coerced, allowing malformed identifiers to collide with valid IDs. The builder now requires trimmed string user IDs, validates session-type and query-type identifiers, and rejects malformed message objects, non-text content, and invalid roles instead of dropping them. Non-string metadata user IDs are counted as unknown users rather than coerced.
 
 Implementation commit: `c9b827c41783e269059ba9fca19d35bfa5d5f4a8`; regression-test commit: `9f5b02b6a22d4708c342008f4c53282550c8e1b9`. Exact-head CI is pending. No benchmark download or provider-backed generation was run.
+
+
+Follow-up: the same PRAGMA review distinguished out-of-range evidence-session indices from genuinely future evidence. Out-of-range indices are now counted as invalid input, while valid indices that occur after the query cutoff remain classified as future evidence. Regression coverage verifies the two exclusion reasons remain distinct. Implementation commit: `47eaa2eec71778d6be0c3d7bc93a270f111dc8ac`; test commit: `ba799637b7babb3c49d6fe46cafd0e615b01e72b`.
