@@ -575,3 +575,5 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - Implementation commit: `0844b50c11ff0e9ca6dd5acf3fa6d290b619da2a`; test commit: `52057166401e1c568aedbc8d803db48a88a194f8`.
 - CI for this follow-up has not yet completed; no pass status is claimed here.
 - No benchmark dataset was downloaded and no provider-backed generation was run.
+
+- The first test run exposed a test-harness argument-routing error for the invalid `split` case (the test passed the split both positionally and by keyword); production validation behaved as intended. The test now supplies the invalid split positionally and uses unique artifact paths. Corrected test commit: `c86b68e96ad597e12bca79aa7b67e45353dda4e4`; rerun CI is pending.
