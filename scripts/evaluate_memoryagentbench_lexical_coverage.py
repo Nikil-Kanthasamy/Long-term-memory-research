@@ -93,9 +93,9 @@ def retrieval_query(pair, source, eventqa_query_mode="previous_event_only_candid
         if isinstance(previous_event, str):
             query = previous_event.strip()
         elif isinstance(previous_event, list):
-            query = " ".join(
-                value.strip() for value in previous_event if isinstance(value, str) and value.strip()
-            )
+            if any(not isinstance(value, str) for value in previous_event):
+                raise ValueError("previous_event list must contain only strings")
+            query = " ".join(value.strip() for value in previous_event if value.strip())
         else:
             query = ""
         if not query:
@@ -116,6 +116,8 @@ def alias_covered(normalized_chunks, aliases):
 def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_only_candidate_blind"):
     if not isinstance(prepared_rows, (list, tuple)):
         raise ValueError("prepared rows must be a list or tuple")
+    if eventqa_query_mode not in ("previous_event_only_candidate_blind", "full_question"):
+        raise ValueError("unsupported EventQA query mode")
     if (not isinstance(ks, (list, tuple)) or not ks
             or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks)
             or len(set(ks)) != len(ks)):
