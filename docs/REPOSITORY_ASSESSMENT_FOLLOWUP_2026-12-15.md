@@ -833,3 +833,17 @@ The provider-response validation passed exact-head CI at `310761e1479ba6e4fb3004
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50370634681 — passed; 92 tests across six focused suites.
 
 This is provider-response robustness testing only; no provider-backed generation or paid benchmark call was made.
+
+
+### User-scope and raw-turn validation — 19 Dec 2026
+
+The SQLite store now rejects blank/non-string user partition keys at every user-scoped read, write, search, history, and deletion boundary. Direct turn insertion also requires non-empty text. The memory API validates user scope before extraction or embedding-provider calls, preventing invalid identity values from reaching provider work. Regression tests exercise invalid user IDs across all store operations and verify invalid turn text or scope does not persist data or trigger provider callbacks.
+
+### Exact-head verification — user-scope validation
+
+These safeguards passed exact-head CI at `ad005d3027aa7b96bfd8f8a380990c5b3129c5f2`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371311650 — Python 3.11, 3.12, and 3.13 passed; 711 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315596 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315583 — passed; 92 tests across six focused suites.
+
+This establishes software regression coverage for local user partition boundaries; it does not substitute for deployment threat modeling, authorization review, or privacy assessment.
