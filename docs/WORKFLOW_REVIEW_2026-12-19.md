@@ -24,9 +24,14 @@ This change adds a workflow-level safety gate. It does not authorize or execute 
 - MemoryAgentBench preflight explicitly uses a one-request cap and asserts that full-scope generation is not within that cap; it does not call the provider.
 - TinyLM optional runtime tests install CPU PyTorch and execute focused test suites; they are separate from the manually triggered training pilot.
 
-## CI infrastructure incident
+## CI infrastructure incident and resolution
 
-The test run for the preceding review-document commit had successful Python 3.11 and 3.13 jobs. Python 3.12 failed during checkout because the runner could not connect to github.com over port 443. The checkout step retried and failed; the build and test steps were skipped. This is an infrastructure failure, not evidence of a Python 3.12 test regression. The failed job was explicitly re-run; its outcome must be checked against the latest workflow-run record.
+The test run for commit `de25f90` had successful Python 3.11 and 3.13 jobs. Python 3.12 initially failed during checkout because the runner could not connect to github.com over port 443. The checkout step retried and failed; the build and test steps were skipped. This was an infrastructure failure, not a Python 3.12 test regression.
+
+The failed Python 3.12 job was re-run and succeeded. At the workflow-review head `841b22e`, the following all completed successfully:
+- Push test matrix: run [50377654722](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50377654722), Python 3.11, 3.12, and 3.13.
+- Pull-request test matrix: run [50377663760](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50377663760), Python 3.11, 3.12, and 3.13.
+- TinyLM CPU-PyTorch runtime tests: run [50377663747](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50377663747).
 
 ## Remaining workflow governance
 
