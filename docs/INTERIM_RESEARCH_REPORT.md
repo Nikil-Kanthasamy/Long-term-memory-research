@@ -126,3 +126,12 @@ The research findings and human-evaluation status above remain unchanged; this a
 The latest reviewed PR head at this addendum was `e56cf39f2efd893fa510a54138ec5d4378449760`. Its pull-request Python 3.11/3.12/3.13 matrix and optional TinyLM CPU/PyTorch runtime passed. The push-triggered Python 3.13 job remained queued at the time of the check; Python 3.11 and 3.12 passed. This is automated regression evidence, not independent review or release approval. PR #4 remains open, draft, and unmerged.
 
 No new benchmark answer-generation, provider-paid run, full TinyLM training, blinded human content rating, or independent evidence annotation is claimed by this engineering addendum. Dataset rights/legal review, software license selection, administrator confirmation of branch protection, deployment-specific security review, independent human review, and owner approval remain outstanding. Do not interpret the engineering fixes as resolving those gates.
+
+
+### Engineering addendum — 19 December 2026
+
+Subsequent to the 18 December checkpoint, the MemoryAgentBench lexical answer-alias diagnostic was tightened to require complete normalized token sequences rather than arbitrary substrings, preventing false positives such as `ann` matching `annual`. The annotation-agreement direct API now validates all three top-level collection arguments (prepared rows and both annotator files) before iteration. Both changes have targeted regression tests and are documented in the repository assessment follow-up.
+
+At reviewed code/documentation head `00d2f9b7bc64ea0309056f0f4a3f805501234ccc`, push and pull-request Python unit-test matrices passed on Python 3.11, 3.12, and 3.13; the optional TinyLM CPU/PyTorch runtime check also passed. The preceding implementation head `56f3a3c596709197a76be793feb737b3aac45751` independently passed push and PR unit-test matrices. These are automated CI results only. PR #4 remains open, draft, and unmerged; no independent submitted reviews or review comments were present at the latest check.
+
+The engineering status does not change scientific or release readiness. No blinded human content ratings or independent evidence annotations have been collected; no full provider-backed MemoryAgentBench generation, paid benchmark, or full training run is claimed. Dataset/source rights review, project license selection, deployment/security review, administrator verification of branch protection, independent human review, and explicit owner approval remain open.
