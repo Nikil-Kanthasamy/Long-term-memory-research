@@ -847,3 +847,17 @@ These safeguards passed exact-head CI at `ad005d3027aa7b96bfd8f8a380990c5b3129c5
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371315583 — passed; 92 tests across six focused suites.
 
 This establishes software regression coverage for local user partition boundaries; it does not substitute for deployment threat modeling, authorization review, or privacy assessment.
+
+
+### Gemini request-input validation — 19 Dec 2026
+
+The Gemini generation API now rejects non-string or blank prompts and system instructions before attempting provider access. Regression tests verify that invalid request inputs do not call the network client. This complements the earlier malformed-response schema checks.
+
+### Exact-head verification — Gemini request-input validation
+
+The request-input checks passed exact-head CI at `f5f2afa9d53c18d0f4793c6e6dfbb2d1e46804ae`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371821730 — Python 3.11, 3.12, and 3.13 passed; 712 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825989 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50371825767 — passed; 92 tests across six focused suites.
+
+No paid or provider-backed benchmark generation was started.
