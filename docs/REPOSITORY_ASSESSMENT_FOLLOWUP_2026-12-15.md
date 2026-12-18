@@ -591,3 +591,10 @@ Implementation commit: `a8d08cdcce872593db0cb38fe0c522aff9b7753d`; regression-te
 A provenance consistency gap was found in the evidence-scoring CLI: the prepared artifact manifest was hash-verified, but its recorded dataset revision was not compared with the revision selected for annotation/ranking validation. The CLI now fails closed when the selected revision is blank/malformed or differs from the prepared manifest. The direct annotation-validation API also rejects malformed revision identifiers. Regression coverage exercises matching, mismatching, and malformed revisions.
 
 Implementation commit: `2025faf796b957affbe920d6431246bf12275928`; regression-test commit: `992e31c2f613c705fc3571aeb61c732f6ecec163`. Exact-head CI is pending. No benchmark generation or provider calls were run.
+
+
+### Annotation-agreement partial-coverage CLI wiring — 18 Dec 2026
+
+A CLI wiring defect was found in the inter-annotator agreement tool: `--allow-partial-coverage` was parsed but not forwarded to `analyze_agreement`, so the documented pilot option still failed on incomplete annotation subsets. The CLI now forwards the flag, and the direct API rejects non-boolean values rather than interpreting arbitrary truthy/falsy objects. Regression tests cover CLI forwarding and API type validation.
+
+Implementation commit: `0b4897b82727f1e4c0e17811516db70cdbe4913d`; regression-test commit: `43619372776f9bc1c75aeaab28d35ca251812901`. Exact-head CI pending.
