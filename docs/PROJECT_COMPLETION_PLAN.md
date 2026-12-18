@@ -806,3 +806,7 @@ A further direct-API boundary review tightened `TinyLanguageModel.generate()`: t
 ### Engineering checkpoint — 19 December 2026 (TinyLM generation inputs)
 
 The TinyLM generation boundary now also validates non-empty 2D integer input tensors, vocabulary bounds, and list/tuple stop sequences containing valid token IDs. Regression coverage was added for malformed shapes, dtypes, token IDs, and stop-sequence values. Implementation/test head: `89189d41c511504c357a802a78fda35bffc990c7`; exact-head CI pending.
+
+### Engineering checkpoint — 19 December 2026 (retrieval evaluator)
+
+The shared retrieval evaluator now validates the ranking cutoff as a positive integer at both direct ranking and case-evaluation entry points. This prevents negative Python slicing from generating misleading metrics and validates even when the case set is empty. Implementation/test head: `91f423528862b5e0d778968a4d4083dd66c0d3cc`; exact-head CI pending.
