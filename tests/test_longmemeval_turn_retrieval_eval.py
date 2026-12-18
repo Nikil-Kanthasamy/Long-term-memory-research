@@ -53,6 +53,13 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "haystack_dates must be a list"):
             build_turn_cases([item])
 
+    def test_turn_builder_rejects_invalid_question_type(self):
+        for question_type in (None, [], " "):
+            with self.subTest(question_type=question_type):
+                item = {**self.fixture()[0], "question_type": question_type}
+                with self.assertRaisesRegex(ValueError, "question_type must be trimmed"):
+                    build_turn_cases([item])
+
     def test_turn_builder_rejects_invalid_and_duplicate_question_ids(self):
         valid = self.fixture()[0]
         with self.assertRaisesRegex(ValueError, "expected an object"):
