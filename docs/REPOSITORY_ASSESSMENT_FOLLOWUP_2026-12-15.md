@@ -618,3 +618,8 @@ The PRAGMA paired user-bootstrap helper previously intersected baseline and abla
 ### EventQA lexical-query shape validation — 18 Dec 2026
 
 The lexical-coverage query builder silently discarded non-string entries inside EventQA `previous_event` lists, potentially scoring on incomplete query context. It now rejects malformed list members, and the evaluator validates the selected query mode even when the supplied data has no EventQA rows. Regression tests cover both boundaries. Implementation commit: `37bb51910974e69afb5d3ce7e8fbf51ce06c132e`; test commit: `02f49b990293d55812cb1840757af532f2df6693`. Exact-head CI pending.
+
+
+### LoCoMo paired-bootstrap API validation — 18 Dec 2026
+
+The LoCoMo conversation-cluster paired bootstrap had the same direct-API weakness as the PRAGMA helper: it intersected question IDs and could silently omit unmatched observations, while trusting row shapes, metric values, and resampling parameters. It now requires identical unique question IDs, valid per-question metric records, finite bounded metrics with monotonic nested cutoffs, and valid seed/resample values. Regression tests cover mismatched/duplicate identities and malformed statistics. Implementation commit: `6dc269e5fed9bf974b4cf2e4321200392911a876`; test commit: `c12bce54fcfcaf94e2923612ffba54a5f87c2b5a`. Exact-head CI pending.
