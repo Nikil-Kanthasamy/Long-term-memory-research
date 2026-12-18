@@ -633,3 +633,10 @@ Implementation commit: `c9b827c41783e269059ba9fca19d35bfa5d5f4a8`; regression-te
 
 
 Follow-up: the same PRAGMA review distinguished out-of-range evidence-session indices from genuinely future evidence. Out-of-range indices are now counted as invalid input, while valid indices that occur after the query cutoff remain classified as future evidence. Regression coverage verifies the two exclusion reasons remain distinct. Implementation commit: `47eaa2eec71778d6be0c3d7bc93a270f111dc8ac`; test commit: `ba799637b7babb3c49d6fe46cafd0e615b01e72b`.
+
+
+### LongMemEval session-turn text integrity — 18 Dec 2026
+
+A retrieval-corpus review found that malformed non-evidence LongMemEval turns could be silently omitted: the session text helper skipped turns whose content was missing or non-text, and malformed roles could be string-coerced. The builder now validates non-empty textual content on every turn (not only turns carrying has_answer=True) and validates a supplied role as trimmed non-empty text. Missing roles remain accepted for compatibility with existing source records. Regression tests cover malformed ordinary-history content and roles.
+
+Implementation commit: `e81fae6e439f51406e38f11763f268c2e91c8e99`; test commit: `c1e6c427dc2776263d63dfbf9d3d8421d190dcaa`. Exact-head CI pending. No benchmark generation or provider calls were run.
