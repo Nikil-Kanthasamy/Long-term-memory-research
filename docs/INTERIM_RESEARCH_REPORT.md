@@ -117,3 +117,12 @@ For MemoryAgentBench preparation and preflight:
     python scripts/run_memoryagentbench_reader.py --help
 
 A real reader run requires a configured Gemini API key and can incur provider charges. Do not run it without explicit budget approval.
+
+
+## Technical remediation addendum — 18 December 2026
+
+The research findings and human-evaluation status above remain unchanged; this addendum updates the engineering/reproducibility status only. Since the 5 December report, the remediation branch has added regression-tested validation across MemoryAgentBench export, preparation, scoring, reader checkpoint/resume, evidence and lexical evaluation, annotation agreement, LoCoMo/PRAGMA retrieval construction, and LongMemEval session/turn/span retrieval builders. The latest 18 December implementation checkpoint is recorded in [Repository Assessment Follow-up](REPOSITORY_ASSESSMENT_FOLLOWUP_2026-12-15.md) and [Project Completion Plan](PROJECT_COMPLETION_PLAN.md).
+
+The latest reviewed PR head at this addendum was `e56cf39f2efd893fa510a54138ec5d4378449760`. Its pull-request Python 3.11/3.12/3.13 matrix and optional TinyLM CPU/PyTorch runtime passed. The push-triggered Python 3.13 job remained queued at the time of the check; Python 3.11 and 3.12 passed. This is automated regression evidence, not independent review or release approval. PR #4 remains open, draft, and unmerged.
+
+No new benchmark answer-generation, provider-paid run, full TinyLM training, blinded human content rating, or independent evidence annotation is claimed by this engineering addendum. Dataset rights/legal review, software license selection, administrator confirmation of branch protection, deployment-specific security review, independent human review, and owner approval remain outstanding. Do not interpret the engineering fixes as resolving those gates.
