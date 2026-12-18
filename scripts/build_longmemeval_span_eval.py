@@ -71,6 +71,8 @@ def _eligible_turn(question, answer, turns, block_size):
 
 
 def build_cases(dataset, block_size=128):
+    if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1:
+        raise ValueError("block_size must be a positive integer")
     if not isinstance(dataset, list):
         raise ValueError("LongMemEval dataset must be a JSON array")
     rows = []
@@ -91,7 +93,9 @@ def build_cases(dataset, block_size=128):
         if qid in seen_question_ids:
             raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
         seen_question_ids.add(qid)
-        qtype = str(item.get("question_type", "unknown"))
+        qtype = item.get("question_type", "unknown")
+        if not isinstance(qtype, str) or not qtype.strip() or qtype != qtype.strip():
+            raise ValueError(f"dataset row {row_number}: question_type must be trimmed, non-empty text")
         if qid.endswith("_abs"):
             skipped["abstention"] += 1
             continue
