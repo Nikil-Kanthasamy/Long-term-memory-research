@@ -150,5 +150,14 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
             evaluate(rows)
 
 
+
+    def test_alias_coverage_requires_complete_token_boundaries(self):
+        from evaluate_memoryagentbench_lexical_coverage import alias_covered
+
+        self.assertFalse(alias_covered(["the annual report"], ["ann"]))
+        self.assertFalse(alias_covered(["joanne attended"], ["ann"]))
+        self.assertTrue(alias_covered(["the ann report"], ["ann"]))
+        self.assertTrue(alias_covered(["the eiffel tower"], ["eiffel tower"]))
+
 if __name__ == "__main__":
     unittest.main()
