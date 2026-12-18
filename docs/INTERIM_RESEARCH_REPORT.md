@@ -147,3 +147,7 @@ Additional generation-boundary checks now reject empty or malformed input tensor
 ### Engineering addendum — 19 December 2026 (retrieval cutoff)
 
 The offline retrieval-ranking API now rejects invalid `k` cutoffs before scoring, including negative, zero, boolean, fractional, and string values. This avoids silently misleading metric calculations from Python negative slicing. Regression tests cover direct scoring and empty evaluation sets. Implementation/test head: `91f423528862b5e0d778968a4d4083dd66c0d3cc`; exact-head CI pending.
+
+### CI verification addendum — 19 December 2026
+
+The implementation/test head `e9c7c5f4039467791b6696b9cc29ee20c369d9b7` passed push unit tests ([50364110796](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364110796)) and PR unit tests ([50364114579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114579)) on Python 3.11, 3.12, and 3.13. The optional TinyLM CPU/PyTorch runtime ([50364114588](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114588)) also passed. These results are automated regression evidence only and do not establish scientific performance, independent review, or release readiness.
