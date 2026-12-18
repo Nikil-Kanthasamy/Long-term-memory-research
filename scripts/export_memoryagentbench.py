@@ -43,6 +43,15 @@ def _package_version(name):
 
 def export_split(dataset, split, destination, dataset_id=DATASET_ID,
                  dataset_revision=DATASET_REVISION, overwrite=False):
+    for field, value in (
+        ("split", split),
+        ("dataset_id", dataset_id),
+        ("dataset_revision", dataset_revision),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field} must be non-empty text")
+    if not isinstance(overwrite, bool):
+        raise ValueError("overwrite must be a boolean")
     rows = dataset[split]
     path = Path(destination)
     manifest_path = Path(str(path) + ".manifest.json")
