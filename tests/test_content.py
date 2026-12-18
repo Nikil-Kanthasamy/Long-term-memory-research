@@ -60,6 +60,21 @@ class ContentCreationTests(unittest.TestCase):
                                    retriever=retriever, generator=Mock())
         retriever.assert_not_called()
 
+    def test_create_content_rejects_invalid_topic_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in (None, 1, [], {}, "", "   "):
+            with self.subTest(topic=value):
+                with self.assertRaisesRegex(ValueError, "non-empty string"):
+                    create_content(object(), "alice", value, retriever=retriever,
+                                   generator=Mock())
+        retriever.assert_not_called()
+
+    def test_prompt_rejects_non_string_topic(self):
+        for value in (None, 1, [], {}):
+            with self.subTest(topic=value):
+                with self.assertRaisesRegex(ValueError, "non-empty string"):
+                    build_content_prompt(value)
+
     def test_retrieval_is_scoped_to_requested_user_and_returns_trace(self):
         store = object()
         retriever = Mock(return_value=[{"id": 17, "content": "Audience prefers practical examples"}])
