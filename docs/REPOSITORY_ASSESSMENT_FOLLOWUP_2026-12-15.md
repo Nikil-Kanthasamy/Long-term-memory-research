@@ -565,3 +565,13 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - Implementation commit: `4a7de8a840d244fdfdb77a4917489a6eae273198`; test head: `fe49f55b89bff1a9a886243d3c852b75125d3fc0`.
 - Python 3.11/3.12/3.13 push and PR test runs were still queued/running when this note was written; no pass status is claimed.
 - No provider request or benchmark generation was started.
+
+
+### MemoryAgentBench exporter provenance API preflight — 18 Dec 2026
+
+- The public `export_split()` API now rejects blank/non-text split, dataset ID, and dataset revision values before creating either export artifact. This prevents publishing a manifest that the export verifier would subsequently reject.
+- The same API now requires `overwrite` to be an actual boolean, preventing truthy/falsy coercion at the artifact replacement boundary.
+- Regression tests assert invalid provenance and overwrite values leave both JSONL and manifest paths unpublished.
+- Implementation commit: `0844b50c11ff0e9ca6dd5acf3fa6d290b619da2a`; test commit: `52057166401e1c568aedbc8d803db48a88a194f8`.
+- CI for this follow-up has not yet completed; no pass status is claimed here.
+- No benchmark dataset was downloaded and no provider-backed generation was run.
