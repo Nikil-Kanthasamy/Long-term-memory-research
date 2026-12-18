@@ -58,7 +58,7 @@ def download_dataset_file(variant, output_dir, downloader=None):
     if os.name == "posix":
         os.chmod(temporary_directory, 0o700)
     temporary = temporary_directory / "payload"
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(temporary, flags, 0o600 if os.name == "posix" else 0o666)
     published_destination_identity = None
     try:
