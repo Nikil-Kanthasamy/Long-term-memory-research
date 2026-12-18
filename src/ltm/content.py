@@ -77,8 +77,8 @@ def create_content(store, user_id, topic, content_type="blog", audience="general
                    tone="professional", length="medium", keywords=None, instructions=None,
                    top_k=5, generator=None, retriever=None, use_memory=True):
     """Generate a draft; memory retrieval can be disabled for privacy."""
-    if top_k < 1:
-        raise ValueError("top_k must be at least 1")
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
     if length not in LENGTH_TOKEN_BUDGETS:
         raise ValueError(f"Unsupported length: {length}")
     retriever = retriever or retrieve
