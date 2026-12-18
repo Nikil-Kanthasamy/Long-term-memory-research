@@ -556,3 +556,12 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - Implementation commit: `5dbc0646d979edad3476a25ef2616cf5e1884c4a`; test head: `c6bfe287bbd1abcaab7efcfb33de3bf64227cdb8`.
 - Python 3.11/3.12/3.13 unit-test and optional TinyLM runtime CI were running when this note was added; no pass status is claimed yet.
 - This is API input validation only. It does not change valid scoring outputs, benchmark methodology, or trigger benchmark generation.
+
+
+### MemoryAgentBench reader checkpoint identity validation — 18 Dec 2026
+
+- Resume validation now checks checkpoint identity fields before using them in hash/set/dictionary comparisons: split, source, and condition must be non-empty strings; context and question indexes must be non-negative integers (booleans rejected); optional QA pair IDs must be non-empty strings or integers (booleans rejected).
+- This converts malformed JSON checkpoint values such as arrays/objects in identity fields into explicit row-specific `ValueError` failures rather than uncaught `TypeError` during resume validation.
+- Implementation commit: `4a7de8a840d244fdfdb77a4917489a6eae273198`; test head: `fe49f55b89bff1a9a886243d3c852b75125d3fc0`.
+- Python 3.11/3.12/3.13 push and PR test runs were still queued/running when this note was written; no pass status is claimed.
+- No provider request or benchmark generation was started.
