@@ -746,3 +746,8 @@ The `rank_chunks()` positive-integer `top_k` validation and regression tests pas
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50366146664 — passed; 92 focused runtime tests across six suites.
 
 No provider-backed benchmark generation, paid calls, or full training were run. The current follow-up is a narrow API-boundary correction, not research-result validation.
+
+
+### Content-generation cutoff validation — 19 Dec 2026
+
+The public content-generation and blinded content-evaluation APIs now validate `top_k` as a positive integer, rejecting booleans, fractional values, strings, `None`, zero, and negatives before retrieval, generation, or output-directory creation. Regression tests verify that invalid values do not invoke injected retrieval/generation callbacks or create output artifacts. This aligns these APIs with the strict retrieval-cutoff validation already applied to the benchmark reader and retrieval evaluator.
