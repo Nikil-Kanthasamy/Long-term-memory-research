@@ -661,3 +661,10 @@ Implementation commit: `6aa403847ffdc0cb4eb88a776aa31aac62ee0a7a`; test commit: 
 The session- and turn-level retrieval builders previously string-coerced question_type values, allowing nulls or structured values to appear as misleading subgroup labels. Both now require a trimmed, non-empty string when the field is supplied (defaulting to `unknown` only when absent). Regression tests cover null, list, and blank values. No benchmark generation was run.
 
 Implementation commits: `12198c4aa8f5a2f1865b7c4d92425b0db7091f1e` and `a51081104452fba02adacba768f8eda4e0470c05`; test commits: `4b1beb9cc251eae97cec9c34cf177f876260eccf` and `263735eaacf2b7c8aa5a8cbcb8a3ed079573cfe0`. Exact-head CI pending.
+
+
+### MemoryAgentBench evidence scorer collection API validation — 18 Dec 2026
+
+The public evidence-scoring API iterated caller-supplied prepared rows, annotations, and rankings without first validating their collection shapes. Passing `None` or a mapping could therefore raise incidental `TypeError` or be interpreted as an iterable of unintended records. The scorer now requires each top-level collection to be a list or tuple and raises a targeted `ValueError` before validation/scoring. Regression tests cover all three inputs and a mapping supplied as rankings. This does not change scoring semantics for valid inputs.
+
+Implementation commit: `ae7b52423120a0a21a02cec9ecc60051550f050c`; test commit: `728132e45cb031b16728a2de146c6d44485ed8fb`. Exact-head CI pending.
