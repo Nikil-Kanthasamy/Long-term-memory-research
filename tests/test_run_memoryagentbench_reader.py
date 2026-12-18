@@ -1290,6 +1290,13 @@ except RuntimeError:
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0][0], 0)
 
+    def test_bm25_rejects_non_positive_or_non_integer_top_k(self):
+        chunks = ["Paris France capital", "London England"]
+        for value in (0, -1, True, 1.5, "2", None):
+            with self.subTest(top_k=value):
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    rank_chunks("Paris", chunks, top_k=value)
+
     def test_run_skips_completed_prediction_keys(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
