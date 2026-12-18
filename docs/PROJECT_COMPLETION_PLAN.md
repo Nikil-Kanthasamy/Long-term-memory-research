@@ -831,3 +831,6 @@ Latest engineering checkpoint (19 Dec 2026): exact-head CI for `b1e57e1768899eb7
 
 
 Latest follow-up (19 Dec 2026): `create_content()` and `run_content_evaluation()` now require a positive-integer `top_k`, rejecting booleans and malformed values before external callbacks or filesystem output. Regression tests cover invalid values and no-side-effect behavior. Exact-head CI is pending.
+
+
+Latest verified engineering checkpoint (19 Dec 2026): exact-head `f6fde74eed169b088097259477022f076f9b7a03` passed push and PR matrices on Python 3.11/3.12/3.13 (697 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content generation and content evaluation now reject invalid `top_k` values before invoking external callbacks or creating outputs. Research and release gates remain outstanding.
