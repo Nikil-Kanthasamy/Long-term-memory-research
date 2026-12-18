@@ -623,3 +623,10 @@ The lexical-coverage query builder silently discarded non-string entries inside 
 ### LoCoMo paired-bootstrap API validation — 18 Dec 2026
 
 The LoCoMo conversation-cluster paired bootstrap had the same direct-API weakness as the PRAGMA helper: it intersected question IDs and could silently omit unmatched observations, while trusting row shapes, metric values, and resampling parameters. It now requires identical unique question IDs, valid per-question metric records, finite bounded metrics with monotonic nested cutoffs, and valid seed/resample values. Regression tests cover mismatched/duplicate identities and malformed statistics. Implementation commit: `6dc269e5fed9bf974b4cf2e4321200392911a876`; test commit: `c12bce54fcfcaf94e2923612ffba54a5f87c2b5a`. Exact-head CI pending.
+
+
+### PRAGMA session-record integrity — 18 Dec 2026
+
+A follow-up review found that malformed PRAGMA conversation records could be silently skipped while constructing retrieval sessions. This could change the searchable history without an explicit data-quality failure. User IDs were also string-coerced, allowing malformed identifiers to collide with valid IDs. The builder now requires trimmed string user IDs, validates session-type and query-type identifiers, and rejects malformed message objects, non-text content, and invalid roles instead of dropping them. Non-string metadata user IDs are counted as unknown users rather than coerced.
+
+Implementation commit: `c9b827c41783e269059ba9fca19d35bfa5d5f4a8`; regression-test commit: `9f5b02b6a22d4708c342008f4c53282550c8e1b9`. Exact-head CI is pending. No benchmark download or provider-backed generation was run.
