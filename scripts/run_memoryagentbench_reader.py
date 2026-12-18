@@ -1000,6 +1000,28 @@ def validate_checkpoint_rows(prepared, rows, conditions, top_k=5,
 
     seen = set()
     for row_number, row in enumerate(rows, start=1):
+        for field in ("split", "source", "condition"):
+            value = row.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    f"checkpoint row {row_number}: {field} must be a non-empty string"
+                )
+        for field in ("context_index", "question_index"):
+            value = row.get(field)
+            if (isinstance(value, bool) or not isinstance(value, int)
+                    or value < 0):
+                raise ValueError(
+                    f"checkpoint row {row_number}: {field} must be a non-negative integer"
+                )
+        pair_id = row.get("qa_pair_id")
+        if pair_id is not None and (
+            isinstance(pair_id, bool)
+            or not isinstance(pair_id, (str, int))
+            or (isinstance(pair_id, str) and not pair_id.strip())
+        ):
+            raise ValueError(
+                f"checkpoint row {row_number}: qa_pair_id must be a non-empty string or integer"
+            )
         identity = prediction_key(row)
         if identity in seen:
             raise ValueError(
