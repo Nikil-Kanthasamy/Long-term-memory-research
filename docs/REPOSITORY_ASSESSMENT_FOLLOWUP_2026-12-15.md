@@ -701,3 +701,9 @@ Implementation: `441df0cc008d62a3e8a254516a8a0dffe097630c`; tests: `d702d148632a
 The same generation API review also closed malformed tensor/stop-token inputs: `input_ids` must be a non-empty two-dimensional int32/int64 tensor with token IDs inside the configured vocabulary; stop sequences must be a list/tuple of valid vocabulary IDs. This converts empty, wrongly shaped, floating-point, out-of-range, or ambiguous stop-sequence inputs into targeted `ValueError`s before model execution. Regression tests cover each invalid class.
 
 Implementation: `cef9f048e3f4ef3bf2c31fbfc542b0c1dbb937a2`; tests: `89189d41c511504c357a802a78fda35bffc990c7`. Exact-head CI pending.
+
+### Retrieval evaluation cutoff validation — 19 Dec 2026
+
+The shared offline retrieval-evaluation API now rejects non-positive, boolean, fractional, and string `k` cutoffs before scoring or iterating cases. Previously, direct `score_ranking()` calls could silently apply Python's negative slicing semantics and produce misleading metrics; empty `evaluate_cases()` inputs could also bypass the store-level limit check. Regression tests cover both APIs and invalid values.
+
+Implementation: `61929cab9438f0c99a1caaf404e5d9581c2bff35`; tests: `91f423528862b5e0d778968a4d4083dd66c0d3cc`. Exact-head CI pending.
