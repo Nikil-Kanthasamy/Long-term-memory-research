@@ -121,6 +121,19 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     evaluate(rows)
 
+    def test_eventqa_previous_event_list_rejects_non_string_entries(self):
+        pair = {"previous_event": ["known event", None]}
+        with self.assertRaisesRegex(ValueError, "previous_event list must contain only strings"):
+            retrieval_query(pair, "eventqa_demo")
+
+    def test_evaluate_rejects_unsupported_query_mode_even_for_non_eventqa(self):
+        rows = [{
+            "source": "locomo", "chunks": ["some evidence"],
+            "qa_pairs": [{"question": "what?", "answers": ["evidence"]}],
+        }]
+        with self.assertRaisesRegex(ValueError, "unsupported EventQA query mode"):
+            evaluate(rows, eventqa_query_mode="unsupported")
+
     def test_rejects_invalid_cutoffs(self):
         rows = [{"source": "s", "chunks": ["x"], "qa_pairs": []}]
         for ks in ((1, 1), (0,), (True,), "5"):
