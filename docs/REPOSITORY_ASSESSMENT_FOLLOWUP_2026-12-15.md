@@ -751,3 +751,13 @@ No provider-backed benchmark generation, paid calls, or full training were run. 
 ### Content-generation cutoff validation — 19 Dec 2026
 
 The public content-generation and blinded content-evaluation APIs now validate `top_k` as a positive integer, rejecting booleans, fractional values, strings, `None`, zero, and negatives before retrieval, generation, or output-directory creation. Regression tests verify that invalid values do not invoke injected retrieval/generation callbacks or create output artifacts. This aligns these APIs with the strict retrieval-cutoff validation already applied to the benchmark reader and retrieval evaluator.
+
+
+### Exact-head verification — content-generation cutoff validation
+
+The strict positive-integer `top_k` checks in `create_content()` and `run_content_evaluation()`, including regression tests for booleans, floats, strings, null, zero, and negative values and for no-side-effect rejection, passed exact-head CI at `f6fde74eed169b088097259477022f076f9b7a03`:
+- Push workflow: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367122747 — Python 3.11, 3.12, and 3.13 passed, 697 tests per version, 71 optional-dependency skips.
+- PR workflow: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367128628 — Python 3.11, 3.12, and 3.13 passed, same test counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367128568 — passed; 92 tests across six focused suites.
+
+This verifies the software change only; it does not establish content-quality outcomes or human-evaluation evidence.
