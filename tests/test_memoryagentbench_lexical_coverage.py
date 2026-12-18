@@ -106,6 +106,28 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
         self.assertEqual(query, "Who changed the policy?")
         self.assertEqual(protocol, "full_question")
 
+    def test_rejects_malformed_prepared_context_and_qa_shapes(self):
+        malformed = [
+            ([None], "row 0 must be a JSON object"),
+            ([{"source": [], "chunks": ["x"], "qa_pairs": []}], "source must be"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": {}}], "qa_pairs must be a list"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": [None]}], "QA pair 0:0 must be"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": [{"question": "Q", "answers": "bad"}]}], "answers must be a list"),
+            ([{"source": "s", "chunks": ["x"], "qa_pairs": [{"question": "Q", "answers": [["ok", 3]]}]}], "answer aliases must contain"),
+            ([{"source": "s", "chunks": [1], "qa_pairs": []}], "string chunks list"),
+        ]
+        for rows, message in malformed:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    evaluate(rows)
+
+    def test_rejects_invalid_cutoffs(self):
+        rows = [{"source": "s", "chunks": ["x"], "qa_pairs": []}]
+        for ks in ((1, 1), (0,), (True,), "5"):
+            with self.subTest(ks=ks):
+                with self.assertRaisesRegex(ValueError, "distinct positive integers"):
+                    evaluate(rows, ks=ks)
+
     def test_rejects_missing_aliases(self):
         rows = [{
             "source": "eventqa_test", "chunks": ["Some text."],
