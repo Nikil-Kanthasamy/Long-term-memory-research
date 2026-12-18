@@ -802,3 +802,7 @@ No additional benchmark generation, paid provider use, full training, human rati
 ### Engineering checkpoint — 19 December 2026 (TinyLM generation API)
 
 A further direct-API boundary review tightened `TinyLanguageModel.generate()`: token limits/top-k must be non-negative integers, and temperature must be finite and positive. Regression tests cover malformed numeric types and non-finite values. Implementation/test head: `d702d148632a8e106aa06363cb69c3020215948f`; exact-head CI is pending. This is defensive input validation, not evidence of model quality or benchmark readiness.
+
+### Engineering checkpoint — 19 December 2026 (TinyLM generation inputs)
+
+The TinyLM generation boundary now also validates non-empty 2D integer input tensors, vocabulary bounds, and list/tuple stop sequences containing valid token IDs. Regression coverage was added for malformed shapes, dtypes, token IDs, and stop-sequence values. Implementation/test head: `89189d41c511504c357a802a78fda35bffc990c7`; exact-head CI pending.
