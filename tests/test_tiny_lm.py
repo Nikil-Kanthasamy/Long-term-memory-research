@@ -212,6 +212,28 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIn(question, prompt)
         self.assertNotIn("M:", prompt)
 
+    def test_generation_rejects_invalid_sampling_controls(self):
+        import math
+        import torch
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
+
+        model = TinyLanguageModel(TinyLMConfig(
+            block_size=16, d_model=16, n_heads=4, n_layers=1, dropout=0.0,
+        ))
+        prompt = torch.tensor([[1, 2, 3]])
+        for value in (-1, 1.5, True, "2"):
+            with self.subTest(max_new_tokens=value):
+                with self.assertRaisesRegex(ValueError, "max_new_tokens"):
+                    model.generate(prompt, max_new_tokens=value)
+        for value in (0, -0.1, math.nan, math.inf, True, "0.8"):
+            with self.subTest(temperature=value):
+                with self.assertRaisesRegex(ValueError, "temperature"):
+                    model.generate(prompt, temperature=value)
+        for value in (-1, 1.5, True, "4"):
+            with self.subTest(top_k=value):
+                with self.assertRaisesRegex(ValueError, "top_k"):
+                    model.generate(prompt, top_k=value)
+
     def test_transformer_forward_loss_and_generation(self):
         import torch
         from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
