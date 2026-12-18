@@ -160,6 +160,36 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                 with self.assertRaises(IncompatibleReportsError):
                     compatibility_signature(report)
 
+    def test_malformed_top_level_condition_metadata_raises_domain_error(self):
+        for value in ([], None, "conditions", {}):
+            report = make_report()
+            report["conditions"] = value
+            with self.subTest(conditions=value):
+                with self.assertRaisesRegex(IncompatibleReportsError, "conditions must be"):
+                    compatibility_signature(report)
+
+    def test_manifest_conditions_must_be_distinct_nonempty_strings(self):
+        for value in ([], ["oracle", "oracle"], ["oracle", ""], ["oracle", 2], "oracle"):
+            report = make_report()
+            report["reproducibility"]["reader_manifest"]["conditions"] = value
+            with self.subTest(conditions=value):
+                with self.assertRaisesRegex(IncompatibleReportsError, "manifest conditions"):
+                    compatibility_signature(report)
+
+    def test_coverage_source_and_split_keys_must_be_strings(self):
+        report = make_report()
+        report["conditions"]["oracle"]["by_source"] = {
+            1: {"questions": 2, "contexts": 1}
+        }
+        with self.assertRaisesRegex(IncompatibleReportsError, "per-source coverage keys"):
+            compatibility_signature(report)
+        report = make_report()
+        report["conditions"]["oracle"]["by_split"] = {
+            1: {"questions": 2, "contexts": 1}
+        }
+        with self.assertRaisesRegex(IncompatibleReportsError, "per-split coverage keys"):
+            compatibility_signature(report)
+
     def test_unsupported_scorer_metrics_are_rejected(self):
         report = make_report()
         report["reproducibility"]["scorer"]["primary_metric"] = "arbitrary_metric"
