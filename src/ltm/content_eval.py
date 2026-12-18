@@ -67,8 +67,14 @@ def load_content_cases(path):
     if not isinstance(payload, list) or not payload:
         raise ValueError("Content evaluation dataset must be a non-empty JSON list")
     for index, case in enumerate(payload):
-        if not isinstance(case, dict) or "topic" not in case or not str(case["topic"]).strip():
-            raise ValueError(f"Case {index} must be an object with a non-empty topic")
+        if (
+            not isinstance(case, dict)
+            or not isinstance(case.get("topic"), str)
+            or not case["topic"].strip()
+        ):
+            raise ValueError(
+                f"Case {index} must be an object with a non-empty string topic"
+            )
     return payload
 
 
@@ -82,8 +88,17 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     """
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         raise ValueError("top_k must be a positive integer")
-    if not cases:
-        raise ValueError("cases must not be empty")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("cases must be a non-empty list")
+    for index, case in enumerate(cases):
+        if (
+            not isinstance(case, dict)
+            or not isinstance(case.get("topic"), str)
+            or not case["topic"].strip()
+        ):
+            raise ValueError(
+                f"Case {index} must be an object with a non-empty string topic"
+            )
     output = Path(output_dir)
     # Never follow an output-root symlink during overwrite cleanup: deleting
     # owned child paths through it could recursively remove an external tree.
