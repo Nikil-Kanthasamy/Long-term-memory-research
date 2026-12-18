@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import Mock
 from pathlib import Path
 
 from src.ltm.eval import evaluate_cases, score_ranking
@@ -27,6 +28,44 @@ class RetrievalEvaluationTests(unittest.TestCase):
                     score_ranking([1], [1], k=value)
                 with self.assertRaisesRegex(ValueError, "k must be a positive integer"):
                     evaluate_cases(self.store, [], user_id="alice", mode="lexical", k=value)
+
+    def test_evaluation_rejects_malformed_cases_before_embedding_or_store_access(self):
+        embed = Mock()
+        invalid_cases = (
+            None,
+            [],
+            {"query": None},
+            {"query": "   "},
+            {"query": "valid", "user_id": 7},
+            {"query": "valid", "user_id": None},
+            {"query": "valid", "relevant_memory_ids": [True]},
+            {"query": "valid", "relevant_memory_ids": ["1"]},
+        )
+        for case in invalid_cases:
+            with self.subTest(case=case):
+                with self.assertRaises(ValueError):
+                    evaluate_cases(
+                        self.store, [case], user_id="alice", mode="semantic",
+                        embed_fn=embed,
+                    )
+        embed.assert_not_called()
+
+    def test_evaluation_rejects_invalid_user_scope_before_callbacks(self):
+        embed = Mock()
+        for user_id in (None, "", "   ", 7, False):
+            with self.subTest(user_id=user_id):
+                with self.assertRaisesRegex(ValueError, "user_id must be a non-empty string"):
+                    evaluate_cases(
+                        self.store, [], user_id=user_id, mode="semantic",
+                        embed_fn=embed,
+                    )
+        embed.assert_not_called()
+
+    def test_ranking_ids_must_be_positive_integers(self):
+        for ranked, relevant in (([True], [1]), ([1.5], [1]), ([1], ["1"]), ([1], [False])):
+            with self.subTest(ranked=ranked, relevant=relevant):
+                with self.assertRaises(ValueError):
+                    score_ranking(ranked, relevant)
 
     def test_lexical_evaluation(self):
         relevant = self.store.add_memory("alice", "Uses PyTorch for vision training")

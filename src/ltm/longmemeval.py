@@ -89,10 +89,12 @@ def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
     """Run session-level lexical or BM25 retrieval; optionally produce QA hypotheses JSONL."""
     if retrieval_mode not in {"lexical", "bm25"}:
         raise ValueError("retrieval_mode must be lexical or bm25")
-    if k < 1:
-        raise ValueError("k must be at least 1")
-    if limit is not None and limit < 1:
-        raise ValueError("limit must be at least 1 when provided")
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("k must be a positive integer")
+    if limit is not None and (
+        isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+    ):
+        raise ValueError("limit must be a positive integer when provided")
     with Path(dataset_path).open(encoding="utf-8") as handle:
         dataset = json.load(handle)
     if not isinstance(dataset, list):

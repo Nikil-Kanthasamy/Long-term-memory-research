@@ -10,6 +10,21 @@ from src.ltm.longmemeval import run_longmemeval, write_hypotheses_jsonl
 
 
 class LongMemEvalAdapterTests(unittest.TestCase):
+    def test_retrieval_cutoff_and_limit_must_be_positive_integers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "empty.json"
+            path.write_text("[]", encoding="utf-8")
+            for value in (0, -1, 1.5, True, "5", None):
+                with self.subTest(k=value):
+                    with self.assertRaisesRegex(ValueError, "k must be a positive integer"):
+                        run_longmemeval(path, k=value)
+            for value in (0, -1, 1.5, True, "5"):
+                with self.subTest(limit=value):
+                    with self.assertRaisesRegex(
+                        ValueError, "limit must be a positive integer"
+                    ):
+                        run_longmemeval(path, limit=value)
+
     def test_hypothesis_jsonl_writer_refuses_overwrite_without_explicit_permission(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "predictions.jsonl"
