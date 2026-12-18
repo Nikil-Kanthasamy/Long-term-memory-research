@@ -2,7 +2,14 @@
 import json
 from pathlib import Path
 
+
+def _validate_k(k):
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("k must be a positive integer")
+
+
 def score_ranking(ranked_ids, relevant_ids, k=5):
+    _validate_k(k)
     relevant = set(relevant_ids)
     if not relevant:
         return {
@@ -24,6 +31,7 @@ def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None,
                    embedding_model="legacy-unspecified"):
     if mode not in {"lexical", "semantic", "hybrid"}:
         raise ValueError("mode must be lexical, semantic, or hybrid")
+    _validate_k(k)
     rows = []
     for case in cases:
         query = str(case["query"])
