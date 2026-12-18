@@ -274,6 +274,30 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     reader.validate_checkpoint_rows(prepared, [changed], ("oracle",))
 
+    def test_checkpoint_validation_rejects_malformed_identity_field_types(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "chunks": ["Paris is in France."],
+            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+        }]
+        base = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 4, "question_index": 0, "qa_pair_id": "q-4",
+            "condition": "oracle", "prediction": "Answer: Paris",
+        }
+        malformed = (
+            ("split", []), ("source", {}), ("condition", []),
+            ("context_index", True), ("context_index", []),
+            ("question_index", False), ("question_index", {}),
+            ("qa_pair_id", []), ("qa_pair_id", True), ("qa_pair_id", "  "),
+        )
+        for field, value in malformed:
+            with self.subTest(field=field, value=value):
+                with self.assertRaisesRegex(ValueError, field):
+                    reader.validate_checkpoint_rows(
+                        prepared, [{**base, field: value}], ("oracle",)
+                    )
+
     def test_checkpoint_validation_rejects_empty_prediction_and_invalid_token_estimate(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
