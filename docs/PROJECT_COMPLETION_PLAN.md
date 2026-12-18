@@ -828,3 +828,6 @@ Latest follow-up (19 Dec 2026): `scripts/run_memoryagentbench_reader.py` now str
 
 
 Latest engineering checkpoint (19 Dec 2026): exact-head CI for `b1e57e1768899eb76c2b527ee2ebabc6574253b6` passed on Python 3.11/3.12/3.13 (695 tests per version; 71 optional-dependency skips), plus the CPU-PyTorch runtime workflow (92 tests). The MemoryAgentBench BM25 helper now rejects invalid `top_k` types and values. Human evaluation, dataset-rights/legal review, deployment security/privacy review, independent review, and owner/governance approvals remain release gates.
+
+
+Latest follow-up (19 Dec 2026): `create_content()` and `run_content_evaluation()` now require a positive-integer `top_k`, rejecting booleans and malformed values before external callbacks or filesystem output. Regression tests cover invalid values and no-side-effect behavior. Exact-head CI is pending.
