@@ -66,6 +66,9 @@ def build_turn_cases(dataset):
         ):
             raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string or integer")
         qid = str(raw_qid).strip()
+        question_type = item.get("question_type", "unknown")
+        if not isinstance(question_type, str) or not question_type.strip() or question_type != question_type.strip():
+            raise ValueError(f"dataset row {row_number}: question_type must be trimmed, non-empty text")
         if qid in seen_question_ids:
             raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
         seen_question_ids.add(qid)
@@ -205,7 +208,7 @@ def build_turn_cases(dataset):
             "id": qid,
             "question": question,
             "question_date": question_date.strip(),
-            "question_type": str(item.get("question_type", "unknown")),
+            "question_type": question_type,
             "gold_turn_count": gold_count,
             "turns": turns,
         })
