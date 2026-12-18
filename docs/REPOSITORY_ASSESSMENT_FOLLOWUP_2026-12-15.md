@@ -682,3 +682,10 @@ Implementation commit: `975d2fffb3d524b31aa3700ae63dfd120734c2b3`; test commit: 
 A final metric-validity review found that lexical answer-alias coverage used raw substring containment after normalization. This could count a short alias (for example, `ann`) inside a longer unrelated token (`annual`) as evidence. Coverage now requires a complete normalized token sequence, with regression tests for false-positive substring cases and valid single-/multi-token matches. This tightens the existing literal lexical diagnostic; it does not turn it into semantic evidence recall or answer accuracy.
 
 Implementation: `51105c4117a409dad44242b105139ab737fd681f`; tests: `d89ae64ada10c6cc4934ecd272bdccb95b0f3fc3`. Exact-head CI pending.
+
+
+### MemoryAgentBench annotation agreement API collection validation — 19 Dec 2026
+
+The direct `analyze_agreement()` API now validates that prepared rows and both independent annotation collections are lists or tuples before iterating. Invalid `None`/mapping inputs raise targeted `ValueError`s instead of incidental iteration/type failures. Regression tests cover all three collection arguments. CLI JSONL behavior and agreement calculations are unchanged.
+
+Implementation: `4c2097383cba6814d6f73acf60fde7d013ec0bdd`; tests: `61cac576cab0692f459ba8c58ab014adaa8c8ca9`. Exact-head CI pending.
