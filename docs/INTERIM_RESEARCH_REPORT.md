@@ -159,3 +159,6 @@ The comparison-report compatibility validator now checks condition metadata cont
 ### CI verification addendum — report-comparison validation
 
 The implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed push unit tests ([50364896799](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364896799)) and PR unit tests ([50364902586](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902586)) on Python 3.11, 3.12 and 3.13. The optional TinyLM CPU/PyTorch runtime ([50364902638](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364902638)) also passed. This is regression-test evidence only and does not change the research conclusions or experimental status.
+
+
+Engineering validation update — 19 December 2026: the MemoryAgentBench BM25 ranking helper now enforces a positive-integer cutoff, with regression tests. Exact implementation/test head `17e4497c5f5bbbd286cb133467e08a96e41e4c15` and subsequent documentation checkpoint `b1e57e1768899eb76c2b527ee2ebabc6574253b6` passed standard CI on Python 3.11/3.12/3.13 (695 tests per version; 71 optional-dependency skips) and the CPU-PyTorch runtime suite (92 tests). This is software validation only; no new benchmark outcomes or human-evaluation claims are implied.
