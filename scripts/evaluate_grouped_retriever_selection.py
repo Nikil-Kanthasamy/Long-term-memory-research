@@ -101,7 +101,16 @@ def evaluate(path, dataset, folds=5):
     if len(groups) < folds:
         raise ValueError(f"{dataset}: need at least {folds} independent groups")
 
-    assignment = {g: fold_for(g, folds) for g in groups}
+    # Hash-sort the complete group set, then distribute round-robin. A
+    # per-group hash modulo can leave a fold empty even when there are enough
+    # independent groups, making otherwise valid CV artifacts unusable.
+    ordered_groups = sorted(
+        groups,
+        key=lambda group: hashlib.sha256(group.encode("utf-8")).hexdigest(),
+    )
+    assignment = {
+        group: index % folds for index, group in enumerate(ordered_groups)
+    }
     out_of_fold = {}
     decisions = []
     for fold in range(folds):
