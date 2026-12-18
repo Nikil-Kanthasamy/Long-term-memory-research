@@ -7,6 +7,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from evaluate_memoryagentbench_evidence import (
     PINNED_DATASET_REVISION, validate_annotations, score_evidence, main,
+    validate_dataset_revision,
 )
 
 
@@ -67,6 +68,19 @@ class EvidenceAnnotationTests(unittest.TestCase):
         annotation["context_index"] = 9
         with self.assertRaisesRegex(ValueError, "does not match"):
             validate_annotations(prepared, [annotation])
+
+    def test_dataset_revision_must_match_prepared_manifest(self):
+        manifest = {"dataset_revision": PINNED_DATASET_REVISION}
+        self.assertEqual(
+            validate_dataset_revision(manifest, PINNED_DATASET_REVISION),
+            PINNED_DATASET_REVISION,
+        )
+        with self.assertRaisesRegex(ValueError, "does not match prepared dataset manifest"):
+            validate_dataset_revision(manifest, "another-revision")
+        for invalid in ("", " padded ", None, True):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "trimmed, non-empty string"):
+                    validate_dataset_revision(manifest, invalid)
 
     def test_rejects_wrong_dataset_revision(self):
         prepared, annotation = fixture()
