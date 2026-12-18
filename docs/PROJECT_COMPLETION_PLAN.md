@@ -843,3 +843,6 @@ Latest verified checkpoint (19 Dec 2026): exact head `37be991841cb262d9085216754
 
 
 Latest follow-up (19 Dec 2026): content-rating validation now rejects non-object JSONL manifest rows with a deliberate `ValueError`, with regression tests. Exact-head CI pending.
+
+
+Latest verified checkpoint (19 Dec 2026): exact head `7d3535ffd29f6ac1c1f787c812b5d947a69668d1` passed push and PR matrices on Python 3.11/3.12/3.13 (699 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 tests). Content-rating validation rejects non-object JSONL rows. A fixture-only failure was corrected and the complete matrix rerun successfully. Research/release gates remain open.
