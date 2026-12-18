@@ -193,6 +193,22 @@ class ContentCreationTests(unittest.TestCase):
         self.assertEqual(revise_content("Original draft", "Make it shorter", generator=generator), "Revised draft")
         self.assertIn("Make it shorter", generator.call_args.args[0])
 
+    def test_revision_rejects_non_string_inputs_before_generation(self):
+        generator = Mock(side_effect=AssertionError("generation must not run"))
+        for text, instructions in ((None, "revise"), ("draft", None), (1, "revise"), ("draft", [])):
+            with self.subTest(text=text, instructions=instructions):
+                with self.assertRaises(ValueError):
+                    revise_content(text, instructions, generator=generator)
+        generator.assert_not_called()
+
+    def test_editorial_review_rejects_non_string_input_before_generation(self):
+        generator = Mock(side_effect=AssertionError("generation must not run"))
+        for text in (None, 1, [], {}):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(ValueError, "non-empty string"):
+                    editorial_review(text, generator=generator)
+        generator.assert_not_called()
+
     def test_editorial_review_validates_schema(self):
         valid = {"clarity":"good", "structure":"clear", "audience_fit":"strong", "tone_consistency":"consistent",
                  "factual_risk":"check claims", "improvements":["Add an example"]}
