@@ -791,3 +791,17 @@ After correcting a test-fixture newline escaping error (the production validator
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50368223349 — passed; 92 tests across six focused suites.
 
 The new manifest-row tests cover JSON arrays, null, strings, and numbers. The failure in the preceding run was isolated to the test fixture writing a literal backslash-n; the corrected fixture writes a real JSONL line ending. No research or human-evaluation claims are implied.
+
+
+### Content-creation and editing API input validation — 19 Dec 2026
+
+The content-generation API now rejects non-string/empty topics and unsupported content formats before memory retrieval. The prompt builder independently validates topic and format types. The revision and editorial-review APIs now reject non-string or empty draft/instruction inputs before calling the generator, rather than relying on coercion and then failing later on string methods. Regression tests verify invalid inputs do not invoke retrieval or generation callbacks.
+
+### Exact-head verification — content API validation
+
+The content topic, format, revision, and editorial-review input checks passed exact-head CI at `26151760ef3b572cd655a12f3bc199a3bbba46e9`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369684223 — Python 3.11, 3.12, and 3.13 passed; 704 tests per version, 71 optional PyTorch-dependent skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691077 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50369691031 — passed; 92 tests across six focused suites.
+
+These checks establish software regression coverage only. They do not establish content quality, human-evaluation outcomes, benchmark performance, or release readiness.
