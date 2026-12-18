@@ -58,10 +58,29 @@ def download_dataset_file(variant, output_dir, downloader=None):
     if os.name == "posix":
         os.chmod(temporary_directory, 0o700)
     temporary = temporary_directory / "payload"
+    temporary_name = "payload"
     flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(temporary, flags, 0o600 if os.name == "posix" else 0o666)
+    directory_descriptor = None
+    descriptor = None
     published_destination_identity = None
     try:
+        if os.name == "posix":
+            directory_descriptor = os.open(
+                temporary_directory,
+                os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+            )
+            directory_metadata = os.fstat(directory_descriptor)
+            if (
+                not stat.S_ISDIR(directory_metadata.st_mode)
+                or directory_metadata.st_uid != os.getuid()
+                or stat.S_IMODE(directory_metadata.st_mode) & 0o077
+            ):
+                raise PermissionError("temporary download directory must be private and owner-controlled")
+            descriptor = os.open(
+                temporary_name, flags, 0o600, dir_fd=directory_descriptor
+            )
+        else:
+            descriptor = os.open(temporary, flags, 0o666)
         with os.fdopen(os.dup(descriptor), "wb") as handle:
             (downloader or _download_to_handle)(url, handle)
             handle.flush()
@@ -89,7 +108,12 @@ def download_dataset_file(variant, output_dir, downloader=None):
         os.fsync(descriptor)
         digest = digest_builder.hexdigest()
 
-        path_metadata = os.stat(temporary, follow_symlinks=False)
+        if directory_descriptor is not None:
+            path_metadata = os.stat(
+                temporary_name, dir_fd=directory_descriptor, follow_symlinks=False
+            )
+        else:
+            path_metadata = os.stat(temporary, follow_symlinks=False)
         if (
             not stat.S_ISREG(path_metadata.st_mode)
             or path_metadata.st_dev != metadata.st_dev
@@ -100,7 +124,13 @@ def download_dataset_file(variant, output_dir, downloader=None):
 
         # The source resides in a private directory; hard-link publication is
         # atomic and refuses a destination created after the initial check.
-        os.link(temporary, destination, follow_symlinks=False)
+        if directory_descriptor is not None:
+            os.link(
+                temporary_name, destination, src_dir_fd=directory_descriptor,
+                follow_symlinks=False,
+            )
+        else:
+            os.link(temporary, destination, follow_symlinks=False)
         published_destination_identity = (metadata.st_dev, metadata.st_ino)
         manifest = {
             "schema_version": 1,
@@ -125,8 +155,16 @@ def download_dataset_file(variant, output_dir, downloader=None):
                 pass
         raise
     finally:
-        os.close(descriptor)
-        temporary.unlink(missing_ok=True)
+        if descriptor is not None:
+            os.close(descriptor)
+        if directory_descriptor is not None:
+            try:
+                os.unlink(temporary_name, dir_fd=directory_descriptor)
+            except OSError:
+                pass
+            os.close(directory_descriptor)
+        else:
+            temporary.unlink(missing_ok=True)
         try:
             temporary_directory.rmdir()
         except OSError:
