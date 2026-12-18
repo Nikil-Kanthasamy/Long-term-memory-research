@@ -761,3 +761,8 @@ The strict positive-integer `top_k` checks in `create_content()` and `run_conten
 - CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367128568 — passed; 92 tests across six focused suites.
 
 This verifies the software change only; it does not establish content-quality outcomes or human-evaluation evidence.
+
+
+### Content-evaluation case schema validation — 19 Dec 2026
+
+The JSON case loader and direct `run_content_evaluation()` API now require a non-empty list of objects whose `topic` is a non-empty string. Previously, numeric/null topics could pass the loader's `str()` check and fail later, while direct callers could pass malformed top-level case collections and trigger incidental exceptions after output setup. New tests cover malformed collection shapes and topics and verify rejection occurs before retrieval, generation, or output creation.
