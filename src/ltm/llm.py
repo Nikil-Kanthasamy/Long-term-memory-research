@@ -33,6 +33,10 @@ def _post(url, payload, api_key):
 
 def generate(prompt, system="You are a careful, concise assistant.", max_output_tokens=1200, temperature=0.3):
     """Generate text; callers may set a task-appropriate output token budget."""
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt must be a non-empty string")
+    if not isinstance(system, str) or not system.strip():
+        raise ValueError("system instruction must be a non-empty string")
     if not isinstance(max_output_tokens, int) or isinstance(max_output_tokens, bool) or max_output_tokens < 1:
         raise ValueError("max_output_tokens must be a positive integer")
     if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
