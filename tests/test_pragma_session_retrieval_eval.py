@@ -117,6 +117,48 @@ class PragmaSessionRetrievalTests(unittest.TestCase):
         self.assertEqual(cases, [])
         self.assertEqual(summary["excluded_by_reason"]["future_evidence"], 1)
 
+
+    def test_rejects_malformed_user_and_session_records(self):
+        malformed_users = [
+            {**self.histories()[0], "user_id": {"not": "a string"}},
+            {**self.histories()[0], "user_id": " user-a"},
+            {**self.histories()[0], "session_types": ["event", None, "trajectory"]},
+            {**self.histories()[0], "sessions": [
+                [{"role": "user", "content": "valid"}],
+                [None],
+                [{"role": "user", "content": "later"}],
+            ]},
+            {**self.histories()[0], "sessions": [
+                [{"role": "user", "content": "valid"}],
+                [{"role": "user", "content": 7}],
+                [{"role": "user", "content": "later"}],
+            ]},
+            {**self.histories()[0], "sessions": [
+                [{"role": "user", "content": "valid"}],
+                [{"role": [], "content": "malformed"}],
+                [{"role": "user", "content": "later"}],
+            ]},
+        ]
+        for user in malformed_users:
+            with self.subTest(user=user):
+                with self.assertRaises(ValueError):
+                    build_pragma_cases([user], self.metadata())
+
+    def test_non_string_metadata_user_ids_are_not_coerced(self):
+        metadata = [{
+            "user_id": ["user-a"], "query_type": "type1",
+            "query": "What did I do?", "query_timestamp": "2025-05-04T00:00:00",
+            "evidence_session_index": [0],
+        }]
+        cases, summary = build_pragma_cases(self.histories(), metadata)
+        self.assertEqual(cases, [])
+        self.assertEqual(summary["excluded_by_reason"]["unknown_user"], 1)
+
+    def test_rejects_malformed_query_type(self):
+        metadata = [dict(self.metadata()[0], query_type=[])]
+        with self.assertRaisesRegex(ValueError, "query_type"):
+            build_pragma_cases(self.histories(), metadata)
+
     def test_paired_bootstrap_rejects_mismatched_or_malformed_arms(self):
         valid = {"per_question": [{
             "question_id": "user-a:type1",
