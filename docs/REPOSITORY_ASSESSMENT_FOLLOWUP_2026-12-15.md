@@ -707,3 +707,12 @@ Implementation: `cef9f048e3f4ef3bf2c31fbfc542b0c1dbb937a2`; tests: `89189d41c511
 The shared offline retrieval-evaluation API now rejects non-positive, boolean, fractional, and string `k` cutoffs before scoring or iterating cases. Previously, direct `score_ranking()` calls could silently apply Python's negative slicing semantics and produce misleading metrics; empty `evaluate_cases()` inputs could also bypass the store-level limit check. Regression tests cover both APIs and invalid values.
 
 Implementation: `61929cab9438f0c99a1caaf404e5d9581c2bff35`; tests: `91f423528862b5e0d778968a4d4083dd66c0d3cc`. Exact-head CI pending.
+
+### Exact-head verification — TinyLM generation and retrieval evaluator follow-up
+
+The combined implementation/test head `e9c7c5f4039467791b6696b9cc29ee20c369d9b7` passed all exact-head workflows:
+- Push unit tests: [run 50364110796](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364110796), Python 3.11/3.12/3.13.
+- PR unit tests: [run 50364114579](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114579), Python 3.11/3.12/3.13.
+- Optional TinyLM CPU/PyTorch runtime: [run 50364114588](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50364114588), passed.
+
+The unit-test jobs and optional runtime all completed successfully. The next documentation-only checkpoint, if any, requires its own exact-head check. No benchmark generation or full training was run.
