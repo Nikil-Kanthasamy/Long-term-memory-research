@@ -48,6 +48,29 @@ class LongMemEvalRetrievalTests(unittest.TestCase):
         self.assertEqual(cases, [])
         self.assertEqual(summary["skipped_by_reason"]["evidence_not_in_haystack"], 1)
 
+
+    def test_rejects_malformed_non_evidence_turn_content_and_roles(self):
+        base = {
+            "question_id": "q1", "question": "Where did I move?",
+            "question_date": "2024/03/01", "haystack_dates": ["2024/01/01"],
+            "answer_session_ids": ["s1"], "haystack_session_ids": ["s1"],
+            "haystack_sessions": [[{"role": "user", "content": "ordinary history", "has_answer": False}]],
+        }
+        malformed_content = {
+            **base, "haystack_sessions": [[{
+                "role": "user", "content": None, "has_answer": False,
+            }]],
+        }
+        with self.assertRaisesRegex(ValueError, "content must be non-empty text"):
+            build_retrieval_cases([malformed_content])
+        malformed_role = {
+            **base, "haystack_sessions": [[{
+                "role": [], "content": "ordinary history", "has_answer": False,
+            }]],
+        }
+        with self.assertRaisesRegex(ValueError, "role must be trimmed, non-empty text"):
+            build_retrieval_cases([malformed_role])
+
     def test_rejects_blank_and_duplicate_question_ids(self):
         valid = {
             "question_id": "q1", "question": "Where did I move?",
