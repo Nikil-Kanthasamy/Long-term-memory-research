@@ -766,3 +766,13 @@ This verifies the software change only; it does not establish content-quality ou
 ### Content-evaluation case schema validation — 19 Dec 2026
 
 The JSON case loader and direct `run_content_evaluation()` API now require a non-empty list of objects whose `topic` is a non-empty string. Previously, numeric/null topics could pass the loader's `str()` check and fail later, while direct callers could pass malformed top-level case collections and trigger incidental exceptions after output setup. New tests cover malformed collection shapes and topics and verify rejection occurs before retrieval, generation, or output creation.
+
+
+### Exact-head verification — content-evaluation case schema validation
+
+Strict case validation in the JSON loader and direct evaluation API passed exact-head CI at `37be991841cb262d9085216754acb20e9302831e`:
+- Push CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367588702 — Python 3.11, 3.12, and 3.13 passed; 698 tests per version, 71 optional-dependency skips.
+- PR CI: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367597230 — all three Python versions passed; same counts.
+- CPU-PyTorch runtime: https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50367597358 — passed; 92 tests across six focused suites.
+
+The same exact head also contains the earlier content retrieval-cutoff fix, which passed in these runs. These results establish software regression coverage only, not human evaluation or content-quality improvement.
