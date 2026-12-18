@@ -80,8 +80,8 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     Draft filenames contain only blind IDs. Keep manifest.jsonl private: it maps
     blind IDs to experimental conditions and memory provenance.
     """
-    if top_k < 1:
-        raise ValueError("top_k must be at least 1")
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
     if not cases:
         raise ValueError("cases must not be empty")
     output = Path(output_dir)
