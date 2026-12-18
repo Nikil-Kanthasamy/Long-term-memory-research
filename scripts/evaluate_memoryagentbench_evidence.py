@@ -68,6 +68,16 @@ def verify_prepared_manifest(prepared_path):
     return manifest
 
 
+def validate_dataset_revision(manifest, dataset_revision):
+    """Require the selected annotation revision to match prepared-data provenance."""
+    if (not isinstance(dataset_revision, str) or not dataset_revision.strip()
+            or dataset_revision != dataset_revision.strip()):
+        raise ValueError("dataset_revision must be a trimmed, non-empty string")
+    if not isinstance(manifest, dict) or manifest.get("dataset_revision") != dataset_revision:
+        raise ValueError("dataset_revision does not match prepared dataset manifest")
+    return dataset_revision
+
+
 def _prepared_manifest_counts(prepared_rows):
     """Compatibility wrapper for the shared prepared-artifact validator."""
     return count_prepared_contexts_and_questions(prepared_rows)
@@ -137,6 +147,7 @@ def build_prepared_index(prepared_rows):
 
 def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DATASET_REVISION):
     """Validate annotation identities, statuses, evidence sets, and exact offsets."""
+    validate_dataset_revision({"dataset_revision": dataset_revision}, dataset_revision)
     prepared = build_prepared_index(prepared_rows)
     seen = set()
     for annotation in annotations:
@@ -431,6 +442,7 @@ def main():
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
     prepared_manifest = verify_prepared_manifest(args.prepared)
+    validate_dataset_revision(prepared_manifest, args.dataset_revision)
     prepared = read_jsonl(args.prepared)
     context_count, question_count = _prepared_manifest_counts(prepared)
     for field, value in (
