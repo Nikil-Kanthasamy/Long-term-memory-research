@@ -157,6 +157,8 @@ def analyze_agreement(
     allow_partial_coverage=False,
 ):
     """Validate independent annotations and report coverage against all prepared questions."""
+    if not isinstance(allow_partial_coverage, bool):
+        raise ValueError("allow_partial_coverage must be a boolean")
     annotator_a, guideline_a = _reviewer_metadata(annotator_a_rows, "annotator A")
     annotator_b, guideline_b = _reviewer_metadata(annotator_b_rows, "annotator B")
     if annotator_a == annotator_b:
@@ -310,7 +312,9 @@ def main():
     annotations_a = read_jsonl(args.annotator_a)
     annotations_b = read_jsonl(args.annotator_b)
     report = analyze_agreement(
-        prepared, annotations_a, annotations_b, dataset_revision=args.dataset_revision
+        prepared, annotations_a, annotations_b,
+        dataset_revision=args.dataset_revision,
+        allow_partial_coverage=args.allow_partial_coverage,
     )
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
