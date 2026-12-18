@@ -117,6 +117,47 @@ class PragmaSessionRetrievalTests(unittest.TestCase):
         self.assertEqual(cases, [])
         self.assertEqual(summary["excluded_by_reason"]["future_evidence"], 1)
 
+    def test_paired_bootstrap_rejects_mismatched_or_malformed_arms(self):
+        valid = {"per_question": [{
+            "question_id": "user-a:type1",
+            "recall_at_5": 0.5, "hit_at_5": 0.5, "mrr": 0.5,
+            "recall_at_10": 0.75, "hit_at_10": 1.0,
+        }]}
+        mismatch = {"per_question": [{
+            **valid["per_question"][0], "question_id": "user-b:type1",
+        }]}
+        with self.assertRaisesRegex(ValueError, "question IDs do not match"):
+            paired_user_bootstrap(valid, mismatch, resamples=100)
+        malformed = {"per_question": [None]}
+        with self.assertRaisesRegex(ValueError, "row 0 must be a JSON object"):
+            paired_user_bootstrap(malformed, malformed, resamples=100)
+        duplicate = {"per_question": [valid["per_question"][0], valid["per_question"][0]]}
+        with self.assertRaisesRegex(ValueError, "duplicate question_id"):
+            paired_user_bootstrap(duplicate, duplicate, resamples=100)
+
+    def test_paired_bootstrap_rejects_invalid_statistics(self):
+        valid_row = {
+            "question_id": "user-a:type1",
+            "recall_at_5": 0.5, "hit_at_5": 0.5, "mrr": 0.5,
+            "recall_at_10": 0.75, "hit_at_10": 1.0,
+        }
+        for kwargs, message in (
+            ({"seed": True}, "seed must be an integer"),
+            ({"resamples": 99}, "at least 100"),
+            ({"resamples": True}, "at least 100"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(ValueError, message):
+                    paired_user_bootstrap(
+                        {"per_question": [valid_row]},
+                        {"per_question": [valid_row]}, **kwargs
+                    )
+        invalid = {**valid_row, "recall_at_5": 0.9}
+        with self.assertRaisesRegex(ValueError, "cannot exceed recall_at_10"):
+            paired_user_bootstrap(
+                {"per_question": [invalid]}, {"per_question": [invalid]}
+            )
+
     def test_frozen_ablation_and_user_cluster_bootstrap(self):
         cases, _ = build_pragma_cases(self.histories(), self.metadata())
         baseline = evaluate_turn_retrieval(cases, rank_bm25)
