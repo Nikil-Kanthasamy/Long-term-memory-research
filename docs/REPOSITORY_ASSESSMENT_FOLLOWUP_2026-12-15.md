@@ -668,3 +668,10 @@ Implementation commits: `12198c4aa8f5a2f1865b7c4d92425b0db7091f1e` and `a5108110
 The public evidence-scoring API iterated caller-supplied prepared rows, annotations, and rankings without first validating their collection shapes. Passing `None` or a mapping could therefore raise incidental `TypeError` or be interpreted as an iterable of unintended records. The scorer now requires each top-level collection to be a list or tuple and raises a targeted `ValueError` before validation/scoring. Regression tests cover all three inputs and a mapping supplied as rankings. This does not change scoring semantics for valid inputs.
 
 Implementation commit: `ae7b52423120a0a21a02cec9ecc60051550f050c`; test commit: `728132e45cb031b16728a2de146c6d44485ed8fb`. Exact-head CI pending.
+
+
+### Grouped retriever cross-validation fold balance — 18 Dec 2026
+
+A deterministic-fold review found that assigning each group independently by SHA-256 modulo the fold count can collide: even with at least as many groups as folds, one or more folds may be empty and evaluation aborts. The evaluator now sorts the complete set of group IDs by SHA-256 digest and distributes them round-robin, preserving deterministic group separation while guaranteeing non-empty folds whenever `groups >= folds`. Regression coverage uses three known group IDs that previously collided into only two folds. This changes only fold assignment, not training-only arm selection or held-out scoring.
+
+Implementation commit: `975d2fffb3d524b31aa3700ae63dfd120734c2b3`; test commit: `0067b57dcf02656d5e0dea0549f550c67c6c5c94`. Exact-head CI pending.
