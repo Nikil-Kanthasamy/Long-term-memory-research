@@ -577,3 +577,10 @@ Implementation/test head: `c91e2f1089202212dd40b734fad770010f816f2d`. CI validat
 - No benchmark dataset was downloaded and no provider-backed generation was run.
 
 - The first test run exposed a test-harness argument-routing error for the invalid `split` case (the test passed the split both positionally and by keyword); production validation behaved as intended. The test now supplies the invalid split positionally and uses unique artifact paths. Corrected test commit: `c86b68e96ad597e12bca79aa7b67e45353dda4e4`; rerun CI is pending.
+
+
+### MemoryAgentBench lexical-coverage input validation — 18 Dec 2026
+
+The aggregate lexical-coverage evaluator now validates prepared input row objects, trimmed source identifiers, non-empty string chunk lists, QA-pair list/object shapes, and nested answer-alias structures before ranking. It also rejects malformed or duplicate top-K cutoffs. This replaces incidental attribute/type failures and prevents malformed alias values from being silently ignored. Regression tests cover malformed contexts, QA rows, aliases, chunks, and cutoffs.
+
+Implementation commit: `a8d08cdcce872593db0cb38fe0c522aff9b7753d`; regression-test commit: `a646fc76639bcdf0a6288d100a79b7b5c239aef4`. Exact-head CI has not yet been confirmed. No benchmark generation or provider calls were run.
