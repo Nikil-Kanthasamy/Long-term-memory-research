@@ -10,6 +10,35 @@ from pathlib import Path
 from src.ltm.store import MemoryStore, cosine
 
 class MemoryStoreTests(unittest.TestCase):
+    def test_user_scoped_operations_reject_blank_and_non_string_ids(self):
+        operations = (
+            lambda value: self.store.add_turn(value, "A turn"),
+            lambda value: self.store.add_memory(value, "A fact"),
+            lambda value: self.store.add_memories_batch(value, []),
+            lambda value: self.store.active_memories(value),
+            lambda value: self.store.all_memories(value),
+            lambda value: self.store.memory_history(value, 1),
+            lambda value: self.store.delete_memory(value, 1),
+            lambda value: self.store.delete_turn(value, 1),
+            lambda value: self.store.delete_user_data(value),
+            lambda value: self.store.search_turns(value, "query"),
+            lambda value: self.store.search(value, "query"),
+        )
+        for operation_index, operation in enumerate(operations):
+            for value in (None, 1, [], "", "   "):
+                with self.subTest(operation=operation_index, user_id=value):
+                    with self.assertRaisesRegex(ValueError, "user_id must be a non-empty string"):
+                        operation(value)
+
+    def test_add_turn_rejects_non_text_or_empty_turns(self):
+        for value in (None, 1, [], {}, "", "   "):
+            with self.subTest(text=value):
+                with self.assertRaisesRegex(ValueError, "turn text must be a non-empty string"):
+                    self.store.add_turn("alice", value)
+        with self.store.connect() as db:
+            count = db.execute("SELECT COUNT(*) FROM turns").fetchone()[0]
+        self.assertEqual(count, 0)
+
     def test_live_database_file_is_owner_only_on_posix(self):
         if os.name != "posix":
             self.skipTest("POSIX file permissions are unavailable")
