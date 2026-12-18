@@ -180,6 +180,20 @@ class TinyLanguageModel(nn.Module):
             raise ValueError("temperature must be finite and positive")
         if type(top_k) is not int or top_k < 0:
             raise ValueError("top_k must be a non-negative integer")
+        if (
+            not torch.is_tensor(input_ids) or input_ids.ndim != 2
+            or input_ids.size(0) < 1 or input_ids.size(1) < 1
+            or input_ids.dtype not in (torch.int32, torch.int64)
+        ):
+            raise ValueError("input_ids must be a non-empty 2D integer tensor")
+        if torch.any(input_ids < 0) or torch.any(input_ids >= self.config.vocab_size):
+            raise ValueError("input_ids contain token IDs outside the configured vocabulary")
+        if stop_sequence_ids is not None:
+            if not isinstance(stop_sequence_ids, (list, tuple)) or any(
+                type(token) is not int or token < 0 or token >= self.config.vocab_size
+                for token in stop_sequence_ids
+            ):
+                raise ValueError("stop_sequence_ids must be a list or tuple of valid token IDs")
         self.eval()
         for _ in range(max_new_tokens):
             context = input_ids[:, -self.config.block_size:]
