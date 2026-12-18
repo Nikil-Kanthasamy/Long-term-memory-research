@@ -162,3 +162,6 @@ The implementation/test head `f05a95bcfdb514df3ee77368508568c5ad6b9f6a` passed p
 
 
 Engineering validation update — 19 December 2026: the MemoryAgentBench BM25 ranking helper now enforces a positive-integer cutoff, with regression tests. Exact implementation/test head `17e4497c5f5bbbd286cb133467e08a96e41e4c15` and subsequent documentation checkpoint `b1e57e1768899eb76c2b527ee2ebabc6574253b6` passed standard CI on Python 3.11/3.12/3.13 (695 tests per version; 71 optional-dependency skips) and the CPU-PyTorch runtime suite (92 tests). This is software validation only; no new benchmark outcomes or human-evaluation claims are implied.
+
+
+Engineering validation update — 19 December 2026: content-generation and blinded content-evaluation APIs now enforce positive-integer retrieval cutoffs and reject invalid values without invoking callbacks or creating output artifacts. Exact-head `f6fde74eed169b088097259477022f076f9b7a03` passed push and PR Python 3.11/3.12/3.13 suites (697 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime tests (92 focused tests). This is software validation only and does not represent human-rating or benchmark-result evidence.
