@@ -41,6 +41,19 @@ class ByteBPETokenizerValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ByteBPETokenizer.from_dict(payload)
 
+    def test_decode_handles_deep_valid_merge_chains_without_recursion(self):
+        merges = [(0, 1)]
+        merges.extend((256 + index - 1, 1) for index in range(1, 1500))
+        tokenizer = ByteBPETokenizer(merges)
+        self.assertEqual(tokenizer.decode([tokenizer.vocab_size - 1]), "\x00" + "\x01" * 1500)
+
+    def test_decode_rejects_invalid_token_ids(self):
+        tokenizer = ByteBPETokenizer()
+        for token_ids in ([True], [1.0], [-1], [256], ["1"]):
+            with self.subTest(token_ids=token_ids):
+                with self.assertRaises(ValueError):
+                    tokenizer.decode(token_ids)
+
 
 if __name__ == "__main__":
     unittest.main()
