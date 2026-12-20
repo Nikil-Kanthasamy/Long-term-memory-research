@@ -1278,7 +1278,7 @@ def load_prepared_manifest(prepared_path):
                 f"prepared dataset manifest chunking provenance {field} is invalid"
             )
     nltk_version = chunking["nltk_version"]
-    version_match = re.match(r"^(\\d+)\\.(\\d+)\\.(\\d+)(?:[.+-].*)?$", nltk_version)
+    version_match = re.match(r"^(\d+)\.(\d+)\.(\d+)(?:[.+-].*)?$", nltk_version)
     if not version_match or tuple(map(int, version_match.groups())) < (3, 10, 3) or int(version_match.group(1)) != 3:
         raise ValueError(
             "prepared dataset manifest chunking provenance nltk_version is unsupported"
