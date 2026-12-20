@@ -223,6 +223,24 @@ class ContentCreationTests(unittest.TestCase):
                  "factual_risk":"check claims", "improvements":["Add an example"]}
         self.assertEqual(editorial_review("A draft", generator=Mock(return_value=json.dumps(valid))), valid)
 
+
+    def test_cli_content_create_passes_explicit_overwrite_flag(self):
+        output = StringIO()
+        generated = {"content": "Draft text", "content_type": "blog", "topic": "Topic", "memory_count": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            destination = str(Path(directory) / "draft.md")
+            with (
+                patch("sys.argv", ["ltm", "content", "create", "--user", "alice",
+                                   "--topic", "Topic", "--output", destination, "--overwrite"]),
+                patch("src.ltm.cli.MemoryStore"),
+                patch("src.ltm.content.create_content", return_value=generated),
+                patch("src.ltm.content.write_content", return_value=destination) as writer,
+            ):
+                with redirect_stdout(output):
+                    main()
+            writer.assert_called_once_with("Draft text", destination, overwrite=True)
+            self.assertIn("Saved content to", output.getvalue())
+
     def test_editorial_review_labels_invalid_schema_and_json(self):
         invalid = (
             '{"clarity": 4, "improvements": "none"}',
