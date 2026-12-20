@@ -87,12 +87,13 @@ def _official_tokenizer():
         raise SystemExit(
             "Install optional chunking dependencies: pip install nltk tiktoken"
         ) from exc
-    nltk.download("punkt", quiet=True)
-    # Newer NLTK releases split the punkt tables into a separate package.
+    # NLTK >=3.9 uses the plain-text punkt_tab resource. Do not download
+    # the legacy punkt pickle: it is unused by this supported version range.
     try:
         nltk.data.find("tokenizers/punkt_tab")
     except LookupError:
-        nltk.download("punkt_tab", quiet=True)
+        if not nltk.download("punkt_tab", quiet=True):
+            raise RuntimeError("could not download the NLTK punkt_tab tokenizer resource")
     encoding = tiktoken.encoding_for_model("gpt-4o-mini")
     return nltk.sent_tokenize, lambda sentence: len(
         encoding.encode(sentence, allowed_special={"<|endoftext|>"})
@@ -136,8 +137,7 @@ def chunking_provenance(chunk_size):
         "chunk_size_tokens": chunk_size,
         "sentence_splitter": "nltk.sent_tokenize",
         "nltk_version": importlib.metadata.version("nltk"),
-        "sentence_tokenizer_resource": "punkt + punkt_tab/english",
-        "punkt_pickle_sha256": _nltk_resource_sha256(nltk, "tokenizers/punkt/english.pickle"),
+        "sentence_tokenizer_resource": "punkt_tab/english",
         "punkt_tab_english_sha256": _nltk_resource_sha256(nltk, "tokenizers/punkt_tab/english/"),
         "token_counter": "tiktoken.encoding_for_model",
         "tokenizer_model_alias": "gpt-4o-mini",
