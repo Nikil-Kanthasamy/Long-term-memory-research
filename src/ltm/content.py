@@ -85,6 +85,11 @@ def create_content(store, user_id, topic, content_type="blog", audience="general
         raise ValueError("top_k must be a positive integer")
     if not isinstance(length, str) or length not in LENGTH_TOKEN_BUDGETS:
         raise ValueError(f"Unsupported length: {length}")
+    if keywords is not None and (
+        not isinstance(keywords, (list, tuple))
+        or any(not isinstance(keyword, str) or not keyword.strip() for keyword in keywords)
+    ):
+        raise ValueError("keywords must be a list or tuple of non-empty strings")
     retriever = retriever or retrieve
     generator = generator or generate
     memories = []
