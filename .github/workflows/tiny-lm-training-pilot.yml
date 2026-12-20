@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
       - name: Install CPU PyTorch and dataset loader
         run: |
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "torch>=2.15.0" --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements-tiny-lm-data.txt
       - name: Download and prepare WikiText-2
         run: python scripts/prepare_wikitext.py --output-dir data/wikitext-2
