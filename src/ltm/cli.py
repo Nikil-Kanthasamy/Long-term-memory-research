@@ -235,7 +235,7 @@ def main():
             result = create_content(store, args.user, args.topic, args.content_type,
                 args.audience, args.tone, args.length, args.keywords, args.instructions,
                 top_k=args.k, use_memory=not args.no_memory)
-            if args.output: print(f"Saved content to {write_content(result['content'], args.output)}")
+            if args.output: print(f"Saved content to {write_content(result['content'], args.output, overwrite=args.overwrite)}")
             else: print(result["content"])
             print(json.dumps({"content_type": result["content_type"], "topic": result["topic"],
                 "memory_count": result["memory_count"]}, indent=2))
