@@ -943,3 +943,15 @@ Implementation commit: `bd358dad3c8807674e2ac390bee798e83d8aa51f`.
 Regression test commit: `13bb6434ac16a20943df4e6447d20e163f428164`.
 
 CI for this latest change is pending; no passing status is claimed yet. The change remains on the remediation branch and does not alter the release decision. PR #4 remains draft and unmerged pending independent review and the outstanding governance, licensing, dataset-rights, research-quality, budget, and deployment/security gates.
+
+
+### Content evaluation whole-dataset preflight — 20 December 2026
+
+A review of the public content-evaluation API found that it validated only case topics before creating its output packet. Generation-specific fields such as content type, length, and keywords were otherwise validated later by `create_content()`, after output directories had been created and earlier cases could already have triggered retrieval/provider calls. A malformed later case could therefore leave a partial evaluation packet and incur unnecessary work.
+
+A shared case validator now checks topic, supported content type, supported length, and keyword shape for every case before output cleanup, retrieval, or generation. The JSON dataset loader uses the same validation. The lower-level `build_content_prompt()` entry point now enforces the same keyword type rules as `create_content()`.
+
+Implementation commits: `f955cda0d84b604e827cab46dab4a889fb933634`, `f7ee1390079e4933d0299412a0afaf47ad9df854`.
+Regression test commits: `967c0202ec01d888878e9d3c06329d98944d8ce8`, `caba4831a09585184d0bd00658e348c0d30aabf2`.
+
+CI is pending for this change; no passing status is claimed yet. Changes remain isolated to the remediation branch.
