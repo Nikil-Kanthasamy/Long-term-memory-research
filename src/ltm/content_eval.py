@@ -10,7 +10,7 @@ import shutil
 from pathlib import Path
 
 from .content import create_content, editorial_review, revise_content
-from .secure_io import write_private_text
+from .secure_io import validate_distinct_output_paths, write_private_text
 
 RATING_FIELDS = (
     "relevance", "personalization", "factual_consistency", "style_consistency",
@@ -416,6 +416,13 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         raise ValueError("bootstrap_resamples must be a positive integer")
     if isinstance(bootstrap_seed, bool) or not isinstance(bootstrap_seed, int):
         raise ValueError("bootstrap_seed must be an integer")
+    if output_path is not None:
+        inputs = {"ratings": ratings_path, "manifest": manifest_path}
+        if adjudications_path is not None:
+            inputs["adjudications"] = adjudications_path
+        validate_distinct_output_paths(
+            inputs, {"report": output_path}, overwrite=overwrite,
+        )
     with Path(manifest_path).open(encoding="utf-8") as handle:
         manifest = [json.loads(line) for line in handle if line.strip()]
     if not manifest:
