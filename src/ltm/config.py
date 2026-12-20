@@ -1,32 +1,54 @@
 """Environment/config loader with no third-party dependencies."""
-from pathlib import Path
 import os
 import stat
 
+
 def load_env_file(path=".env"):
-    env_path = Path(path)
-    if not env_path.exists():
+    """Load an owner-only dotenv file without following symlinks or path races."""
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if os.name == "posix" and not nofollow:
+        # Do not silently weaken the POSIX secret-file boundary on platforms
+        # that cannot provide an atomic no-follow open.
+        metadata = os.lstat(path)
+        if stat.S_ISLNK(metadata.st_mode):
+            raise PermissionError(".env must not be a symbolic link")
+    flags |= nofollow
+    try:
+        descriptor = os.open(path, flags)
+    except FileNotFoundError:
         return
-    if os.name == "posix":
-        metadata = env_path.stat()
-        if metadata.st_uid != os.getuid():
-            raise PermissionError(".env must be owned by the current user")
-        if stat.S_IMODE(metadata.st_mode) & 0o077:
-            raise PermissionError(
-                ".env permissions are too broad; restrict the file to owner access (chmod 600)"
-            )
-    for raw in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise PermissionError(".env must be a regular file")
+        if os.name == "posix":
+            if metadata.st_uid != os.getuid():
+                raise PermissionError(".env must be owned by the current user")
+            if stat.S_IMODE(metadata.st_mode) & 0o077:
+                raise PermissionError(
+                    ".env permissions are too broad; restrict the file to owner access (chmod 600)"
+                )
+        with os.fdopen(descriptor, "r", encoding="utf-8") as env_file:
+            descriptor = None
+            for raw in env_file:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
 
 def setting(name, default):
     return os.getenv(name, default)
 
+
 def db_path():
     return setting("LTM_DB_PATH", "data/memory.sqlite3")
+
 
 def top_k():
     try:
