@@ -84,13 +84,24 @@ def _validate_content_case(case, index):
         raise ValueError(f"Case {index} keywords must be a list or tuple of non-empty strings")
 
 
+def _validate_content_cases(cases):
+    seen_ids = set()
+    for index, case in enumerate(cases):
+        _validate_content_case(case, index)
+        case_id = case.get("id", f"case-{index + 1:03d}")
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError(f"Case {index} id must be a non-empty string")
+        if case_id in seen_ids:
+            raise ValueError(f"Duplicate content evaluation case id: {case_id}")
+        seen_ids.add(case_id)
+
+
 def load_content_cases(path):
     with Path(path).open(encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, list) or not payload:
         raise ValueError("Content evaluation dataset must be a non-empty JSON list")
-    for index, case in enumerate(payload):
-        _validate_content_case(case, index)
+    _validate_content_cases(payload)
     return payload
 
 
@@ -109,8 +120,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     # Validate every case before touching output paths, retrieving memories,
     # or invoking a generator. A malformed later case must not leave a partial
     # blinded evaluation packet or consume provider calls for earlier cases.
-    for index, case in enumerate(cases):
-        _validate_content_case(case, index)
+    _validate_content_cases(cases)
     output = Path(output_dir)
     # Never follow an output-root symlink during overwrite cleanup: deleting
     # owned child paths through it could recursively remove an external tree.
