@@ -78,6 +78,12 @@ class ContentCreationTests(unittest.TestCase):
                                    generator=Mock())
         retriever.assert_not_called()
 
+    def test_prompt_rejects_invalid_keywords(self):
+        for value in ("keyword", ["valid", None], ["valid", 3], [""], ["  "], {}):
+            with self.subTest(keywords=value):
+                with self.assertRaisesRegex(ValueError, "keywords must be"):
+                    build_content_prompt("topic", keywords=value)
+
     def test_prompt_rejects_non_string_topic(self):
         for value in (None, 1, [], {}):
             with self.subTest(topic=value):
