@@ -42,6 +42,7 @@ jobs:
         run: python scripts/prepare_wikitext.py --output-dir data/wikitext-2
       - name: Train from random initialization
         run: |
+          set -o pipefail
           python scripts/train_tiny_lm.py \
             --input data/wikitext-2/train.txt \
             --validation-input data/wikitext-2/validation.txt \
@@ -51,6 +52,7 @@ jobs:
             --eval-interval 25 --device cpu | tee training.log
       - name: Smoke-test retrieved memory with trained checkpoint
         run: |
+          set -o pipefail
           python -c "from src.ltm.store import MemoryStore; s=MemoryStore('data/pilot-memory.sqlite3'); t=s.add_turn('pilot','The experiment is training a tiny Transformer with persistent memory.'); s.add_memory('pilot','The experiment is training a tiny Transformer with persistent memory.', category='project', source_turn_id=t)"
           python scripts/chat_tiny_lm.py \
             --checkpoint models/tiny-memory-lm/best.pt \
