@@ -9,7 +9,7 @@ import random
 import shutil
 from pathlib import Path
 
-from .content import create_content, editorial_review, revise_content
+from .content import CONTENT_TYPES, LENGTH_TOKEN_BUDGETS, create_content, editorial_review, revise_content
 from .secure_io import validate_distinct_output_paths, write_private_text
 
 RATING_FIELDS = (
@@ -61,20 +61,36 @@ reviewer_notes without including sensitive information. Do not use zero.
 """
 
 
+def _validate_content_case(case, index):
+    if (
+        not isinstance(case, dict)
+        or not isinstance(case.get("topic"), str)
+        or not case["topic"].strip()
+    ):
+        raise ValueError(
+            f"Case {index} must be an object with a non-empty string topic"
+        )
+    content_type = case.get("content_type", "blog")
+    if not isinstance(content_type, str) or content_type not in CONTENT_TYPES:
+        raise ValueError(f"Case {index} has an unsupported content_type")
+    length = case.get("length", "medium")
+    if not isinstance(length, str) or length not in LENGTH_TOKEN_BUDGETS:
+        raise ValueError(f"Case {index} has an unsupported length")
+    keywords = case.get("keywords", [])
+    if keywords is not None and (
+        not isinstance(keywords, (list, tuple))
+        or any(not isinstance(keyword, str) or not keyword.strip() for keyword in keywords)
+    ):
+        raise ValueError(f"Case {index} keywords must be a list or tuple of non-empty strings")
+
+
 def load_content_cases(path):
     with Path(path).open(encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, list) or not payload:
         raise ValueError("Content evaluation dataset must be a non-empty JSON list")
     for index, case in enumerate(payload):
-        if (
-            not isinstance(case, dict)
-            or not isinstance(case.get("topic"), str)
-            or not case["topic"].strip()
-        ):
-            raise ValueError(
-                f"Case {index} must be an object with a non-empty string topic"
-            )
+        _validate_content_case(case, index)
     return payload
 
 
@@ -90,15 +106,11 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         raise ValueError("top_k must be a positive integer")
     if not isinstance(cases, list) or not cases:
         raise ValueError("cases must be a non-empty list")
+    # Validate every case before touching output paths, retrieving memories,
+    # or invoking a generator. A malformed later case must not leave a partial
+    # blinded evaluation packet or consume provider calls for earlier cases.
     for index, case in enumerate(cases):
-        if (
-            not isinstance(case, dict)
-            or not isinstance(case.get("topic"), str)
-            or not case["topic"].strip()
-        ):
-            raise ValueError(
-                f"Case {index} must be an object with a non-empty string topic"
-            )
+        _validate_content_case(case, index)
     output = Path(output_dir)
     # Never follow an output-root symlink during overwrite cleanup: deleting
     # owned child paths through it could recursively remove an external tree.
