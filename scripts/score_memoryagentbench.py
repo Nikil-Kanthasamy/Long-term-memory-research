@@ -679,6 +679,9 @@ def main():
     manifest_path = Path(args.manifest) if args.manifest else Path(str(args.predictions) + ".manifest.json")
     input_paths = {
         "prepared input": Path(args.prepared),
+        # The prepared provenance manifest is a required scoring input too:
+        # an output alias here would destroy the hash binding for future runs.
+        "prepared provenance manifest": Path(str(args.prepared) + ".manifest.json"),
         "prediction input": Path(args.predictions),
         "reader manifest": manifest_path,
     }
