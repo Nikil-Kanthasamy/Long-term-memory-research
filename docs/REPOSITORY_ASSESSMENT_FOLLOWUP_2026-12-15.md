@@ -908,3 +908,16 @@ Exact head `fbacbcd91c449ff80e5db7f9955cff82ac7d82c2` passed:
 - Push CI [50375984423](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375984423): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
 - PR CI [50375993767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993767): all three Python versions passed; same counts.
 - CPU-PyTorch runtime [50375993710](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993710): passed 92 tests across six focused suites.
+
+
+
+### CLI content-create overwrite flag — 20 December 2026
+
+A final CLI/artifact-writer pass found that `ltm content create --overwrite` allowed the preflight path check to proceed but did not pass the overwrite authorization into `write_content`. The writer therefore still rejected an existing destination. The CLI now forwards the explicit flag, and a command-level regression test verifies the writer receives `overwrite=True`. This was a usability/contract defect; the previous behavior did not overwrite existing files.
+
+Implementation commit: `38acd022c6b1d0369809638dab9b9e3f022f3ea2`.
+Regression test/current code head: `96031237c8c1ec282c31d356c8cd4339e80dc0db`.
+- Push CI [50607476940](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50607476940): passed on Python 3.11, 3.12, and 3.13.
+- CPU-PyTorch runtime [50607476934](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50607476934): the runtime test step passed; workflow cleanup was still completing at the time this note was prepared.
+
+This fix does not change the release decision. PR #4 remains draft and unmerged; independent review, governance, licensing and dataset-rights, human research, budget, and deployment/security gates remain open.
