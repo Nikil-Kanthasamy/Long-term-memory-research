@@ -45,6 +45,11 @@ def build_content_prompt(topic, content_type="blog", audience="general readers",
         raise ValueError(f"Unsupported content type: {content_type}")
     if not isinstance(topic, str) or not topic.strip():
         raise ValueError("topic must be a non-empty string")
+    if keywords is not None and (
+        not isinstance(keywords, (list, tuple))
+        or any(not isinstance(keyword, str) or not keyword.strip() for keyword in keywords)
+    ):
+        raise ValueError("keywords must be a list or tuple of non-empty strings")
     memory_lines = []
     for item in memories or []:
         text = str(item.get("content", "")).strip()
