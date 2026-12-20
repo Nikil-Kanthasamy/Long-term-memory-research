@@ -611,6 +611,26 @@ class ContentEvaluationTests(unittest.TestCase):
             report = validate_content_ratings(ratings, manifest, output, overwrite=True)
             self.assertEqual(json.loads(output.read_text(encoding="utf-8")), report)
 
+    def test_rating_report_cannot_overwrite_any_input_even_with_force(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "blind_draft_id": "D1", "case_id": "case-a", "condition": "memory"
+            }) + "\\n", encoding="utf-8")
+            ratings = Path(tmp) / "ratings.csv"
+            ratings.write_text("reviewer_id,blind_draft_id\\n", encoding="utf-8")
+            adjudications = Path(tmp) / "adjudications.csv"
+            adjudications.write_text("blind_draft_id,dimension,final_score\\n", encoding="utf-8")
+            for source in (ratings, manifest, adjudications):
+                original = source.read_bytes()
+                with self.subTest(source=source.name):
+                    with self.assertRaisesRegex(ValueError, "aliases input"):
+                        validate_content_ratings(
+                            ratings, manifest, output_path=source,
+                            adjudications_path=adjudications, overwrite=True,
+                        )
+                    self.assertEqual(source.read_bytes(), original)
+
     def test_rating_and_adjudication_csv_accept_utf8_bom(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "manifest.jsonl"
