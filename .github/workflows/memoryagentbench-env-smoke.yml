@@ -50,7 +50,7 @@ jobs:
           provenance = chunking_provenance(4096)
           assert provenance["algorithm"] == "memoryagentbench-sentence-boundary-v1"
           assert provenance["tokenizer_encoding_name"] == tiktoken.encoding_for_model("gpt-4o-mini").name
-          assert len(provenance["punkt_pickle_sha256"]) == 64
+          assert "punkt_pickle_sha256" not in provenance
           assert len(provenance["punkt_tab_english_sha256"]) == 64
           print(json.dumps({
               "python": __import__("sys").version,
