@@ -4,13 +4,16 @@ import stat
 
 
 def load_env_file(path=".env"):
-    """Load an owner-only dotenv file without following symlinks or path races."""
+    """Load an owner-only dotenv file, refusing symlinks where supported."""
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     if os.name == "posix" and not nofollow:
-        # Do not silently weaken the POSIX secret-file boundary on platforms
-        # that cannot provide an atomic no-follow open.
-        metadata = os.lstat(path)
+        raise RuntimeError("safe .env loading requires POSIX O_NOFOLLOW support")
+    if not nofollow:
+        try:
+            metadata = os.lstat(path)
+        except FileNotFoundError:
+            return
         if stat.S_ISLNK(metadata.st_mode):
             raise PermissionError(".env must not be a symbolic link")
     flags |= nofollow
