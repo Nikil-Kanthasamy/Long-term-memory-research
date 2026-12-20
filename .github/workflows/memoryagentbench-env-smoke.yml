@@ -2,11 +2,26 @@ name: MemoryAgentBench environment smoke
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/memoryagentbench-env-smoke.yml
+      - pyproject.toml
+      - requirements-memoryagentbench.txt
+      - scripts/prepare_memoryagentbench.py
+      - scripts/run_memoryagentbench_reader.py
+      - src/ltm/config.py
+      - src/ltm/llm.py
+      - src/ltm/memory.py
+      - src/ltm/longmemeval.py
+      - src/ltm/store.py
+      - src/ltm/secure_io.py
+      - tests/**
   push:
     branches:
       - research/long-term-memory-starter
     paths:
       - .github/workflows/memoryagentbench-env-smoke.yml
+      - pyproject.toml
       - requirements-memoryagentbench.txt
       - scripts/prepare_memoryagentbench.py
       - scripts/run_memoryagentbench_reader.py
