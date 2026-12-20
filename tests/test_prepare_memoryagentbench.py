@@ -259,6 +259,45 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 sha256_file(path), hashlib.sha256(payload).hexdigest()
             )
 
+    def test_official_tokenizer_uses_only_punkt_tab_resource(self):
+        import types
+        from unittest.mock import patch
+        import prepare_memoryagentbench as preparation
+
+        downloads = []
+        class Data:
+            @staticmethod
+            def find(resource):
+                if resource != "tokenizers/punkt_tab":
+                    raise AssertionError(f"unexpected tokenizer resource: {resource}")
+                raise LookupError(resource)
+
+        class Encoding:
+            name = "test-encoding"
+
+            @staticmethod
+            def encode(sentence, allowed_special=None):
+                return [1]
+
+        fake_nltk = types.SimpleNamespace(
+            download=lambda resource, quiet=True: downloads.append(resource) or True,
+            data=Data(),
+            sent_tokenize=lambda text: [text],
+        )
+        fake_tiktoken = types.SimpleNamespace(
+            encoding_for_model=lambda model: Encoding()
+        )
+        with patch.dict("sys.modules", {"nltk": fake_nltk, "tiktoken": fake_tiktoken}):
+            with patch("prepare_memoryagentbench.importlib.metadata.version", return_value="3.9.0"):
+                with patch("prepare_memoryagentbench._nltk_resource_sha256", return_value="a" * 64) as fingerprint:
+                    preparation._official_tokenizer()
+                    provenance = preparation.chunking_provenance(4096)
+
+        self.assertEqual(downloads, ["punkt_tab"])
+        self.assertEqual(provenance["sentence_tokenizer_resource"], "punkt_tab/english")
+        self.assertNotIn("punkt_pickle_sha256", provenance)
+        fingerprint.assert_called_once_with(fake_nltk, "tokenizers/punkt_tab/english/")
+
     def test_chunker_requires_positive_integer_chunk_size(self):
         for invalid in (0, -1, True, 1.5, "4"):
             with self.subTest(chunk_size=invalid):
