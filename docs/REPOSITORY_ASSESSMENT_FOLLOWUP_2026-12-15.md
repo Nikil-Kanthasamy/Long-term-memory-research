@@ -962,3 +962,6 @@ A related case-identity issue was found in the same evaluation boundary: arbitra
 Implementation commit: `e286f26b0e8d2516e5a9b2a9ca2f1c5b59038144`.
 Regression test commit: `533e82a57d3c72cf6a56a9ecb51c6dc71a253941`.
 CI is pending for the combined preflight and identity changes.
+
+
+The first test run for the case-ID guard exposed a test-only assertion-message matcher mismatch (the implementation raised the intended `ValueError`; the test regex expected a different capitalization/word order). The matcher was corrected in `a265cfdb4743bbc855a35b4a87ef7cf8d985e6b5`. The PyTorch runtime workflow passed; the standard push workflow for the corrected test is running.
