@@ -72,6 +72,26 @@ class ContentEvaluationTests(unittest.TestCase):
             retriever.assert_not_called()
             self.assertFalse(output.exists())
 
+    def test_content_eval_rejects_invalid_or_duplicate_case_ids_before_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results"
+            generator = Mock()
+            retriever = Mock()
+            for cases in (
+                [{"topic": "topic", "id": 7}],
+                [{"topic": "topic", "id": ""}],
+                [{"topic": "first", "id": "same"}, {"topic": "second", "id": "same"}],
+            ):
+                with self.subTest(cases=cases):
+                    with self.assertRaisesRegex(ValueError, "case id|Duplicate"):
+                        run_content_evaluation(
+                            object(), "alice", cases, output,
+                            generator=generator, retriever=retriever,
+                        )
+            generator.assert_not_called()
+            retriever.assert_not_called()
+            self.assertFalse(output.exists())
+
     def test_content_eval_load_cases_validates_all_generation_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "cases.json"
