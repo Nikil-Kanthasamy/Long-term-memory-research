@@ -1016,3 +1016,14 @@ Exact-head validation:
 - [Optional TinyLM CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609934454): passed.
 
 The open remediation PR remains a draft targeting the exact current integration branch head and is reported mergeable, but it has not been merged. The main branch remains unchanged. Workflow review is not a substitute for independent security review, owner-controlled branch protection, licensing decisions, research validation, or production deployment approval.
+
+
+## Workflow artifact-retention follow-up — 20 December 2026
+
+A fresh pass over all ten workflow files on the assessment branch checked every `upload-artifact` use, retention setting, and uploaded path. The four benchmark/retrieval publication workflows upload sanitized aggregate JSON only: LoCoMo and LongMemEval aggregate reports retain for 30 days, PRAGMA aggregate reports retain for 30 days, and MemoryAgentBench structural/audit aggregates retain for 14 days. Their workflow steps explicitly identify that raw dataset/dialogue/history text is not part of the published artifact paths. The TinyLM experiment evaluation workflow likewise sanitizes JSON reports before uploading aggregate metrics for 30 days.
+
+The manual TinyLM training pilot has a separate 30-day artifact containing `training.log` and public-corpus `PROVENANCE.txt`; its upload step explicitly excludes the model checkpoint and generated chat output. This is consistent with the pilot's no-checkpoint-publication control. The standard test, TinyLM runtime-test, environment-smoke, and joint-span-analysis workflows do not upload artifacts.
+
+**Operational caveat:** GitHub Actions artifact retention is a bounded retention control, not a complete data-retention policy. Repository readers with access to workflow artifacts may be able to download them during the retention window; repository-level artifact access and deletion behavior remain subject to GitHub settings and owner governance. The 14/30-day values are workflow-declared settings, not proof that all copies or logs are erased on that schedule. The review checked configured upload paths and retention values; it did not independently inspect every historical artifact payload or repository-level retention override.
+
+**Result:** no new code defect was confirmed in this pass. Keep aggregate-only publication, bounded retention, and explicit exclusion of raw datasets/checkpoints as release controls; retain owner review of artifact access and repository retention settings as an operational gate.
