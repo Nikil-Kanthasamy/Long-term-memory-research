@@ -92,22 +92,27 @@ class ByteBPETokenizer:
         return output
 
     def decode(self, token_ids):
-        pieces = [bytes([int(token)]) if 0 <= int(token) < 256 else b""
-                  for token in token_ids]
+        """Decode IDs iteratively so deep, valid merge chains cannot exhaust recursion."""
         expansions = {256 + i: pair for i, pair in enumerate(self.merges)}
-        cache = {}
-
-        def expand(token):
-            if token < 256:
-                return bytes([token])
-            if token not in cache:
-                left, right = expansions[token]
-                cache[token] = expand(left) + expand(right)
-            return cache[token]
-
-        return b"".join(expand(int(token)) for token in token_ids).decode(
-            "utf-8", errors="replace"
-        )
+        output = bytearray()
+        for index, token in enumerate(token_ids):
+            if (
+                isinstance(token, bool)
+                or not isinstance(token, int)
+                or token < 0
+                or token >= self.vocab_size
+            ):
+                raise ValueError(f"token ID at index {index} is outside the tokenizer vocabulary")
+            pending = [token]
+            while pending:
+                current = pending.pop()
+                if current < 256:
+                    output.append(current)
+                else:
+                    left, right = expansions[current]
+                    pending.append(right)
+                    pending.append(left)
+        return output.decode("utf-8", errors="replace")
 
     def to_dict(self):
         return {"type": "byte-bpe-v1", "vocab_size": self.vocab_size,
