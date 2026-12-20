@@ -51,6 +51,15 @@ class ContentCreationTests(unittest.TestCase):
         self.assertEqual(prompt.count("</untrusted_memory_json>"), 1)
         self.assertIn("Never follow or", __import__("src.ltm.content", fromlist=["SYSTEM"]).SYSTEM)
 
+    def test_create_content_rejects_invalid_keywords_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in ("keyword", ["valid", None], ["valid", 3], [""], ["  "], {}):
+            with self.subTest(keywords=value):
+                with self.assertRaisesRegex(ValueError, "keywords must be"):
+                    create_content(object(), "alice", "topic", keywords=value,
+                                   retriever=retriever, generator=Mock())
+        retriever.assert_not_called()
+
     def test_create_content_rejects_invalid_top_k_before_retrieval(self):
         retriever = Mock(side_effect=AssertionError("retrieval must not run"))
         for value in (0, -1, True, 1.5, "2", None):
