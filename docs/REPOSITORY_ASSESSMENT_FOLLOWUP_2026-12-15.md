@@ -921,3 +921,15 @@ Regression test/current code head: `96031237c8c1ec282c31d356c8cd4339e80dc0db`.
 - CPU-PyTorch runtime [50607476934](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50607476934): the runtime test step passed; workflow cleanup was still completing at the time this note was prepared.
 
 This fix does not change the release decision. PR #4 remains draft and unmerged; independent review, governance, licensing and dataset-rights, human research, budget, and deployment/security gates remain open.
+
+
+### Content-rating report source preservation — 20 December 2026
+
+The programmatic `validate_content_ratings()` entry point previously relied on its CLI caller to reject output/input path aliases. A direct library caller could set `overwrite=True` and select the ratings CSV, private manifest, or adjudication CSV as the aggregate report destination, replacing original research input. The function now independently validates that its report destination is distinct from all supplied source files before reading or writing. Regression tests cover all three source types and verify bytes remain unchanged.
+
+Implementation commit: `c87797161a8d4387452308edecd2b4a7da7adab5`.
+Regression test commit: `41290ab49487cf286f3447ecb8adf8b0446564c9`.
+- Standard CI [50608169884](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50608169884): passed on Python 3.11, 3.12, and 3.13.
+- CPU-PyTorch runtime [50608169771](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50608169771): passed.
+
+This is a defensive library-API correction; the CLI already rejected these path aliases. It does not change the release decision. PR #4 remains draft and unmerged pending independent review and outstanding governance, licensing, dataset-rights, research-quality, budget, and deployment/security gates.
