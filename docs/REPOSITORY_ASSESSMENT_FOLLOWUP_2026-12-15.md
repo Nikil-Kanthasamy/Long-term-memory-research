@@ -965,3 +965,14 @@ CI is pending for the combined preflight and identity changes.
 
 
 The first test run for the case-ID guard exposed a test-only assertion-message matcher mismatch (the implementation raised the intended `ValueError`; the test regex expected a different capitalization/word order). The matcher was corrected in `a265cfdb4743bbc855a35b4a87ef7cf8d985e6b5`. The PyTorch runtime workflow passed; the standard push workflow for the corrected test is running.
+
+
+### LongMemEval adapter whole-dataset validation — 20 December 2026
+
+A further benchmark adapter review found that `run_longmemeval()` assumed each JSON array element was an object and coerced question/session identities with `str()`. Duplicate question IDs were particularly problematic: the adapter uses the question ID as the temporary SQLite user partition, so duplicates could mix separate questions' session memories and then fail during ID mapping or contaminate retrieval. Malformed nested fields could also fail later with incidental exceptions, after initialization.
+
+The adapter now preflights all selected questions before constructing the temporary store or making optional provider calls. It requires unique non-empty string question IDs, non-empty string questions, array-shaped session/evidence fields, aligned session arrays, valid session IDs/dates, valid turn objects/string fields, and a well-formed answer-session ID list. Duplicate session IDs within a question remain permitted because the cleaned benchmark contains intentional repeated session identities and the ranking path deduplicates them.
+
+Implementation commit: `dfa77b341bc2375f2d3a3517aa30bbce504df2de`.
+Regression test commit: `a3b5841664aabb1ce510ebdeabc0dad2e89cafcf`.
+CI pending; no validation claim yet.
