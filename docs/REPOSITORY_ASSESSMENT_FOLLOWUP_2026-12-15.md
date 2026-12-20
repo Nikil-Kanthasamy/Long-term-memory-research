@@ -1027,3 +1027,21 @@ The manual TinyLM training pilot has a separate 30-day artifact containing `trai
 **Operational caveat:** GitHub Actions artifact retention is a bounded retention control, not a complete data-retention policy. Repository readers with access to workflow artifacts may be able to download them during the retention window; repository-level artifact access and deletion behavior remain subject to GitHub settings and owner governance. The 14/30-day values are workflow-declared settings, not proof that all copies or logs are erased on that schedule. The review checked configured upload paths and retention values; it did not independently inspect every historical artifact payload or repository-level retention override.
 
 **Result:** no new code defect was confirmed in this pass. Keep aggregate-only publication, bounded retention, and explicit exclusion of raw datasets/checkpoints as release controls; retain owner review of artifact access and repository retention settings as an operational gate.
+
+
+## Dotenv symlink and descriptor-race hardening — 20 December 2026
+
+A targeted follow-up to the local secret/configuration boundary review found that `load_env_file()` checked the owner and mode of the target reached by `.env`, but used path-based `stat()` followed by `read_text()`. It therefore followed a symbolic link to another owner-only file and left a path-replacement window between metadata validation and reading. Existing tests covered broad permissions but not symlink targets or non-regular files.
+
+The loader now opens the dotenv path with `O_NOFOLLOW` where available, adds close-on-exec and nonblocking flags, validates regular-file type, ownership, and owner-only permissions using `fstat()` on the opened descriptor, and reads from that same descriptor. On POSIX systems without `O_NOFOLLOW`, it fails closed rather than claiming race-safe protection. Platforms without that flag receive a symlink precheck, but cannot claim the same atomic no-follow guarantee. Missing dotenv files remain optional; directories and other non-regular targets are rejected.
+
+Regression tests now cover an owner-only symlink target (must not be loaded) and a directory path (must be rejected), in addition to the existing owner-only acceptance and broad-permission rejection cases.
+
+**Commits:**
+- `f503c6bddb48a9948c66ffd996aaa740ccf83e37` — no-follow descriptor-based loader.
+- `c9e4a91d8e99828252f0257587eb96ed98c55306` — symlink and non-regular-file regression tests.
+- `eddc9d7f4474f86a8b86144c2ca73cbded0b310c` — fail closed when POSIX no-follow open is unavailable.
+
+**Exact-head validation for `eddc9d7f4474f86a8b86144c2ca73cbded0b310c`:** push standard CI [50610812010](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610812010) and PR standard CI [50610817707](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610817707) passed all Python 3.11/3.12/3.13 jobs; each ran 729 tests with 71 optional-dependency skips. The optional CPU-PyTorch runtime workflow [50610817745](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610817745) also passed. The standard jobs built and installed the wheel before running the test suite.
+
+**Scope note:** this closes the identified final-component dotenv symlink and path-replacement gap on POSIX systems with `O_NOFOLLOW`; it does not protect against a compromised same-user process, untrusted parent directories, or provide encryption/key management. It is not an independent security audit.
