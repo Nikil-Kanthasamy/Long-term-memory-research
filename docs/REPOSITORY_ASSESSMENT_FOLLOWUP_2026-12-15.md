@@ -982,3 +982,21 @@ The same evaluation preflight now validates its own control arguments (`include_
 
 
 The evaluation preflight also now validates the user partition key before any output work. An invalid user ID previously could allow the no-memory draft to be generated and written before the subsequent memory-enabled condition failed at retrieval. The API now rejects non-string/blank user IDs before touching the output directory; a regression test verifies no generation, retrieval, or output creation occurs.
+
+
+### Validation results for evaluation preflight and LongMemEval adapter — 20 December 2026
+
+The completed content-evaluation preflight and case-identity changes passed standard CI on Python 3.11, 3.12, and 3.13:
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609134221)
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609153499)
+
+The LongMemEval schema/identity preflight passed standard CI on Python 3.11, 3.12, and 3.13:
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609213090)
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609222949)
+- [TinyLM optional CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609213063): passed.
+
+The content-evaluation control-parameter and user-ID preflight changes passed standard CI on Python 3.11, 3.12, and 3.13:
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609360233)
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609365076)
+
+The corresponding latest optional CPU-PyTorch runtime check is still running as this note is prepared. No full TinyLM training or provider-backed benchmark generation was launched.
