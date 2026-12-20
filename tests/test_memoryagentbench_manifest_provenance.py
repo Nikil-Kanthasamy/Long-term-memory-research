@@ -11,7 +11,7 @@ from run_memoryagentbench_reader import load_prepared_manifest
 class PreparedManifestProvenanceValidationTests(unittest.TestCase):
     def _write_artifacts(self, root, chunking_overrides=None):
         prepared = root / "prepared.jsonl"
-        prepared.write_text('{"source":"fixture"}\\n', encoding="utf-8")
+        prepared.write_text('{"source":"fixture"}\n', encoding="utf-8")
         import hashlib
         digest = hashlib.sha256(prepared.read_bytes()).hexdigest()
         chunking = {
