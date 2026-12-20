@@ -976,3 +976,6 @@ The adapter now preflights all selected questions before constructing the tempor
 Implementation commit: `dfa77b341bc2375f2d3a3517aa30bbce504df2de`.
 Regression test commit: `a3b5841664aabb1ce510ebdeabc0dad2e89cafcf`.
 CI pending; no validation claim yet.
+
+
+The same evaluation preflight now validates its own control arguments (`include_review`, `random_seed`, and `overwrite`) before output creation. Invalid values could otherwise fail only after output directories were created or an existing packet was cleared. Regression tests cover invalid control values and assert that no output directory is created. This latest extension is pending CI.
