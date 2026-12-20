@@ -106,6 +106,23 @@ class ContentEvaluationTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         load_content_cases(path)
 
+    def test_content_eval_rejects_invalid_control_parameters_before_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results"
+            for kwargs, message in (
+                ({"random_seed": []}, "random_seed must be an integer"),
+                ({"random_seed": True}, "random_seed must be an integer"),
+                ({"include_review": "no"}, "include_review must be a boolean"),
+                ({"overwrite": 1}, "overwrite must be a boolean"),
+            ):
+                with self.subTest(kwargs=kwargs):
+                    with self.assertRaisesRegex(ValueError, message):
+                        run_content_evaluation(
+                            object(), "alice", [{"topic": "valid"}], output,
+                            generator=Mock(), retriever=Mock(return_value=[]), **kwargs,
+                        )
+                    self.assertFalse(output.exists())
+
     def test_content_eval_rejects_invalid_top_k_before_creating_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "results"
