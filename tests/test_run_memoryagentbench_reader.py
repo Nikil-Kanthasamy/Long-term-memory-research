@@ -1445,7 +1445,8 @@ except RuntimeError:
     def test_cli_resume_loads_checkpoint_and_appends_only_missing_prediction(self):
         prepared = [{
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
-            "context_index": 4, "chunks": ["Paris is in France."],
+            "context_index": 4, "chunk_size": 4096,
+            "chunks": ["Paris is in France."],
             "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
         }]
         with tempfile.TemporaryDirectory() as tmp:
