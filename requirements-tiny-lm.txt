@@ -1,3 +1,4 @@
 # Optional dependency for the from-scratch neural language-model experiment.
+# PyTorch <2.15.0 includes known weights_only checkpoint-loading vulnerabilities.
 # Choose a platform-appropriate PyTorch build if using CUDA.
-torch>=2.2
+torch>=2.15.0
