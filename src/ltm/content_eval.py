@@ -121,6 +121,8 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         raise ValueError("random_seed must be an integer")
     if type(overwrite) is not bool:
         raise ValueError("overwrite must be a boolean")
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("user_id must be a non-empty string")
     if not isinstance(cases, list) or not cases:
         raise ValueError("cases must be a non-empty list")
     # Validate every case before touching output paths, retrieving memories,
