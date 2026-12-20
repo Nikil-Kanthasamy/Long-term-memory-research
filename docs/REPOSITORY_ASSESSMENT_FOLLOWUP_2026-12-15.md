@@ -1045,3 +1045,10 @@ Regression tests now cover an owner-only symlink target (must not be loaded) and
 **Exact-head validation for `eddc9d7f4474f86a8b86144c2ca73cbded0b310c`:** push standard CI [50610812010](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610812010) and PR standard CI [50610817707](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610817707) passed all Python 3.11/3.12/3.13 jobs; each ran 729 tests with 71 optional-dependency skips. The optional CPU-PyTorch runtime workflow [50610817745](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610817745) also passed. The standard jobs built and installed the wheel before running the test suite.
 
 **Scope note:** this closes the identified final-component dotenv symlink and path-replacement gap on POSIX systems with `O_NOFOLLOW`; it does not protect against a compromised same-user process, untrusted parent directories, or provide encryption/key management. It is not an independent security audit.
+
+
+### Dotenv portability correction and final exact-head validation — 20 December 2026
+
+A follow-up portability correction ensures that a missing optional `.env` remains a no-op even on POSIX platforms where `O_NOFOLLOW` is unavailable; an existing dotenv file on such a platform still fails closed because atomic no-follow opening cannot be guaranteed. Commit: `62c8f1693451e7860664530dcf447d9b2ffa99fa`.
+
+At this exact head, push CI [50610964879](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610964879) and PR CI [50610968595](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610968595) both passed all Python 3.11/3.12/3.13 jobs. Each job built and installed the wheel and ran 729 tests with 71 optional-dependency skips. Optional CPU-PyTorch runtime [50610968573](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610968573) passed. This is the latest verified code head; this documentation addendum itself will receive a separate docs-only CI run.
