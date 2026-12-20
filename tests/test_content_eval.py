@@ -83,7 +83,7 @@ class ContentEvaluationTests(unittest.TestCase):
                 [{"topic": "first", "id": "same"}, {"topic": "second", "id": "same"}],
             ):
                 with self.subTest(cases=cases):
-                    with self.assertRaisesRegex(ValueError, "case id|Duplicate"):
+                    with self.assertRaisesRegex(ValueError, "id must|Duplicate"):
                         run_content_evaluation(
                             object(), "alice", cases, output,
                             generator=generator, retriever=retriever,
