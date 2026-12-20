@@ -8,6 +8,10 @@ def load_env_file(path=".env"):
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     if os.name == "posix" and not nofollow:
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            return
         raise RuntimeError("safe .env loading requires POSIX O_NOFOLLOW support")
     if not nofollow:
         try:
