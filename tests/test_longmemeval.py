@@ -25,6 +25,39 @@ class LongMemEvalAdapterTests(unittest.TestCase):
                     ):
                         run_longmemeval(path, limit=value)
 
+    def test_longmemeval_preflights_question_schema_and_unique_ids(self):
+        valid = {
+            "question_id": "q1",
+            "question": "What framework?",
+            "haystack_session_ids": ["s1"],
+            "haystack_dates": ["2024/01/01"],
+            "haystack_sessions": [[{"role": "user", "content": "I use PyTorch."}]],
+            "answer_session_ids": ["s1"],
+        }
+        invalid_datasets = (
+            [None],
+            [{"question_id": 7, **{key: value for key, value in valid.items() if key != "question_id"}}],
+            [{**valid, "question": None}],
+            [{**valid, "haystack_session_ids": "s1"}],
+            [{**valid, "haystack_dates": [None]}],
+            [{**valid, "haystack_sessions": [[None]]}],
+            [{**valid, "answer_session_ids": "s1"}],
+            [valid, {**valid}],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid.json"
+            for dataset in invalid_datasets:
+                with self.subTest(dataset=dataset):
+                    path.write_text(json.dumps(dataset), encoding="utf-8")
+                    with (
+                        patch("src.ltm.longmemeval.MemoryStore") as store_mock,
+                        patch("src.ltm.llm.generate") as generate_mock,
+                    ):
+                        with self.assertRaises(ValueError):
+                            run_longmemeval(path, generate_answers=True)
+                    store_mock.assert_not_called()
+                    generate_mock.assert_not_called()
+
     def test_hypothesis_jsonl_writer_refuses_overwrite_without_explicit_permission(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "predictions.jsonl"
