@@ -933,3 +933,13 @@ Regression test commit: `41290ab49487cf286f3447ecb8adf8b0446564c9`.
 - CPU-PyTorch runtime [50608169771](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50608169771): passed.
 
 This is a defensive library-API correction; the CLI already rejected these path aliases. It does not change the release decision. PR #4 remains draft and unmerged pending independent review and outstanding governance, licensing, dataset-rights, research-quality, budget, and deployment/security gates.
+
+
+### Content keyword API-boundary validation — 20 December 2026
+
+A further public-library API pass found that `create_content()` validated the topic, format, length, and retrieval limit, but did not validate `keywords` before constructing the retrieval query. A scalar string was treated as an iterable of characters, while mixed/non-string sequences could fail with an incidental `TypeError` during query construction. The function now accepts only a list or tuple of non-empty strings (or `None`) and rejects malformed values before memory retrieval. A regression test verifies rejection and confirms the retriever is not called.
+
+Implementation commit: `bd358dad3c8807674e2ac390bee798e83d8aa51f`.
+Regression test commit: `13bb6434ac16a20943df4e6447d20e163f428164`.
+
+CI for this latest change is pending; no passing status is claimed yet. The change remains on the remediation branch and does not alter the release decision. PR #4 remains draft and unmerged pending independent review and the outstanding governance, licensing, dataset-rights, research-quality, budget, and deployment/security gates.
