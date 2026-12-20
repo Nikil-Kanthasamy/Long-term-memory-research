@@ -1255,8 +1255,38 @@ def load_prepared_manifest(prepared_path):
         field not in chunking for field in required_chunking
     ):
         raise ValueError("prepared dataset manifest chunking provenance is incomplete")
-    if chunking.get("algorithm") != "memoryagentbench-sentence-boundary-v1":
-        raise ValueError("prepared dataset manifest chunking algorithm is unsupported")
+    expected_chunking = {
+        "algorithm": "memoryagentbench-sentence-boundary-v1",
+        "sentence_splitter": "nltk.sent_tokenize",
+        "sentence_tokenizer_resource": "punkt_tab/english",
+        "token_counter": "tiktoken.encoding_for_model",
+        "tokenizer_model_alias": "gpt-4o-mini",
+        "tokenizer_encoding_name": "o200k_base",
+        "joiner": "single ASCII space",
+        "inter_sentence_spaces_counted": False,
+        "oversize_sentence_policy": "keep sentence intact",
+    }
+    for field, expected in expected_chunking.items():
+        if type(chunking.get(field)) is not type(expected) or chunking[field] != expected:
+            raise ValueError(
+                f"prepared dataset manifest chunking provenance {field} is unsupported"
+            )
+    for field in ("nltk_version", "tiktoken_version"):
+        value = chunking.get(field)
+        if not isinstance(value, str) or not value.strip() or value != value.strip():
+            raise ValueError(
+                f"prepared dataset manifest chunking provenance {field} is invalid"
+            )
+    nltk_version = chunking["nltk_version"]
+    version_match = re.match(r"^(\\d+)\\.(\\d+)\\.(\\d+)(?:[.+-].*)?$", nltk_version)
+    if not version_match or tuple(map(int, version_match.groups())) < (3, 10, 3) or int(version_match.group(1)) != 3:
+        raise ValueError(
+            "prepared dataset manifest chunking provenance nltk_version is unsupported"
+        )
+    if not re.fullmatch(r"[0-9a-f]{64}", chunking.get("punkt_tab_english_sha256", "")):
+        raise ValueError(
+            "prepared dataset manifest chunking provenance punkt_tab_english_sha256 is invalid"
+        )
     chunk_size = manifest.get("chunk_size")
     chunk_size_tokens = chunking.get("chunk_size_tokens")
     if (isinstance(chunk_size, bool) or not isinstance(chunk_size, int)
