@@ -1255,6 +1255,14 @@ def load_prepared_manifest(prepared_path):
         field not in chunking for field in required_chunking
     ):
         raise ValueError("prepared dataset manifest chunking provenance is incomplete")
+    chunk_size = manifest.get("chunk_size")
+    chunk_size_tokens = chunking.get("chunk_size_tokens")
+    if (isinstance(chunk_size, bool) or not isinstance(chunk_size, int)
+            or chunk_size < 1 or isinstance(chunk_size_tokens, bool)
+            or not isinstance(chunk_size_tokens, int)
+            or chunk_size_tokens != chunk_size):
+        raise ValueError("prepared dataset manifest chunk size disagrees with chunking provenance")
+
     expected_chunking = {
         "algorithm": "memoryagentbench-sentence-boundary-v1",
         "sentence_splitter": "nltk.sent_tokenize",
@@ -1287,13 +1295,6 @@ def load_prepared_manifest(prepared_path):
         raise ValueError(
             "prepared dataset manifest chunking provenance punkt_tab_english_sha256 is invalid"
         )
-    chunk_size = manifest.get("chunk_size")
-    chunk_size_tokens = chunking.get("chunk_size_tokens")
-    if (isinstance(chunk_size, bool) or not isinstance(chunk_size, int)
-            or chunk_size < 1 or isinstance(chunk_size_tokens, bool)
-            or not isinstance(chunk_size_tokens, int)
-            or chunk_size_tokens != chunk_size):
-        raise ValueError("prepared dataset manifest chunk size disagrees with chunking provenance")
     return manifest, manifest_path
 
 
