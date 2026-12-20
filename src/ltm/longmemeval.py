@@ -84,6 +84,53 @@ def _untrusted_json(value):
     )
 
 
+def _validate_questions(questions):
+    """Validate all selected benchmark rows before indexing or provider calls."""
+    seen_question_ids = set()
+    for index, item in enumerate(questions):
+        if not isinstance(item, dict):
+            raise ValueError(f"LongMemEval item {index} must be an object")
+        question_id = item.get("question_id")
+        if not isinstance(question_id, str) or not question_id.strip():
+            raise ValueError(f"LongMemEval item {index} requires a non-empty string question_id")
+        if question_id in seen_question_ids:
+            raise ValueError(f"Duplicate LongMemEval question_id: {question_id}")
+        seen_question_ids.add(question_id)
+        question = item.get("question")
+        if not isinstance(question, str) or not question.strip():
+            raise ValueError(f"{question_id}: question must be a non-empty string")
+        session_ids = item.get("haystack_session_ids")
+        sessions = item.get("haystack_sessions")
+        dates = item.get("haystack_dates")
+        if not all(isinstance(value, list) for value in (session_ids, sessions, dates)):
+            raise ValueError(f"{question_id}: session IDs, dates, and sessions must be arrays")
+        if not (len(session_ids) == len(sessions) == len(dates)):
+            raise ValueError(f"{question_id}: session IDs, dates, and sessions have different lengths")
+        if any(not isinstance(value, str) or not value.strip() for value in session_ids):
+            raise ValueError(f"{question_id}: session IDs must be non-empty strings")
+        if any(not isinstance(value, str) or not value.strip() for value in dates):
+            raise ValueError(f"{question_id}: session dates must be non-empty strings")
+        for session_index, turns in enumerate(sessions):
+            if not isinstance(turns, list):
+                raise ValueError(f"{question_id}: session {session_index} must be an array of turns")
+            for turn_index, turn in enumerate(turns):
+                if not isinstance(turn, dict):
+                    raise ValueError(f"{question_id}: session {session_index} turn {turn_index} must be an object")
+                role = turn.get("role", "unknown")
+                content = turn.get("content", "")
+                if not isinstance(role, str) or not isinstance(content, str):
+                    raise ValueError(f"{question_id}: session {session_index} turn {turn_index} role/content must be strings")
+        answer_ids = item.get("answer_session_ids", [])
+        if not isinstance(answer_ids, list) or any(
+            not isinstance(value, str) or not value.strip() for value in answer_ids
+        ):
+            raise ValueError(f"{question_id}: answer_session_ids must be an array of non-empty strings")
+        for optional_text in ("question_type", "question_date"):
+            value = item.get(optional_text)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{question_id}: {optional_text} must be a string")
+
+
 def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
                     retrieval_mode="lexical"):
     """Run session-level lexical or BM25 retrieval; optionally produce QA hypotheses JSONL."""
@@ -100,6 +147,7 @@ def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
     if not isinstance(dataset, list):
         raise ValueError("LongMemEval dataset must be a JSON array")
     questions = dataset[:limit] if limit else dataset
+    _validate_questions(questions)
 
     totals = defaultdict(float)
     category_totals = defaultdict(lambda: defaultdict(float))
@@ -111,14 +159,10 @@ def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
     with tempfile.TemporaryDirectory(prefix="longmemeval-") as temp_dir:
         store = MemoryStore(str(Path(temp_dir) / "benchmark.sqlite3"))
         for item in questions:
-            qid = str(item.get("question_id", ""))
-            if not qid:
-                raise ValueError("Each LongMemEval item must include question_id")
-            session_ids = item.get("haystack_session_ids") or []
-            sessions = item.get("haystack_sessions") or []
-            dates = item.get("haystack_dates") or []
-            if not (len(session_ids) == len(sessions) == len(dates)):
-                raise ValueError(f"{qid}: session IDs, dates, and sessions have different lengths")
+            qid = item["question_id"]
+            session_ids = item["haystack_session_ids"]
+            sessions = item["haystack_sessions"]
+            dates = item["haystack_dates"]
 
             records = []
             id_to_session = {}
