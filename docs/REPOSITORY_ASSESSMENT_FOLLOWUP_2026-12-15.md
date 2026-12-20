@@ -1000,3 +1000,19 @@ The content-evaluation control-parameter and user-ID preflight changes passed st
 - [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609365076)
 
 The corresponding latest optional CPU-PyTorch runtime check is still running as this note is prepared. No full TinyLM training or provider-backed benchmark generation was launched.
+
+
+### Release-engineering follow-up and dotenv ignore hardening — 20 December 2026
+
+A final workflow and repository-hygiene pass verified that the checked-in GitHub Actions workflows declare read-only `contents: read` permissions, use commit-SHA-pinned third-party actions, and do not use `pull_request_target`. The full TinyLM training workflow is manual-only and requires explicit boolean confirmation; the separate training pilot requires the owner to select `confirm_training=yes`. No training workflow was dispatched as part of this assessment.
+
+The repository ignore rules previously excluded only the exact `.env` path. They now also exclude dotenv variants such as `.env.local` and `.env.production`, while explicitly retaining `.env.example`. The tracked example was verified after the change.
+
+Implementation commit: `27706dcf02fb915a98fae11f0000f7480421da49`.
+
+Exact-head validation:
+- [Push CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609929594): passed on Python 3.11, 3.12, and 3.13.
+- [PR CI](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609934360): passed.
+- [Optional TinyLM CPU-PyTorch runtime](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50609934454): passed.
+
+The open remediation PR remains a draft targeting the exact current integration branch head and is reported mergeable, but it has not been merged. The main branch remains unchanged. Workflow review is not a substitute for independent security review, owner-controlled branch protection, licensing decisions, research validation, or production deployment approval.
