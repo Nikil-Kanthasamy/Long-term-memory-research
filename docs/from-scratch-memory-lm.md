@@ -34,11 +34,13 @@ This model is intentionally small enough for experimentation. Byte-level tokeniz
 
 ## Install and train
 
-Python 3.10+ is recommended. Install the optional dependency:
+Python 3.11+ is required. Install the optional dependency:
 
 ```bash
 python -m pip install -r requirements-tiny-lm.txt
 ```
+
+The optional PyTorch requirement is `torch>=2.15.0`. Earlier releases include known vulnerabilities in the `weights_only=True` checkpoint loader. Keep checkpoints private and load only files from trusted sources; a restricted unpickler is not a substitute for checkpoint provenance.
 
 Use a UTF-8 plain-text corpus that you have permission to use. A reproducible starter corpus is prepared by the included WikiText-2 downloader. For meaningful general language ability, a much larger and more diverse corpus will be needed. Keep held-out validation and test splits separate. Do not use private conversation memories as training data by default.
 
