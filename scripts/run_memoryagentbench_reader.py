@@ -1299,6 +1299,73 @@ def load_prepared_manifest(prepared_path):
 
 
 
+def validate_prepared_reader_rows(prepared_rows, manifest, max_contexts):
+    """Preflight every selected context and question before any provider work."""
+    if not isinstance(prepared_rows, list):
+        raise ValueError("prepared dataset must be a list of context objects")
+    if isinstance(max_contexts, bool) or not isinstance(max_contexts, int) or max_contexts < 1:
+        raise ValueError("max_contexts must be a positive integer")
+    expected_split = manifest.get("split")
+    expected_chunk_size = manifest.get("chunk_size")
+    seen_contexts = set()
+    for row_number, context in enumerate(prepared_rows[:max_contexts], start=1):
+        if not isinstance(context, dict):
+            raise ValueError(f"prepared context {row_number}: must be a JSON object")
+        split = context.get("split")
+        source = context.get("source")
+        context_index = context.get("context_index")
+        if not isinstance(split, str) or not split.strip() or split != expected_split:
+            raise ValueError(f"prepared context {row_number}: split does not match its manifest")
+        if not isinstance(source, str) or not source.strip() or source != source.strip():
+            raise ValueError(f"prepared context {row_number}: source must be non-empty trimmed text")
+        if (isinstance(context_index, bool) or not isinstance(context_index, int)
+                or context_index < 0):
+            raise ValueError(f"prepared context {row_number}: context_index must be a non-negative integer")
+        identity = (split, source, context_index)
+        if identity in seen_contexts:
+            raise ValueError(f"prepared context {row_number}: duplicate context identity {identity!r}")
+        seen_contexts.add(identity)
+        row_chunk_size = context.get("chunk_size")
+        if (isinstance(row_chunk_size, bool) or not isinstance(row_chunk_size, int)
+                or row_chunk_size != expected_chunk_size):
+            raise ValueError(f"prepared context {row_number}: chunk_size disagrees with its manifest")
+        chunks = context.get("chunks")
+        if not isinstance(chunks, list) or not chunks or any(
+            not isinstance(chunk, str) or not chunk.strip() for chunk in chunks
+        ):
+            raise ValueError(f"prepared context {row_number}: chunks must be a non-empty list of non-empty strings")
+        qa_pairs = context.get("qa_pairs")
+        if not isinstance(qa_pairs, list) or not qa_pairs:
+            raise ValueError(f"prepared context {row_number}: qa_pairs must be a non-empty list")
+        for question_number, pair in enumerate(qa_pairs, start=1):
+            if not isinstance(pair, dict):
+                raise ValueError(
+                    f"prepared context {row_number}, question {question_number}: QA pair must be an object"
+                )
+            question = pair.get("question")
+            if not isinstance(question, str) or not question.strip():
+                raise ValueError(
+                    f"prepared context {row_number}, question {question_number}: question must be non-empty text"
+                )
+            pair_id = pair.get("qa_pair_id")
+            if pair_id is not None and (
+                isinstance(pair_id, bool)
+                or not isinstance(pair_id, (str, int))
+                or (isinstance(pair_id, str) and not pair_id.strip())
+            ):
+                raise ValueError(
+                    f"prepared context {row_number}, question {question_number}: qa_pair_id is invalid"
+                )
+            aliases = pair.get("answers")
+            if aliases is not None and (
+                not isinstance(aliases, list) or not aliases
+                or any(not isinstance(alias, str) or not alias.strip() for alias in aliases)
+            ):
+                raise ValueError(
+                    f"prepared context {row_number}, question {question_number}: answers must be non-empty strings"
+                )
+
+
 def validate_prepared_manifest_counts(manifest, prepared_rows):
     """Require prepared artifact counts to agree with the manifest."""
     if not isinstance(manifest, dict):
@@ -1685,6 +1752,7 @@ def main():
     prepared_manifest, _prepared_manifest_path = load_prepared_manifest(args.prepared)
     prepared = load_jsonl(args.prepared)
     validate_prepared_manifest_counts(prepared_manifest, prepared)
+    validate_prepared_reader_rows(prepared, prepared_manifest, args.max_contexts)
     destination = Path(args.output)
     manifest_path = Path(args.manifest) if args.manifest else Path(str(destination) + ".manifest.json")
     extraction_state_dir = Path(str(destination) + ".extraction")
