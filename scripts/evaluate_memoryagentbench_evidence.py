@@ -438,7 +438,13 @@ def main():
     parser.add_argument("--output", required=True, help="aggregate JSON report")
     parser.add_argument("--overwrite", action="store_true", help="explicitly replace the aggregate report")
     args = parser.parse_args()
-    input_paths = {"prepared input": args.prepared, "annotation input": args.annotations}
+    input_paths = {
+        "prepared input": args.prepared,
+        # The adjacent provenance manifest is consumed below and must not be
+        # replaceable by the aggregate report.
+        "prepared provenance manifest": str(args.prepared) + ".manifest.json",
+        "annotation input": args.annotations,
+    }
     if args.rankings:
         input_paths["ranking input"] = args.rankings
     try:
