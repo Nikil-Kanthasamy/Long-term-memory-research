@@ -106,6 +106,18 @@ class ContentEvaluationTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         load_content_cases(path)
 
+    def test_content_eval_rejects_invalid_user_id_before_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results"
+            for user_id in (None, 7, "", "  "):
+                with self.subTest(user_id=user_id):
+                    with self.assertRaisesRegex(ValueError, "user_id must be"):
+                        run_content_evaluation(
+                            object(), user_id, [{"topic": "valid"}], output,
+                            generator=Mock(), retriever=Mock(return_value=[]),
+                        )
+                    self.assertFalse(output.exists())
+
     def test_content_eval_rejects_invalid_control_parameters_before_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "results"
