@@ -979,3 +979,6 @@ CI pending; no validation claim yet.
 
 
 The same evaluation preflight now validates its own control arguments (`include_review`, `random_seed`, and `overwrite`) before output creation. Invalid values could otherwise fail only after output directories were created or an existing packet was cleared. Regression tests cover invalid control values and assert that no output directory is created. This latest extension is pending CI.
+
+
+The evaluation preflight also now validates the user partition key before any output work. An invalid user ID previously could allow the no-memory draft to be generated and written before the subsequent memory-enabled condition failed at retrieval. The API now rejects non-string/blank user IDs before touching the output directory; a regression test verifies no generation, retrieval, or output creation occurs.
