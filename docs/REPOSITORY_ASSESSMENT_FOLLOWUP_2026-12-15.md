@@ -955,3 +955,10 @@ Implementation commits: `f955cda0d84b604e827cab46dab4a889fb933634`, `f7ee1390079
 Regression test commits: `967c0202ec01d888878e9d3c06329d98944d8ce8`, `caba4831a09585184d0bd00658e348c0d30aabf2`.
 
 CI is pending for this change; no passing status is claimed yet. Changes remain isolated to the remediation branch.
+
+
+A related case-identity issue was found in the same evaluation boundary: arbitrary or duplicate case IDs could be written into the manifest, although the ratings validator requires stable, unique string case IDs for matched-case analysis. Whole-dataset preflight now also requires each explicit/default case ID to be a unique non-empty string. Regression coverage verifies invalid and duplicate IDs are rejected before output creation or provider/retriever calls.
+
+Implementation commit: `e286f26b0e8d2516e5a9b2a9ca2f1c5b59038144`.
+Regression test commit: `533e82a57d3c72cf6a56a9ecb51c6dc71a253941`.
+CI is pending for the combined preflight and identity changes.
