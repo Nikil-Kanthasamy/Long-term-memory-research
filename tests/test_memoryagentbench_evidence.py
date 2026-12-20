@@ -46,6 +46,23 @@ class EvidenceAnnotationTests(unittest.TestCase):
             self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\n")
 
 
+    def test_report_output_cannot_overwrite_prepared_provenance_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            annotations = Path(directory) / "annotations.jsonl"
+            manifest = Path(str(prepared) + ".manifest.json")
+            prepared.write_text("{}\\n", encoding="utf-8")
+            annotations.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text('{"keep":true}\\n', encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_evidence",
+                "--prepared", str(prepared), "--annotations", str(annotations),
+                "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"keep":true}\\n')
+
     def test_validates_offsets_and_identity(self):
         prepared, annotation = fixture()
         result = validate_annotations(prepared, [annotation])
