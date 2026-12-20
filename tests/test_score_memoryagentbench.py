@@ -62,6 +62,35 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                     main()
             self.assertEqual(manifest.read_text(encoding="utf-8"), "{}\\n")
 
+    def test_outputs_cannot_overwrite_prepared_provenance_manifest(self):
+        for output_kind in ("report", "paired-scores"):
+            with self.subTest(output_kind=output_kind), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                prepared = root / "prepared.jsonl"
+                predictions = root / "predictions.jsonl"
+                prepared_manifest = Path(str(prepared) + ".manifest.json")
+                reader_manifest = Path(str(predictions) + ".manifest.json")
+                report = root / "report.json"
+                prepared.write_text("{}\\n", encoding="utf-8")
+                predictions.write_text("{}\\n", encoding="utf-8")
+                prepared_manifest.write_text('{"artifact_type":"prepared"}\\n', encoding="utf-8")
+                reader_manifest.write_text("{}\\n", encoding="utf-8")
+                target = prepared_manifest if output_kind == "report" else prepared_manifest
+                arguments = [
+                    "score_memoryagentbench", "--prepared", str(prepared),
+                    "--predictions", str(predictions), "--manifest", str(reader_manifest),
+                    "--output", str(target if output_kind == "report" else report),
+                ]
+                if output_kind == "paired-scores":
+                    arguments.extend(["--paired-scores-output", str(target)])
+                with patch("sys.argv", arguments):
+                    with self.assertRaises(SystemExit):
+                        main()
+                self.assertEqual(
+                    prepared_manifest.read_text(encoding="utf-8"),
+                    '{"artifact_type":"prepared"}\\n',
+                )
+
     def test_normalization_matches_official_article_punctuation_rule(self):
         self.assertEqual(normalize_answer("The cat, is here!"), "cat is here")
 
