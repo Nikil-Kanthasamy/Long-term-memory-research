@@ -34,6 +34,29 @@ class EnvironmentFilePermissionTests(unittest.TestCase):
                     load_env_file(path)
                 self.assertNotIn(key, os.environ)
 
+    @unittest.skipUnless(os.name == "posix", "POSIX symbolic-link protections are required")
+    def test_refuses_symbolic_link_even_when_target_is_owner_only(self):
+        key = "LTM_TEST_SYMLINK_ENV_VALUE"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "private-source"
+            link = root / ".env"
+            target.write_text(f"{key}=must-not-load\n", encoding="utf-8")
+            target.chmod(0o600)
+            link.symlink_to(target)
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(key, None)
+                with self.assertRaises(OSError):
+                    load_env_file(link)
+                self.assertNotIn(key, os.environ)
+
+    def test_refuses_non_regular_environment_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ".env-directory"
+            path.mkdir()
+            with self.assertRaisesRegex(PermissionError, "regular file"):
+                load_env_file(path)
+
 
 if __name__ == "__main__":
     unittest.main()
