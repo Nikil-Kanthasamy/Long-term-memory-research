@@ -54,6 +54,38 @@ class ContentEvaluationTests(unittest.TestCase):
             retriever.assert_not_called()
             self.assertFalse(output.exists())
 
+    def test_content_eval_preflights_all_case_fields_before_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "results"
+            generator = Mock()
+            retriever = Mock()
+            cases = [
+                {"topic": "valid first case"},
+                {"topic": "invalid later case", "keywords": ["valid", None]},
+            ]
+            with self.assertRaisesRegex(ValueError, "keywords must be"):
+                run_content_evaluation(
+                    object(), "alice", cases, output,
+                    generator=generator, retriever=retriever,
+                )
+            generator.assert_not_called()
+            retriever.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_content_eval_load_cases_validates_all_generation_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cases.json"
+            for invalid in (
+                [{"topic": "topic", "content_type": "unknown"}],
+                [{"topic": "topic", "length": "unbounded"}],
+                [{"topic": "topic", "keywords": "scalar"}],
+                [{"topic": "topic", "keywords": ["ok", 7]}],
+            ):
+                with self.subTest(invalid=invalid):
+                    path.write_text(json.dumps(invalid), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        load_content_cases(path)
+
     def test_content_eval_rejects_invalid_top_k_before_creating_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "results"
