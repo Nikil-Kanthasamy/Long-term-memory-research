@@ -115,6 +115,12 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     """
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         raise ValueError("top_k must be a positive integer")
+    if type(include_review) is not bool:
+        raise ValueError("include_review must be a boolean")
+    if isinstance(random_seed, bool) or not isinstance(random_seed, int):
+        raise ValueError("random_seed must be an integer")
+    if type(overwrite) is not bool:
+        raise ValueError("overwrite must be a boolean")
     if not isinstance(cases, list) or not cases:
         raise ValueError("cases must be a non-empty list")
     # Validate every case before touching output paths, retrieving memories,
