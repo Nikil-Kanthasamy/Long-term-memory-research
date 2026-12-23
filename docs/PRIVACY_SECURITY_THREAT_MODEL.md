@@ -145,7 +145,7 @@ Artifact review found a per-question rank dictionary under `first_relevant_rank_
 
 A focused implementation review found that the threat model described the live SQLite database as owner-only, but database initialization relied on the host's default umask. A common POSIX umask could therefore create a database readable by other local users. The store now securely creates the database file with mode `0600`, tightens an existing regular file before opening it, and rejects symlink paths where `O_NOFOLLOW` is supported. Newly created final parent directories use mode `0700`; pre-existing parent-directory permissions remain an operator responsibility. Regression tests cover creation, tightening, and symlink rejection.
 
-This is a local filesystem defense, not encryption. It does not protect against the owning account, root, malware under that account, compromised hosts, or copies made elsewhere. The exact implementation head passed standard push and PR CI on Python 3.11, 3.12, and 3.13. Optional CPU-PyTorch runtime CI was still running when this note was prepared.
+This is a local filesystem defense, not encryption. It does not protect against the owning account, root, malware under that account, compromised hosts, or copies made elsewhere. The exact implementation head passed standard push and PR CI on Python 3.11, 3.12, and 3.13. The optional CPU-PyTorch runtime CI subsequently passed its focused suites; later exact-head validation is recorded in the repository assessment follow-up. These checks establish regression coverage, not a deployment security review.
 
 
 ## SQLite database path hardening follow-up — 17 Dec 2026
