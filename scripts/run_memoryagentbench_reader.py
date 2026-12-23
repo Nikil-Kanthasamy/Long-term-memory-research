@@ -1351,7 +1351,9 @@ def validate_prepared_reader_rows(prepared_rows, manifest, max_contexts):
                 raise ValueError(
                     f"prepared context {row_number}, question {question_number}: question must be non-empty text"
                 )
-            pair_id = pair.get("qa_pair_id", question_number - 1)
+            pair_id = pair.get(
+                "qa_pair_id", pair.get("qa_pair_ids", question_number - 1)
+            )
             if (
                 pair_id is None or isinstance(pair_id, bool)
                 or not isinstance(pair_id, (str, int))
