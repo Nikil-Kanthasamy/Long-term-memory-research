@@ -918,3 +918,16 @@ Exact head `fbacbcd91c449ff80e5db7f9955cff82ac7d82c2` passed:
 - Push CI [50375984423](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375984423): Python 3.11, 3.12, and 3.13 passed; 717 tests per version, 71 optional PyTorch-dependent skips.
 - PR CI [50375993767](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993767): all three Python versions passed; same counts.
 - CPU-PyTorch runtime [50375993710](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50375993710): passed 92 tests across six focused suites.
+
+
+### Exact-head engineering checkpoint — 20 December 2026
+
+The MemoryAgentBench reader now validates prepared-manifest provenance values and types rather than accepting field presence alone. It enforces the supported non-pickle Punkt-tab tokenizer resource, the recorded tiktoken model/encoding and chunking policy, a patched NLTK version floor, and a well-formed resource hash. It also preflights selected prepared contexts and QA pairs before token estimation or provider work. Regression tests cover malformed provenance, context identity/schema, question and answer-alias values, and CLI no-output behavior on malformed inputs.
+
+Exact head f7eacc374ceeb2ee00ff0d2df8d5ad38affa6eab passed:
+- Push CI [50649679541](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649679541): Python 3.11, 3.12, and 3.13 passed; 746 tests per version, 71 optional-dependency skips.
+- PR CI [50649686251](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686251): all three Python versions passed with the same counts.
+- MemoryAgentBench optional-environment smoke [50649686338](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686338): dependency consistency, tokenizer provenance, and full optional-dependency suite passed; pip check reported no broken requirements.
+- CPU-PyTorch runtime [50649686256](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686256): passed 92 focused tests.
+
+This is engineering validation only. PR #4 remains open, draft, and unmerged; main remains unchanged. No paid provider generation, full benchmark generation, or full TinyLM training was started. The project remains not release-approved: software-license selection, dataset/source rights, blinded human content ratings, independent evidence annotation/adjudication, provider budget/model approval, production deployment security/privacy review, branch-protection verification, independent review, and owner approval remain open. Keep the PR draft until the owner and independent reviewers clear those gates.
