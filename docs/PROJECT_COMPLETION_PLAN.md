@@ -957,3 +957,10 @@ Exact head b4c34112920647827c3a64e177fde740eae0f9f5 passed:
 - CPU-PyTorch runtime [51219836126](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836126): 92 focused tests passed.
 
 This is engineering validation, not release approval. PR #4 remains draft and unmerged; all owner-controlled legal, research, provider-budget, production security/privacy, branch-protection, independent-review, and approval gates remain open.
+
+
+### QA identifier compatibility follow-up — 23 December 2026
+
+The reader's prepared-row preflight now uses the same QA identifier fallback as request generation (qa_pair_id, then qa_pair_ids, then question index), and rejects malformed legacy list-valued IDs before request estimation. This prevents preflight from validating a different identity than the checkpoint writer will use.
+
+Exact head 684919f9c7f8844d128de499ee6437e6a90eeb62 passed push and PR Python 3.11/3.12/3.13 matrices (748 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 focused tests). The MemoryAgentBench environment-smoke workflow was still pending at this checkpoint; the immediately preceding reader-validation head passed it. No provider generation or full training was performed. Release gates remain open.
