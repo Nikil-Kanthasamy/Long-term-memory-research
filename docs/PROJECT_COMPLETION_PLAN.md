@@ -931,3 +931,16 @@ Exact head f7eacc374ceeb2ee00ff0d2df8d5ad38affa6eab passed:
 - CPU-PyTorch runtime [50649686256](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686256): passed 92 focused tests.
 
 This is engineering validation only. PR #4 remains open, draft, and unmerged; main remains unchanged. No paid provider generation, full benchmark generation, or full TinyLM training was started. The project remains not release-approved: software-license selection, dataset/source rights, blinded human content ratings, independent evidence annotation/adjudication, provider budget/model approval, production deployment security/privacy review, branch-protection verification, independent review, and owner approval remain open. Keep the PR draft until the owner and independent reviewers clear those gates.
+
+
+### Reader identity-validation follow-up — 23 December 2026
+
+The MemoryAgentBench prepared-manifest validator now rejects non-string Punkt-tab hashes with a deliberate validation error. Reader preflight additionally rejects duplicate QA-pair IDs after normalization and explicit null IDs, preventing malformed benchmark rows from creating colliding prediction/checkpoint identities.
+
+Exact implementation/test head 66a0e2c05a0ac3734c3424ecd1871947d6e35891 passed:
+- Push CI [51219566397](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219566397): 748 tests on each of Python 3.11, 3.12, and 3.13; 71 optional-dependency skips.
+- PR CI [51219574570](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574570): same three-version matrix and test counts passed.
+- MemoryAgentBench optional-environment smoke [51219574577](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574577): passed dependency consistency, tokenizer provenance, and the full optional-dependency suite; pip check reported no broken requirements.
+- CPU-PyTorch runtime [51219574517](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574517): 92 focused tests passed.
+
+This remains engineering evidence only. PR #4 stays draft and unmerged; no paid provider run, full benchmark generation, or full TinyLM training was started. Legal/data rights, project license, blinded human evaluation, evidence adjudication, provider budget, production security/privacy, branch protection, independent review, and owner approval remain release gates.
