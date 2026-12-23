@@ -1447,7 +1447,10 @@ except RuntimeError:
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
             "context_index": 4, "chunk_size": 4096,
             "chunks": ["Paris is in France."],
-            "qa_pairs": [{"qa_pair_id": "q-4", "question": "Where is Paris?"}],
+            "qa_pairs": [{
+                "qa_pair_id": "q-4", "question": "Where is Paris?",
+                "answers": ["Paris"],
+            }],
         }]
         with tempfile.TemporaryDirectory() as tmp:
             prepared_path = Path(tmp) / "prepared.jsonl"
