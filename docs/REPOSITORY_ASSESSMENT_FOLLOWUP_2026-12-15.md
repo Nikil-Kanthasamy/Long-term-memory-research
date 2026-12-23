@@ -1068,3 +1068,15 @@ The earlier tokenizer security correction remains in force: preparation uses onl
 - TinyLM CPU-PyTorch runtime [50649686256](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686256): passed its focused runtime suites (92 tests).
 
 The assessment branch remains separate from main; PR #4 remains draft and unmerged. No paid provider generation, full TinyLM training, or benchmark answer generation was initiated. This engineering checkpoint does not close dataset/source rights, software-license selection, human annotation/adjudication, provider-budget approval, production security/privacy, independent review, branch protection, or owner-approval gates.
+
+### Follow-up validation hardening and exact-head CI — 23 December 2026
+
+The manifest hash validator now checks that the Punkt-tab digest is a string before applying the hexadecimal SHA-256 pattern, so malformed JSON types produce the intended validation error rather than a regex TypeError. The reader preflight also rejects duplicate QA-pair identifiers after string normalization (for example, integer 7 and string "7") and rejects explicit null IDs; these conditions could otherwise collide in prediction/checkpoint identities. Targeted regression tests cover non-string hashes, normalized duplicate IDs, and null IDs.
+
+Exact head 66a0e2c05a0ac3734c3424ecd1871947d6e35891 passed:
+- Push CI [51219566397](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219566397): Python 3.11, 3.12, and 3.13 passed; 748 tests per version, 71 optional-dependency skips.
+- PR CI [51219574570](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574570): all three Python versions passed with the same counts.
+- MemoryAgentBench optional-environment smoke [51219574577](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574577): dependency consistency, Punkt-tab resource provenance, and all 748 tests passed with optional dependencies installed; pip check reported no broken requirements.
+- TinyLM CPU-PyTorch runtime [51219574517](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574517): passed its focused runtime suites (92 tests).
+
+The branch remains unmerged and separate from main. This verification does not authorize provider generation or training and does not close legal, human-evaluation, production security/privacy, independent-review, or owner-governance gates.
