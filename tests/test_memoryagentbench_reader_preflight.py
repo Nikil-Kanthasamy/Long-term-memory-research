@@ -51,6 +51,7 @@ class MemoryAgentBenchReaderPreflightTests(unittest.TestCase):
     def test_invalid_qa_pair_identity_and_answers_are_rejected(self):
         for pair, message in (
             ({"question": "Q?", "qa_pair_id": True, "answers": ["A"]}, "qa_pair_id"),
+            ({"question": "Q?", "qa_pair_ids": ["legacy-id"], "answers": ["A"]}, "qa_pair_id"),
             ({"question": "Q?", "answers": [""]}, "answers"),
             ({"question": "Q?"}, "answers"),
             (None, "QA pair must be an object"),
