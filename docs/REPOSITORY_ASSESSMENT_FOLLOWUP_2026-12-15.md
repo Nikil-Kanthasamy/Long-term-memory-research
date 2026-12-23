@@ -1052,3 +1052,19 @@ Regression tests now cover an owner-only symlink target (must not be loaded) and
 A follow-up portability correction ensures that a missing optional `.env` remains a no-op even on POSIX platforms where `O_NOFOLLOW` is unavailable; an existing dotenv file on such a platform still fails closed because atomic no-follow opening cannot be guaranteed. Commit: `62c8f1693451e7860664530dcf447d9b2ffa99fa`.
 
 At this exact head, push CI [50610964879](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610964879) and PR CI [50610968595](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610968595) both passed all Python 3.11/3.12/3.13 jobs. Each job built and installed the wheel and ran 729 tests with 71 optional-dependency skips. Optional CPU-PyTorch runtime [50610968573](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50610968573) passed. This is the latest verified code head; this documentation addendum itself will receive a separate docs-only CI run.
+
+## MemoryAgentBench manifest and reader preflight hardening — 20 December 2026
+
+A follow-up review found that the prepared-manifest reader verified the presence of chunking provenance fields but did not verify several recorded algorithm values, types, or the patched NLTK version floor. The reader now validates the supported sentence splitter, non-pickle punkt_tab/english resource, tiktoken estimator/model/encoding, joiner and oversize-sentence policy, boolean provenance type, NLTK version (at least 3.10.3 within major version 3), and the English Punkt-tab SHA-256 format. Chunk-size agreement is checked before the remaining provenance fields.
+
+A second boundary review found that prepared QA records were not fully validated before token estimation. The reader now preflights selected contexts and QA pairs before estimating prompts or entering any provider/extraction work. It checks context identity and uniqueness, split and chunk-size agreement, chunk text, QA object/question shape, optional QA-pair IDs, and optional answer aliases. Regression coverage includes malformed manifest fields, invalid context/question data, duplicate context identity, scope validation, and a CLI test proving malformed QA data fails before output creation.
+
+The earlier tokenizer security correction remains in force: preparation uses only the plain-text punkt_tab resource and requires NLTK >=3.10.3,<4; no legacy Punkt pickle is downloaded or hashed.
+
+**Exact-head validation at f7eacc374ceeb2ee00ff0d2df8d5ad38affa6eab:**
+- Push unit-test workflow [50649679541](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649679541): Python 3.11, 3.12, and 3.13 passed; 746 tests per version, 71 optional-dependency skips.
+- PR unit-test workflow [50649686251](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686251): all three Python versions passed with the same test counts.
+- MemoryAgentBench optional-environment smoke [50649686338](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686338): dependency consistency, tokenizer-resource provenance, and the complete optional-dependency test suite passed; pip check reported no broken requirements.
+- TinyLM CPU-PyTorch runtime [50649686256](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/50649686256): passed its focused runtime suites (92 tests).
+
+The assessment branch remains separate from main; PR #4 remains draft and unmerged. No paid provider generation, full TinyLM training, or benchmark answer generation was initiated. This engineering checkpoint does not close dataset/source rights, software-license selection, human annotation/adjudication, provider-budget approval, production security/privacy, independent review, branch protection, or owner-approval gates.
