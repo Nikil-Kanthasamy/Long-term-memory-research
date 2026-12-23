@@ -944,3 +944,16 @@ Exact implementation/test head 66a0e2c05a0ac3734c3424ecd1871947d6e35891 passed:
 - CPU-PyTorch runtime [51219574517](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574517): 92 focused tests passed.
 
 This remains engineering evidence only. PR #4 stays draft and unmerged; no paid provider run, full benchmark generation, or full TinyLM training was started. Legal/data rights, project license, blinded human evaluation, evidence adjudication, provider budget, production security/privacy, branch protection, independent review, and owner approval remain release gates.
+
+
+### Prepared QA completeness gate — 23 December 2026
+
+Reader preflight now requires every prepared QA pair to include a non-empty list of non-empty answer aliases. The preparation pipeline already enforces question/answer alignment; this reader-side check prevents provider generation for a prepared artifact that cannot support subsequent scoring. The reader also rejects malformed Punkt resource hash types and duplicate QA-pair IDs after normalization, including integer/string collisions.
+
+Exact head b4c34112920647827c3a64e177fde740eae0f9f5 passed:
+- Push CI [51219828097](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219828097): 748 tests on each of Python 3.11, 3.12, and 3.13; 71 optional-dependency skips.
+- PR CI [51219836107](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836107): all three versions passed. The initial Python 3.11 attempt failed during isolated build dependency installation due to a transient BrokenPipeError; the failed job was rerun and passed.
+- MemoryAgentBench optional-environment smoke [51219836149](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836149): full optional-dependency suite and dependency checks passed; pip check reported no broken requirements.
+- CPU-PyTorch runtime [51219836126](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836126): 92 focused tests passed.
+
+This is engineering validation, not release approval. PR #4 remains draft and unmerged; all owner-controlled legal, research, provider-budget, production security/privacy, branch-protection, independent-review, and approval gates remain open.
