@@ -1080,3 +1080,15 @@ Exact head 66a0e2c05a0ac3734c3424ecd1871947d6e35891 passed:
 - TinyLM CPU-PyTorch runtime [51219574517](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219574517): passed its focused runtime suites (92 tests).
 
 The branch remains unmerged and separate from main. This verification does not authorize provider generation or training and does not close legal, human-evaluation, production security/privacy, independent-review, or owner-governance gates.
+
+### Required answer-alias preflight and final CI — 23 December 2026
+
+The prepared-data contract was tightened one step further: each prepared QA pair must contain a non-empty list of non-empty answer aliases. The official preparation pipeline already requires aligned answer lists and emits them for every question; allowing them to be absent in the reader could permit generation of predictions that could not be scored. The CLI resume fixture now matches that contract, and regression coverage checks missing aliases.
+
+Exact implementation/test head b4c34112920647827c3a64e177fde740eae0f9f5 passed:
+- Push CI [51219828097](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219828097): Python 3.11, 3.12, and 3.13 passed; 748 tests per version, 71 optional-dependency skips.
+- PR CI [51219836107](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836107): all three Python versions passed with the same counts. The first 3.11 attempt hit a transient PyPI/build-environment BrokenPipeError before tests started; the failed job was rerun, the wheel built successfully, and all tests passed.
+- MemoryAgentBench optional-environment smoke [51219836149](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836149): dependency consistency, tokenizer provenance, and the full 748-test suite passed; pip check reported no broken requirements.
+- TinyLM CPU-PyTorch runtime [51219836126](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836126): 92 focused tests passed.
+
+No provider-backed benchmark generation or full training was started. PR #4 remains draft and unmerged; the project is not release-approved until the independent research, legal, production security/privacy, branch-protection, and owner-approval gates are cleared.
