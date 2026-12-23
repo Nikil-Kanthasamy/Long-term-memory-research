@@ -1291,7 +1291,10 @@ def load_prepared_manifest(prepared_path):
         raise ValueError(
             "prepared dataset manifest chunking provenance nltk_version is unsupported"
         )
-    if not re.fullmatch(r"[0-9a-f]{64}", chunking.get("punkt_tab_english_sha256", "")):
+    punkt_tab_hash = chunking.get("punkt_tab_english_sha256")
+    if not isinstance(punkt_tab_hash, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", punkt_tab_hash
+    ):
         raise ValueError(
             "prepared dataset manifest chunking provenance punkt_tab_english_sha256 is invalid"
         )
