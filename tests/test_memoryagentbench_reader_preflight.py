@@ -59,6 +59,26 @@ class MemoryAgentBenchReaderPreflightTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     validate_prepared_reader_rows([context], self.manifest, 1)
 
+    def test_duplicate_normalized_qa_pair_ids_are_rejected(self):
+        pairs = [
+            {"qa_pair_id": 7, "question": "First question?", "answers": ["First answer"]},
+            {"qa_pair_id": "7", "question": "Second question?", "answers": ["Second answer"]},
+        ]
+        context = {**self.context, "qa_pairs": pairs}
+        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id"):
+            validate_prepared_reader_rows([context], self.manifest, 1)
+
+    def test_explicit_null_qa_pair_id_is_rejected(self):
+        context = {
+            **self.context,
+            "qa_pairs": [{
+                "qa_pair_id": None, "question": "Question?",
+                "answers": ["Answer"],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "qa_pair_id is invalid"):
+            validate_prepared_reader_rows([context], self.manifest, 1)
+
     def test_only_selected_contexts_are_preflighted(self):
         invalid_later = {**self.context, "context_index": -1}
         validate_prepared_reader_rows([self.context, invalid_later], self.manifest, 1)
