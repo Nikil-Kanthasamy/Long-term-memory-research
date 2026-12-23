@@ -1340,6 +1340,7 @@ def validate_prepared_reader_rows(prepared_rows, manifest, max_contexts):
         qa_pairs = context.get("qa_pairs")
         if not isinstance(qa_pairs, list) or not qa_pairs:
             raise ValueError(f"prepared context {row_number}: qa_pairs must be a non-empty list")
+        seen_pair_ids = set()
         for question_number, pair in enumerate(qa_pairs, start=1):
             if not isinstance(pair, dict):
                 raise ValueError(
@@ -1350,15 +1351,21 @@ def validate_prepared_reader_rows(prepared_rows, manifest, max_contexts):
                 raise ValueError(
                     f"prepared context {row_number}, question {question_number}: question must be non-empty text"
                 )
-            pair_id = pair.get("qa_pair_id")
-            if pair_id is not None and (
-                isinstance(pair_id, bool)
+            pair_id = pair.get("qa_pair_id", question_number - 1)
+            if (
+                pair_id is None or isinstance(pair_id, bool)
                 or not isinstance(pair_id, (str, int))
                 or (isinstance(pair_id, str) and not pair_id.strip())
             ):
                 raise ValueError(
                     f"prepared context {row_number}, question {question_number}: qa_pair_id is invalid"
                 )
+            normalized_pair_id = str(pair_id)
+            if normalized_pair_id in seen_pair_ids:
+                raise ValueError(
+                    f"prepared context {row_number}, question {question_number}: duplicate qa_pair_id"
+                )
+            seen_pair_ids.add(normalized_pair_id)
             aliases = pair.get("answers")
             if aliases is not None and (
                 not isinstance(aliases, list) or not aliases
