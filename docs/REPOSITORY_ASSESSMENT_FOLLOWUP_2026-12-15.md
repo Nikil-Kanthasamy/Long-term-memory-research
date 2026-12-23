@@ -1092,3 +1092,15 @@ Exact implementation/test head b4c34112920647827c3a64e177fde740eae0f9f5 passed:
 - TinyLM CPU-PyTorch runtime [51219836126](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51219836126): 92 focused tests passed.
 
 No provider-backed benchmark generation or full training was started. PR #4 remains draft and unmerged; the project is not release-approved until the independent research, legal, production security/privacy, branch-protection, and owner-approval gates are cleared.
+
+### QA identity fallback consistency — 23 December 2026
+
+A final compatibility check aligned preflight ID validation with the reader's existing identity fallback: when qa_pair_id is absent, the reader may use qa_pair_ids before falling back to the question index. Preflight now validates that same value and rejects malformed legacy list-valued IDs instead of allowing an identity shape that the checkpoint writer stringifies inconsistently. A regression case covers the legacy list form.
+
+Exact implementation/test head 684919f9c7f8844d128de499ee6437e6a90eeb62 passed:
+- Push unit-test matrix [51220073435](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51220073435): Python 3.11, 3.12, and 3.13 passed; 748 tests per version, 71 optional-dependency skips.
+- PR unit-test matrix [51220081673](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51220081673): all three Python versions passed with the same counts.
+- CPU-PyTorch runtime [51220081468](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51220081468): passed 92 focused tests.
+- MemoryAgentBench environment smoke [51220081535](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/51220081535) was still pending at this documentation checkpoint; the immediately preceding implementation head's environment smoke had passed.
+
+No paid provider generation or full training was performed. The PR remains draft and unmerged; legal, human-evaluation, provider-budget, production security/privacy, independent-review, branch-protection, and owner-approval gates remain open.
