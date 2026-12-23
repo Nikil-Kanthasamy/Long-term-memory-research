@@ -1367,12 +1367,13 @@ def validate_prepared_reader_rows(prepared_rows, manifest, max_contexts):
                 )
             seen_pair_ids.add(normalized_pair_id)
             aliases = pair.get("answers")
-            if aliases is not None and (
+            if (
                 not isinstance(aliases, list) or not aliases
                 or any(not isinstance(alias, str) or not alias.strip() for alias in aliases)
             ):
                 raise ValueError(
-                    f"prepared context {row_number}, question {question_number}: answers must be non-empty strings"
+                    f"prepared context {row_number}, question {question_number}: "
+                    "answers must be a non-empty list of non-empty strings"
                 )
 
 
