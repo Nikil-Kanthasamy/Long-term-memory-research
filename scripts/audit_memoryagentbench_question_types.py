@@ -102,10 +102,10 @@ def load_and_audit(prepared_path, manifest_path):
         raise ValueError("prepared manifest has an invalid artifact type")
     if manifest.get("dataset_revision") != PINNED_DATASET_REVISION:
         raise ValueError("prepared manifest dataset revision is not the pinned revision")
-    actual_hash = sha256_file(prepared_path)
+    prepared_rows, actual_hash = read_jsonl_with_sha256(prepared_path)
     if manifest.get("prepared_jsonl_sha256") != actual_hash:
         raise ValueError("prepared JSONL hash does not match prepared manifest")
-    report = audit_question_types(read_jsonl(prepared_path))
+    report = audit_question_types(prepared_rows)
     report["dataset_revision"] = manifest["dataset_revision"]
     report["prepared_jsonl_sha256"] = actual_hash
     report["prepared_manifest_sha256"] = sha256_file(manifest_path)
