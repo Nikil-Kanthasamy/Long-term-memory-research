@@ -290,7 +290,10 @@ def analyze_agreement(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prepared", required=True, help="local prepared JSONL")
+    parser.add_argument(
+        "--prepared", required=True,
+        help="local prepared JSONL with its adjacent .manifest.json provenance file",
+    )
     parser.add_argument("--annotator-a", required=True, help="local JSONL for reviewer A")
     parser.add_argument("--annotator-b", required=True, help="local JSONL for reviewer B")
     parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
