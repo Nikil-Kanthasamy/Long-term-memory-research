@@ -288,6 +288,9 @@ def main():
     if args.max_new_tokens < 1:
         parser.error("max-new-tokens must be positive")
 
+    # Validate the complete case file before loading checkpoints or creating
+    # the evaluation database; malformed input must not leave side effects.
+    cases = load_cases(args.cases)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
@@ -295,7 +298,6 @@ def main():
     temporary = tempfile.TemporaryDirectory() if not args.database else None
     database = args.database or str(Path(temporary.name) / "memory.sqlite3")
     store = MemoryStore(database)
-    cases = load_cases(args.cases)
     results = []
     for index, case in enumerate(cases):
         user_id = f"tiny-lm-eval-{index}"
