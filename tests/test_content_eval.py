@@ -80,6 +80,7 @@ class ContentEvaluationTests(unittest.TestCase):
             for cases in (
                 [{"topic": "topic", "id": 7}],
                 [{"topic": "topic", "id": ""}],
+                [{"topic": "topic", "id": " padded "}],
                 [{"topic": "first", "id": "same"}, {"topic": "second", "id": "same"}],
             ):
                 with self.subTest(cases=cases):
