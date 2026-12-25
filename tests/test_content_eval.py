@@ -670,8 +670,10 @@ class ContentEvaluationTests(unittest.TestCase):
                 validate([row, row])
             with self.assertRaisesRegex(ValueError, "integer from 1 to 5"):
                 validate([{**row, "final_score": "9"}])
-            with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
-                validate([{**row, "decision_date": "yesterday"}])
+            for invalid_date in ("yesterday", "20261204", "2026-12-4", "2026-W49-5"):
+                with self.subTest(decision_date=invalid_date):
+                    with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
+                        validate([{**row, "decision_date": invalid_date}])
 
 
     def test_rating_report_requires_explicit_overwrite(self):
