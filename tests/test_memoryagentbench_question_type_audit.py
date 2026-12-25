@@ -125,6 +125,47 @@ class QuestionTypeAuditTests(unittest.TestCase):
             # The audited rows are a snapshot; later path replacement cannot alter them.
             self.assertEqual(audit_question_types(rows)["groups"][0]["question_type_counts"], {"multi-hop": 1})
 
+    def test_report_fingerprints_the_exact_manifest_bytes_it_validated(self):
+        from unittest.mock import patch
+        import scripts.audit_memoryagentbench_question_types as audit
+
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            manifest_path = Path(str(prepared) + ".manifest.json")
+            prepared_payload = json.dumps({
+                "split": "Conflict_Resolution",
+                "source": "factconsolidation_demo",
+                "qa_pairs": [{"question_type": "multi-hop"}],
+            }).encode("utf-8") + b"\n"
+            prepared.write_bytes(prepared_payload)
+            manifest_payload = json.dumps({
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_revision": PINNED_DATASET_REVISION,
+                "prepared_jsonl_sha256": hashlib.sha256(prepared_payload).hexdigest(),
+            }).encode("utf-8")
+            manifest_path.write_bytes(manifest_payload)
+            original_reader = audit.read_jsonl_with_sha256
+
+            def replace_manifest_after_prepared_read(path):
+                rows, digest = original_reader(path)
+                manifest_path.write_text('{"artifact_type":"replacement"}', encoding="utf-8")
+                return rows, digest
+
+            with patch.object(
+                audit, "read_jsonl_with_sha256",
+                side_effect=replace_manifest_after_prepared_read,
+            ):
+                report = audit.load_and_audit(prepared, manifest_path)
+
+            self.assertEqual(
+                report["prepared_manifest_sha256"],
+                hashlib.sha256(manifest_payload).hexdigest(),
+            )
+            self.assertNotEqual(
+                report["prepared_manifest_sha256"],
+                hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+            )
+
     def test_rejects_unpinned_dataset_revision(self):
         with tempfile.TemporaryDirectory() as directory:
             prepared = Path(directory) / "prepared.jsonl"
