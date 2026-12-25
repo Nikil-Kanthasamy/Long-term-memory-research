@@ -32,7 +32,7 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def load_export_manifest(path, source_path, split):
+def load_export_manifest(path, source_path, split, source_digest=None):
     manifest_path = Path(path)
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -51,10 +51,11 @@ def load_export_manifest(path, source_path, split):
     if (not isinstance(digest, str) or len(digest) != 64
             or any(char not in "0123456789abcdef" for char in digest)):
         raise ValueError("export manifest JSONL digest is invalid")
-    try:
-        source_digest = sha256_file(source_path)
-    except OSError as exc:
-        raise ValueError(f"cannot read source JSONL: {source_path}") from exc
+    if source_digest is None:
+        try:
+            source_digest = sha256_file(source_path)
+        except OSError as exc:
+            raise ValueError(f"cannot read source JSONL: {source_path}") from exc
     if digest != source_digest:
         raise ValueError("export manifest hash does not match source JSONL")
     for field, label in (
@@ -314,10 +315,13 @@ def prepare_rows(rows, split, chunk_size=4096, sentence_splitter=None,
     return prepared
 
 
-def read_jsonl(path):
+def read_jsonl_with_sha256(path):
+    """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
+    digest = hashlib.sha256()
     with Path(path).open("rb") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
+            digest.update(raw_line)
             try:
                 line = raw_line.decode("utf-8")
             except UnicodeDecodeError as exc:
@@ -328,7 +332,11 @@ def read_jsonl(path):
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
-    return rows
+    return rows, digest.hexdigest()
+
+
+def read_jsonl(path):
+    return read_jsonl_with_sha256(path)[0]
 
 
 def main():
@@ -356,8 +364,10 @@ def main():
         )
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
-    export_manifest = load_export_manifest(export_manifest_path, source_path, args.split)
-    source_rows = read_jsonl(source_path)
+    source_rows, source_digest = read_jsonl_with_sha256(source_path)
+    export_manifest = load_export_manifest(
+        export_manifest_path, source_path, args.split, source_digest=source_digest
+    )
     if len(source_rows) != export_manifest["exported_rows"]:
         raise ValueError("export manifest row count does not match source JSONL")
     records = prepare_rows(source_rows, args.split, args.chunk_size)
@@ -377,7 +387,7 @@ def main():
         "dataset_revision": export_manifest["dataset_revision"],
         "split": args.split,
         "source_export_manifest_sha256": sha256_file(export_manifest_path),
-        "source_export_jsonl_sha256": sha256_file(source_path),
+        "source_export_jsonl_sha256": source_digest,
         "preparation_script_sha256": sha256_file(__file__),
         "prepared_jsonl_sha256": sha256_file(destination),
         "chunk_size": args.chunk_size,
