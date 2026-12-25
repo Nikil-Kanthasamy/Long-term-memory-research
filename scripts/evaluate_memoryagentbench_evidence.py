@@ -474,8 +474,11 @@ def main():
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
     prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
+    manifest_path = Path(str(args.prepared) + ".manifest.json")
+    manifest_payload = manifest_path.read_bytes()
     prepared_manifest = verify_prepared_manifest(
-        args.prepared, prepared_digest=prepared_digest
+        args.prepared, prepared_digest=prepared_digest,
+        manifest_payload=manifest_payload,
     )
     validate_dataset_revision(prepared_manifest, args.dataset_revision)
     context_count, question_count = _prepared_manifest_counts(prepared)
@@ -489,10 +492,12 @@ def main():
             raise ValueError(
                 f"prepared dataset {field} does not match its provenance manifest"
             )
-    annotations = read_jsonl(args.annotations)
+    annotations, annotations_digest = read_jsonl_with_sha256(args.annotations)
+    rankings_digest = None
     if args.rankings:
+        rankings, rankings_digest = read_jsonl_with_sha256(args.rankings)
         report = score_evidence(
-            prepared, annotations, read_jsonl(args.rankings),
+            prepared, annotations, rankings,
             dataset_revision=args.dataset_revision,
         )
     else:
@@ -501,6 +506,15 @@ def main():
                 prepared, annotations, dataset_revision=args.dataset_revision
             )
         }
+    report["reproducibility"] = {
+        "dataset_id": prepared_manifest["dataset_id"],
+        "dataset_revision": prepared_manifest["dataset_revision"],
+        "prepared_split": prepared_manifest["split"],
+        "prepared_jsonl_sha256": prepared_digest,
+        "prepared_manifest_sha256": hashlib.sha256(manifest_payload).hexdigest(),
+        "annotations_jsonl_sha256": annotations_digest,
+        "rankings_jsonl_sha256": rankings_digest,
+    }
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_private_json(destination, report, overwrite=args.overwrite)
