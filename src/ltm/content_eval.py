@@ -76,6 +76,13 @@ def _validate_content_case(case, index):
     length = case.get("length", "medium")
     if not isinstance(length, str) or length not in LENGTH_TOKEN_BUDGETS:
         raise ValueError(f"Case {index} has an unsupported length")
+    for field, default in (("audience", "general readers"), ("tone", "professional")):
+        value = case.get(field, default)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Case {index} {field} must be a non-empty string")
+    instructions = case.get("instructions", "")
+    if instructions is not None and not isinstance(instructions, str):
+        raise ValueError(f"Case {index} instructions must be a string or None")
     keywords = case.get("keywords", [])
     if keywords is not None and (
         not isinstance(keywords, (list, tuple))
