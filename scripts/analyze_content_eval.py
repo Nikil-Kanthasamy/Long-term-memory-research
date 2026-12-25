@@ -70,7 +70,7 @@ def analyze_ratings(ratings_path, manifest_path):
     seen_reviewer_draft = set()
     with Path(ratings_path).open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
-        required = {"blind_draft_id", *SCALES, *COUNT_FIELDS}
+        required = {"reviewer_id", "blind_draft_id", *SCALES, *COUNT_FIELDS}
         missing = required - set(reader.fieldnames or [])
         if missing:
             raise ValueError("Ratings CSV is missing columns: " + ", ".join(sorted(missing)))
