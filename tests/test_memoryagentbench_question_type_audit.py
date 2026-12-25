@@ -102,7 +102,7 @@ class QuestionTypeAuditTests(unittest.TestCase):
                 "split": "Conflict_Resolution",
                 "source": "factconsolidation_demo",
                 "qa_pairs": [{"question_type": "multi-hop"}],
-            }).encode("utf-8") + b"\\n"
+            }).encode("utf-8") + b"\n"
             prepared.write_bytes(original)
             manifest_path.write_text(json.dumps({
                 "artifact_type": "memoryagentbench-prepared",
@@ -117,7 +117,7 @@ class QuestionTypeAuditTests(unittest.TestCase):
                 json.dumps({
                     "split": "Conflict_Resolution", "source": "replacement",
                     "qa_pairs": [{"question_type": "replacement"}],
-                }) + "\\n",
+                }) + "\n",
                 encoding="utf-8",
             )
             self.assertEqual(digest, hashlib.sha256(original).hexdigest())
