@@ -141,6 +141,17 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "distinct positive integers"):
                     evaluate(rows, ks=ks)
 
+    def test_deeply_nested_answer_aliases_do_not_use_python_recursion(self):
+        aliases = "Eiffel Tower"
+        for _ in range(1500):
+            aliases = [aliases]
+        report = evaluate([{
+            "source": "factconsolidation_test",
+            "chunks": ["The Eiffel Tower is in Paris."],
+            "qa_pairs": [{"question": "Where?", "answers": aliases}],
+        }])
+        self.assertEqual(report["overall"]["full_context"]["covered"], 1)
+
     def test_rejects_missing_aliases(self):
         rows = [{
             "source": "eventqa_test", "chunks": ["Some text."],
