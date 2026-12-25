@@ -747,5 +747,31 @@ class ContentEvaluationTests(unittest.TestCase):
 
 
 
+    def test_rating_manifest_rejects_noncanonical_ids_and_unknown_conditions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ratings = root / "ratings.csv"
+            fields = ["reviewer_id", "blind_draft_id", *RATING_FIELDS]
+            with ratings.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                writer.writerow({
+                    "reviewer_id": "r1", "blind_draft_id": "D1",
+                    **{field: "3" for field in RATING_FIELDS},
+                })
+            manifest = root / "manifest.jsonl"
+            invalid_records = (
+                {"blind_draft_id": " D1", "case_id": "case-a", "condition": "memory"},
+                {"blind_draft_id": "D1", "case_id": " case-a ", "condition": "memory"},
+                {"blind_draft_id": "D1", "case_id": "case-a", "condition": "unknown"},
+                {"blind_draft_id": "D1", "case_id": "case-a", "condition": ["memory"]},
+            )
+            for record in invalid_records:
+                with self.subTest(record=record):
+                    manifest.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        validate_content_ratings(ratings, manifest)
+
+
 if __name__ == "__main__":
     unittest.main()
