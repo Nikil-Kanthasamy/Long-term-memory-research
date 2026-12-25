@@ -194,6 +194,12 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contain only strings"):
             score_prediction("Answer: Paris", [["Paris", None]])
 
+    def test_nested_answer_aliases_preserve_order(self):
+        self.assertEqual(
+            score_module._aliases([["London"], ["New York", "NYC"], "Paris"]),
+            ["London", "New York", "NYC", "Paris"],
+        )
+
     def test_deeply_nested_answer_aliases_do_not_use_python_recursion(self):
         aliases = "Paris"
         for _ in range(1500):
