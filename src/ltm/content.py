@@ -45,6 +45,8 @@ def build_content_prompt(topic, content_type="blog", audience="general readers",
         raise ValueError(f"Unsupported content type: {content_type}")
     if not isinstance(topic, str) or not topic.strip():
         raise ValueError("topic must be a non-empty string")
+    if not isinstance(length, str) or length not in LENGTH_TOKEN_BUDGETS:
+        raise ValueError(f"Unsupported length: {length}")
     if not isinstance(audience, str) or not audience.strip():
         raise ValueError("audience must be a non-empty string")
     if not isinstance(tone, str) or not tone.strip():
@@ -100,6 +102,10 @@ def create_content(store, user_id, topic, content_type="blog", audience="general
         raise ValueError(f"Unsupported content type: {content_type}")
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         raise ValueError("top_k must be a positive integer")
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("user_id must be a non-empty string")
+    if type(use_memory) is not bool:
+        raise ValueError("use_memory must be a boolean")
     if not isinstance(length, str) or length not in LENGTH_TOKEN_BUDGETS:
         raise ValueError(f"Unsupported length: {length}")
     if keywords is not None and (
