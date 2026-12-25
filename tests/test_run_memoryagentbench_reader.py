@@ -195,6 +195,53 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertEqual(events, ["replace", ("fsync_directory", path.parent)])
             self.assertTrue(path.is_file())
 
+    def test_prepared_manifest_verification_and_parsing_share_one_byte_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            original = b'{"source":"eventqa_original"}\\n'
+            path.write_bytes(original)
+            payload = path.read_bytes()
+            path.write_bytes(b'{"source":"eventqa_replaced"}\\n')
+
+            chunking = {
+                "algorithm": "memoryagentbench-sentence-boundary-v1",
+                "chunk_size_tokens": 4096,
+                "sentence_splitter": "nltk.sent_tokenize",
+                "nltk_version": "3.10.3",
+                "sentence_tokenizer_resource": "punkt_tab/english",
+                "punkt_tab_english_sha256": "a" * 64,
+                "token_counter": "tiktoken.encoding_for_model",
+                "tokenizer_model_alias": "gpt-4o-mini",
+                "tokenizer_encoding_name": "o200k_base",
+                "tiktoken_version": "0.12.0",
+                "joiner": "single ASCII space",
+                "inter_sentence_spaces_counted": False,
+                "oversize_sentence_policy": "keep sentence intact",
+            }
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "prepared_jsonl_sha256": reader.hashlib.sha256(original).hexdigest(),
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned-revision",
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "b" * 64,
+                "source_export_jsonl_sha256": "c" * 64,
+                "preparation_script_sha256": "d" * 64,
+                "chunk_size": 4096,
+                "chunking": chunking,
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+
+            verified, _ = reader.load_prepared_manifest(
+                path, prepared_payload=payload
+            )
+            rows = reader.load_jsonl(path, payload=payload)
+            self.assertEqual(verified["prepared_jsonl_sha256"], reader.hashlib.sha256(original).hexdigest())
+            self.assertEqual(rows[0]["source"], "eventqa_original")
+
     def test_legacy_checkpoint_uses_question_index_when_qa_pair_id_is_missing(self):
         legacy = {
             "split": "Accurate_Retrieval", "source": "eventqa_demo",
