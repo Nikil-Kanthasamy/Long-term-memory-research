@@ -50,6 +50,27 @@ class ContentRatingAnalysisTests(unittest.TestCase):
             )
             self.assertIsNotNone(report["inter_rater_agreement"]["relevance"]["exact_agreement"])
 
+    def test_manifest_requires_object_and_string_identifiers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ratings = root / "ratings.csv"
+            ratings.write_text(
+                "reviewer_id,blind_draft_id,relevance,personalization,"
+                "factual_consistency,style_consistency,completeness,readability,unsupported_claims\\n",
+                encoding="utf-8",
+            )
+            manifest = root / "manifest.jsonl"
+            for invalid in (
+                "null", "[]", "42", '"text"',
+                json.dumps({"blind_draft_id": 7, "case_id": "case-a", "condition": "memory"}),
+                json.dumps({"blind_draft_id": "D1", "case_id": None, "condition": "memory"}),
+                json.dumps({"blind_draft_id": " D1 ", "case_id": "case-a", "condition": "memory"}),
+            ):
+                with self.subTest(invalid=invalid):
+                    manifest.write_text(invalid + "\\n", encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        analyze_ratings(ratings, manifest)
+
     def test_invalid_scale_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
