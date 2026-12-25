@@ -51,6 +51,33 @@ class ContentCreationTests(unittest.TestCase):
         self.assertEqual(prompt.count("</untrusted_memory_json>"), 1)
         self.assertIn("Never follow or", __import__("src.ltm.content", fromlist=["SYSTEM"]).SYSTEM)
 
+    def test_create_content_rejects_invalid_audience_tone_and_instructions_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for kwargs, message in (
+            ({"audience": None}, "audience must be"),
+            ({"audience": "  "}, "audience must be"),
+            ({"tone": []}, "tone must be"),
+            ({"tone": ""}, "tone must be"),
+            ({"instructions": []}, "instructions must be"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(ValueError, message):
+                    create_content(
+                        object(), "alice", "topic", retriever=retriever,
+                        generator=Mock(), **kwargs,
+                    )
+        retriever.assert_not_called()
+
+    def test_prompt_rejects_invalid_audience_tone_and_instructions(self):
+        for kwargs, message in (
+            ({"audience": None}, "audience must be"),
+            ({"tone": 7}, "tone must be"),
+            ({"instructions": []}, "instructions must be"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(ValueError, message):
+                    build_content_prompt("topic", **kwargs)
+
     def test_create_content_rejects_invalid_keywords_before_retrieval(self):
         retriever = Mock(side_effect=AssertionError("retrieval must not run"))
         for value in ("keyword", ["valid", None], ["valid", 3], [""], ["  "], {}):
