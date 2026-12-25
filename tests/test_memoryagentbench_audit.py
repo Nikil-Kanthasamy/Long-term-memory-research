@@ -44,6 +44,30 @@ class MemoryAgentBenchAuditTests(unittest.TestCase):
         self.assertNotIn("synthetic context", str(result))
         self.assertNotIn("synthetic answer", str(result))
 
+    def test_rejects_blank_question_and_answer_alias(self):
+        row = make_row()
+        row["questions"] = ["   "]
+        with self.assertRaisesRegex(ValueError, "questions must be"):
+            audit_rows([row])
+
+        row = make_row()
+        row["answers"] = [["   "]]
+        with self.assertRaisesRegex(ValueError, "answer aliases"):
+            audit_rows([row])
+
+    def test_accepts_integer_qa_ids_and_rejects_normalized_collisions(self):
+        result = audit_rows([make_row(pair_id=7)])
+        self.assertEqual(result["qa_pair_ids"], 1)
+
+        row = make_row()
+        row["questions"] = ["first", "second"]
+        row["answers"] = [["one"], ["two"]]
+        row["metadata"]["qa_pair_ids"] = [7, "7"]
+        row["metadata"]["question_dates"] = ["2024-01-01", "2024-01-02"]
+        row["metadata"]["question_types"] = ["temporal", "temporal"]
+        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id within row"):
+            audit_rows([row])
+
     def test_rejects_question_answer_misalignment(self):
         row = make_row()
         row["answers"] = []
