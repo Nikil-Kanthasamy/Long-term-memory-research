@@ -32,10 +32,14 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def load_export_manifest(path, source_path, split, source_digest=None):
+def load_export_manifest(path, source_path, split, source_digest=None, manifest_payload=None):
     manifest_path = Path(path)
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        payload = (
+            manifest_path.read_bytes()
+            if manifest_payload is None else manifest_payload
+        )
+        manifest = json.loads(payload.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"export manifest is unreadable: {manifest_path}") from exc
     if (not isinstance(manifest, dict)
@@ -365,8 +369,15 @@ def main():
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
     source_rows, source_digest = read_jsonl_with_sha256(source_path)
+    try:
+        export_manifest_payload = export_manifest_path.read_bytes()
+    except OSError as exc:
+        raise ValueError(
+            f"export manifest is unreadable: {export_manifest_path}"
+        ) from exc
     export_manifest = load_export_manifest(
-        export_manifest_path, source_path, args.split, source_digest=source_digest
+        export_manifest_path, source_path, args.split,
+        source_digest=source_digest, manifest_payload=export_manifest_payload,
     )
     if len(source_rows) != export_manifest["exported_rows"]:
         raise ValueError("export manifest row count does not match source JSONL")
@@ -386,7 +397,9 @@ def main():
         "dataset_id": export_manifest["dataset_id"],
         "dataset_revision": export_manifest["dataset_revision"],
         "split": args.split,
-        "source_export_manifest_sha256": sha256_file(export_manifest_path),
+        "source_export_manifest_sha256": hashlib.sha256(
+            export_manifest_payload
+        ).hexdigest(),
         "source_export_jsonl_sha256": source_digest,
         "preparation_script_sha256": sha256_file(__file__),
         "prepared_jsonl_sha256": sha256_file(destination),
