@@ -153,6 +153,14 @@ class EvidenceAnnotationTests(unittest.TestCase):
             validate_annotations(prepared, [annotation])
 
 
+    def test_rejects_blank_prepared_chunks(self):
+        for chunks in ([], [""], ["   "], ["valid", None]):
+            prepared, _ = fixture()
+            prepared[0]["chunks"] = chunks
+            with self.subTest(chunks=chunks):
+                with self.assertRaisesRegex(ValueError, "non-empty list of non-empty string chunks"):
+                    validate_annotations(prepared, [])
+
     def test_rejects_duplicate_prepared_context_identity(self):
         prepared, _ = fixture()
         duplicate = dict(prepared[0])
