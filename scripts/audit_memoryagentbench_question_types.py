@@ -24,10 +24,13 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def read_jsonl(path):
+def read_jsonl_with_sha256(path):
+    """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
+    digest = hashlib.sha256()
     with Path(path).open("rb") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
+            digest.update(raw_line)
             try:
                 line = raw_line.decode("utf-8")
             except UnicodeDecodeError as exc:
@@ -38,7 +41,11 @@ def read_jsonl(path):
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_number}: invalid JSON") from exc
-    return rows
+    return rows, digest.hexdigest()
+
+
+def read_jsonl(path):
+    return read_jsonl_with_sha256(path)[0]
 
 
 def audit_question_types(prepared_rows):
