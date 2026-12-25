@@ -399,6 +399,7 @@ class TinyLMEvaluationPreflightTests(unittest.TestCase):
             self.assertFalse((root / "report.json").exists())
 
 
+@unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
 class TinyLMSupervisedTuningTests(unittest.TestCase):
     def test_sft_loader_rejects_non_object_jsonl_rows(self):
         import tempfile
