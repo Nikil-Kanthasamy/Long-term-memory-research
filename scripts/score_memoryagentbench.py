@@ -7,13 +7,21 @@ The report contains aggregate metrics only and uses context-group bootstrap unit
 import argparse
 import hashlib
 import json
+import math
 import os
 import random
 import re
 import string
 import tempfile
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import fsync_directory, validate_distinct_output_paths
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -76,8 +84,12 @@ def score_prediction(prediction, aliases):
 
 def _read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
+    with Path(path).open("rb") as handle:
+        for line_number, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
@@ -85,6 +97,21 @@ def _read_jsonl(path):
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
     return rows
+
+
+def _prediction_condition_counts(rows):
+    """Validate JSONL prediction row shapes and count their condition labels."""
+    counts = {}
+    for row_number, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"prediction row {row_number}: expected an object")
+        condition = row.get("condition", "unknown")
+        if not isinstance(condition, str) or not condition.strip():
+            raise ValueError(
+                f"prediction row {row_number}: condition must be a non-empty string"
+            )
+        counts[condition] = counts.get(condition, 0) + 1
+    return counts
 
 
 def _percentile(sorted_values, probability):
@@ -109,15 +136,41 @@ def _cluster_bootstrap(rows, metric, seed, resamples):
     return [_percentile(samples, 0.025), _percentile(samples, 0.975)]
 
 
-def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None):
-    if resamples < 1:
-        raise ValueError("resamples must be positive")
+def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_partial=False, paired_scores_path=None, overwrite=True):
+    if not isinstance(allow_partial, bool):
+        raise ValueError("allow_partial must be a boolean")
+    if not isinstance(overwrite, bool):
+        raise ValueError("overwrite must be a boolean")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 1:
+        raise ValueError("resamples must be positive (a positive integer)")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("seed must be an integer")
     gold = {}
-    for context in prepared_rows:
-        source = context["source"]
-        context_index = context["context_index"]
-        for question_index, pair in enumerate(context["qa_pairs"]):
-            key = (context["split"], source, context_index, question_index)
+    for context_number, context in enumerate(prepared_rows, start=1):
+        if not isinstance(context, dict):
+            raise ValueError(f"prepared context {context_number}: expected an object")
+        split = context.get("split")
+        source = context.get("source")
+        context_index = context.get("context_index")
+        if not isinstance(split, str) or not split.strip():
+            raise ValueError(f"prepared context {context_number}: split must be non-empty text")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f"prepared context {context_number}: source must be non-empty text")
+        if (isinstance(context_index, bool) or not isinstance(context_index, int)
+                or context_index < 0):
+            raise ValueError(
+                f"prepared context {context_number}: context_index must be a non-negative integer"
+            )
+        pairs = context.get("qa_pairs")
+        if not isinstance(pairs, list):
+            raise ValueError(f"prepared context {context_number}: qa_pairs must be a list")
+        for question_index, pair in enumerate(pairs):
+            if not isinstance(pair, dict) or "answers" not in pair:
+                raise ValueError(
+                    f"prepared context {context_number} question {question_index + 1}: "
+                    "expected an object with answers"
+                )
+            key = (split, source, context_index, question_index)
             if key in gold:
                 raise ValueError(f"Duplicate prepared QA key: {key}")
             gold[key] = {
@@ -126,19 +179,40 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                 "answers": pair["answers"],
             }
 
+    if not gold:
+        raise ValueError(
+            "prepared benchmark contains no questions; cannot score an empty evaluation"
+        )
+
     predictions = defaultdict(dict)
     token_estimates = defaultdict(list)
     token_estimates_missing = defaultdict(int)
     for row_number, row in enumerate(prediction_rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"prediction row {row_number}: expected an object")
         try:
             split = row["split"]
-            context_index = int(row["context_index"])
-            question_index = int(row["question_index"])
+            context_index = row["context_index"]
+            question_index = row["question_index"]
             raw_condition = row["condition"]
             prediction = row["prediction"]
             source = row.get("source")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"prediction row {row_number}: invalid fields") from exc
+        if not isinstance(split, str) or not split.strip():
+            raise ValueError(
+                f"prediction row {row_number}: split must be a non-empty string"
+            )
+        if (
+            isinstance(context_index, bool) or not isinstance(context_index, int)
+            or context_index < 0
+            or isinstance(question_index, bool) or not isinstance(question_index, int)
+            or question_index < 0
+        ):
+            raise ValueError(
+                f"prediction row {row_number}: context_index and question_index "
+                "must be non-negative integers"
+            )
         candidates = [
             candidate for candidate in gold
             if candidate[0] == split
@@ -350,7 +424,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
                 } for row in rows],
                 key=lambda item: item["question_id_sha256"],
             )
-        write_json_atomic(paired_scores_path, paired_artifact)
+        write_json_atomic(paired_scores_path, paired_artifact, overwrite=overwrite)
         report["paired_scores_artifact"] = {
             "path": Path(paired_scores_path).name,
             "sha256": _sha256_file(paired_scores_path),
@@ -381,11 +455,17 @@ def apply_reader_scope(prepared_rows, reader_manifest):
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise ValueError(f"reader manifest has invalid {name}")
     scoped = []
-    for context in prepared_rows[:max_contexts]:
-        copy = dict(context)
+    for context_index, context in enumerate(prepared_rows[:max_contexts]):
+        if not isinstance(context, dict):
+            raise ValueError(
+                f"prepared context {context_index}: expected an object"
+            )
         pairs = context.get("qa_pairs")
         if not isinstance(pairs, list):
-            raise ValueError("prepared context qa_pairs must be a list")
+            raise ValueError(
+                f"prepared context {context_index}: qa_pairs must be a list"
+            )
+        copy = dict(context)
         copy["qa_pairs"] = pairs[:limit_per_context]
         scoped.append(copy)
     return scoped
@@ -398,12 +478,21 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"reader experiment manifest is unreadable: {exc}") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if (
+        not isinstance(manifest, dict)
+        or isinstance(manifest.get("schema_version"), bool)
+        or not isinstance(manifest.get("schema_version"), int)
+        or manifest.get("schema_version") != 1
+    ):
         raise ValueError("reader experiment manifest has an unsupported schema")
     configuration = manifest.get("configuration")
     execution = manifest.get("execution")
     if not isinstance(configuration, dict) or not isinstance(execution, dict):
         raise ValueError("reader experiment manifest is missing configuration/execution metadata")
+    prediction_rows = execution.get("prediction_rows")
+    if (isinstance(prediction_rows, bool) or not isinstance(prediction_rows, int)
+            or prediction_rows < 0):
+        raise ValueError("reader manifest prediction row count does not match scoring input")
     prepared_hash = _sha256_file(prepared_path)
     prediction_hash = _sha256_file(predictions_path)
     prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
@@ -413,6 +502,8 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         raise ValueError("prepared dataset provenance manifest is missing or unreadable") from exc
     if (
         not isinstance(prepared_manifest, dict)
+        or isinstance(prepared_manifest.get("schema_version"), bool)
+        or not isinstance(prepared_manifest.get("schema_version"), int)
         or prepared_manifest.get("schema_version") != 1
         or prepared_manifest.get("artifact_type") != "memoryagentbench-prepared"
     ):
@@ -434,11 +525,8 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     if execution.get("prediction_output_sha256") != prediction_hash:
         raise ValueError("reader manifest prediction-output hash does not match scoring input")
     rows = _read_jsonl(predictions_path)
-    counts = {}
-    for row in rows:
-        condition = row.get("condition", "unknown")
-        counts[condition] = counts.get(condition, 0) + 1
-    if execution.get("prediction_rows") != len(rows):
+    counts = _prediction_condition_counts(rows)
+    if prediction_rows != len(rows):
         raise ValueError("reader manifest prediction row count does not match scoring input")
     if execution.get("prediction_rows_by_condition") != counts:
         raise ValueError("reader manifest condition counts do not match scoring input")
@@ -463,11 +551,37 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         for condition in configured_conditions
     }
     expected_rows = sum(expected_by_condition.values())
+    declared_expected_rows = execution.get("expected_prediction_rows")
+    declared_counts = execution.get("prediction_rows_by_condition")
+    declared_expected_counts = execution.get("expected_prediction_rows_by_condition")
+    declared_coverage = execution.get("prediction_coverage_fraction")
+    if (
+        isinstance(declared_expected_rows, bool)
+        or not isinstance(declared_expected_rows, int)
+        or declared_expected_rows < 0
+        or not isinstance(declared_counts, dict)
+        or any(
+            not isinstance(name, str) or not name
+            or isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for name, value in declared_counts.items()
+        )
+        or not isinstance(declared_expected_counts, dict)
+        or any(
+            not isinstance(name, str) or not name
+            or isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for name, value in declared_expected_counts.items()
+        )
+        or isinstance(declared_coverage, bool)
+        or not isinstance(declared_coverage, (int, float))
+        or not math.isfinite(declared_coverage)
+    ):
+        raise ValueError("reader manifest has invalid prediction coverage counts")
     if (
         execution.get("is_complete") is not True
-        or execution.get("expected_prediction_rows") != expected_rows
-        or execution.get("expected_prediction_rows_by_condition") != expected_by_condition
-        or execution.get("prediction_coverage_fraction") != 1.0
+        or declared_expected_rows != expected_rows
+        or declared_expected_counts != expected_by_condition
+        or declared_coverage != 1.0
+        or declared_counts != counts
         or len(rows) != expected_rows
         or counts != expected_by_condition
     ):
@@ -518,7 +632,7 @@ def build_scoring_provenance(prepared_path, predictions_path, scorer_path,
     }
 
 
-def write_json_atomic(destination, payload):
+def write_json_atomic(destination, payload, overwrite=True):
     """Write a JSON artifact atomically so interrupted scoring cannot leave truncation."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -532,7 +646,12 @@ def write_json_atomic(destination, payload):
             handle.write(json.dumps(payload, indent=2) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, destination)
+        if overwrite:
+            os.replace(temporary, destination)
+        else:
+            os.link(temporary, destination)
+            os.unlink(temporary)
+        fsync_directory(destination.parent)
     except Exception:
         try:
             os.unlink(temporary)
@@ -545,6 +664,7 @@ def main():
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--predictions", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace report and optional paired-score sidecar")
     parser.add_argument("--seed", type=int, default=20261129)
     parser.add_argument("--allow-partial", action="store_true", help="score only QA keys present in predictions; report coverage")
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
@@ -554,18 +674,24 @@ def main():
         help="optional private sidecar with hashed QA/context IDs and correctness scores only",
     )
     args = parser.parse_args()
-    if args.paired_scores_output:
-        paired_path = Path(args.paired_scores_output).resolve()
-        protected_paths = {
-            Path(args.prepared).resolve(),
-            Path(args.predictions).resolve(),
-            Path(args.output).resolve(),
-        }
-        if paired_path in protected_paths:
-            parser.error("--paired-scores-output must differ from prepared, predictions, and report paths")
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     manifest_path = Path(args.manifest) if args.manifest else Path(str(args.predictions) + ".manifest.json")
+    input_paths = {
+        "prepared input": Path(args.prepared),
+        # The prepared provenance manifest is a required scoring input too:
+        # an output alias here would destroy the hash binding for future runs.
+        "prepared provenance manifest": Path(str(args.prepared) + ".manifest.json"),
+        "prediction input": Path(args.predictions),
+        "reader manifest": manifest_path,
+    }
+    output_paths = {"report output": Path(args.output)}
+    if args.paired_scores_output:
+        output_paths["paired-score output"] = Path(args.paired_scores_output)
+    try:
+        validate_distinct_output_paths(input_paths, output_paths, overwrite=args.overwrite)
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     reader_manifest = None
     if args.manifest or manifest_path.exists():
         reader_manifest = validate_reader_manifest(manifest_path, args.prepared, args.predictions)
@@ -576,6 +702,7 @@ def main():
         seed=args.seed, resamples=args.bootstrap_resamples,
         allow_partial=args.allow_partial,
         paired_scores_path=args.paired_scores_output,
+        overwrite=args.overwrite,
     )
     if reader_manifest is not None:
         report["reader_evaluation_scope"] = {
@@ -591,7 +718,7 @@ def main():
         reader_manifest=reader_manifest,
     )
     destination = Path(args.output)
-    write_json_atomic(destination, report)
+    write_json_atomic(destination, report, overwrite=args.overwrite)
     print(json.dumps({
         "questions_scored": report["questions_scored"],
         "contexts_scored": report["contexts_scored"],

@@ -13,6 +13,13 @@ import random
 import tempfile
 from collections import defaultdict
 from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import fsync_directory, validate_distinct_output_paths
 
 
 class IncompatibleReportsError(ValueError):
@@ -26,34 +33,79 @@ def _required(mapping, key, label):
     return value
 
 
+def _positive_count(value, label):
+    if type(value) is not int or value < 1:
+        raise IncompatibleReportsError(f"{label} must be a positive integer")
+    return value
+
+
 def _coverage_signature(report):
     conditions = report.get("conditions")
     if not isinstance(conditions, dict) or not conditions:
         raise IncompatibleReportsError("report has no condition metrics")
     signatures = {}
     for name, metrics in conditions.items():
+        if not isinstance(metrics, dict):
+            raise IncompatibleReportsError(
+                f"condition {name!r} metrics must be a JSON object"
+            )
         by_source = metrics.get("by_source")
+        by_split = metrics.get("by_split")
         if not isinstance(by_source, dict) or not by_source:
             raise IncompatibleReportsError(
                 f"condition {name!r} has no per-source coverage metadata"
             )
+        if not isinstance(by_split, dict) or not by_split:
+            raise IncompatibleReportsError(
+                f"condition {name!r} has no per-split coverage metadata"
+            )
+        if any(not isinstance(values, dict) for values in by_source.values()):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-source coverage entries must be JSON objects"
+            )
+        if any(not isinstance(values, dict) for values in by_split.values()):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-split coverage entries must be JSON objects"
+            )
+        if any(not isinstance(key, str) or not key.strip() for key in by_source):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-source coverage keys must be non-empty strings"
+            )
+        if any(not isinstance(key, str) or not key.strip() for key in by_split):
+            raise IncompatibleReportsError(
+                f"condition {name!r} per-split coverage keys must be non-empty strings"
+            )
+        questions = _positive_count(metrics.get("questions"), f"condition {name!r} questions")
+        contexts = _positive_count(metrics.get("contexts"), f"condition {name!r} contexts")
+
+        def validate_groups(groups, label):
+            result = {}
+            for group, values in sorted(groups.items()):
+                group_questions = _positive_count(
+                    values.get("questions"), f"condition {name!r} {label} {group!r} questions"
+                )
+                group_contexts = _positive_count(
+                    values.get("contexts"), f"condition {name!r} {label} {group!r} contexts"
+                )
+                result[group] = {
+                    "questions": group_questions,
+                    "contexts": group_contexts,
+                }
+            if sum(value["questions"] for value in result.values()) != questions:
+                raise IncompatibleReportsError(
+                    f"condition {name!r} {label} question counts do not sum to the total"
+                )
+            if sum(value["contexts"] for value in result.values()) != contexts:
+                raise IncompatibleReportsError(
+                    f"condition {name!r} {label} context counts do not sum to the total"
+                )
+            return result
+
         signatures[name] = {
-            "questions": metrics.get("questions"),
-            "contexts": metrics.get("contexts"),
-            "by_source": {
-                source: {
-                    "questions": values.get("questions"),
-                    "contexts": values.get("contexts"),
-                }
-                for source, values in sorted(by_source.items())
-            },
-            "by_split": {
-                split: {
-                    "questions": values.get("questions"),
-                    "contexts": values.get("contexts"),
-                }
-                for split, values in sorted(metrics.get("by_split", {}).items())
-            },
+            "questions": questions,
+            "contexts": contexts,
+            "by_source": validate_groups(by_source, "per-source"),
+            "by_split": validate_groups(by_split, "per-split"),
         }
     first = next(iter(signatures.values()))
     if not first["by_split"]:
@@ -71,6 +123,11 @@ def compatibility_signature(report, compare_bootstrap=True):
         raise IncompatibleReportsError("report root must be a JSON object")
     if report.get("evaluation_status") != "complete" or report.get("is_complete_evaluation") is not True:
         raise IncompatibleReportsError("partial or unverified evaluations cannot be compared")
+    conditions = report.get("conditions")
+    if not isinstance(conditions, dict) or not conditions:
+        raise IncompatibleReportsError("report conditions must be a non-empty JSON object")
+    if any(not isinstance(name, str) or not name.strip() for name in conditions):
+        raise IncompatibleReportsError("report condition names must be non-empty strings")
     reproducibility = _required(report, "reproducibility", "report")
     manifest = reproducibility.get("reader_manifest") if isinstance(reproducibility, dict) else None
     if not isinstance(manifest, dict):
@@ -81,10 +138,39 @@ def compatibility_signature(report, compare_bootstrap=True):
     scope = _required(report, "reader_evaluation_scope", "report")
     for field in ("dataset_id", "dataset_revision", "conditions", "max_contexts", "limit_per_context"):
         _required(manifest, field, "reader manifest provenance")
+    manifest_conditions = manifest["conditions"]
+    if (
+        not isinstance(manifest_conditions, list) or not manifest_conditions
+        or any(not isinstance(name, str) or not name.strip() for name in manifest_conditions)
+        or len(set(manifest_conditions)) != len(manifest_conditions)
+    ):
+        raise IncompatibleReportsError(
+            "reader manifest conditions must be a non-empty list of distinct strings"
+        )
     for field in ("prepared_jsonl_sha256",):
         _required(inputs, field, "input provenance")
     for field in ("sha256", "protocol", "normalization", "answer_parser", "primary_metric", "diagnostic_metric"):
         _required(scorer, field, "scorer provenance")
+    primary_metric = scorer["primary_metric"]
+    diagnostic_metric = scorer["diagnostic_metric"]
+    supported_metrics = {"substring_exact_match", "exact_match"}
+    if (
+        not isinstance(primary_metric, str) or primary_metric not in supported_metrics
+        or not isinstance(diagnostic_metric, str) or diagnostic_metric not in supported_metrics
+        or primary_metric == diagnostic_metric
+    ):
+        raise IncompatibleReportsError("scorer primary/diagnostic metric metadata is unsupported")
+    for condition, metrics in report.get("conditions", {}).items():
+        for metric in (primary_metric, diagnostic_metric):
+            aggregate = metrics.get(metric) if isinstance(metrics, dict) else None
+            mean = aggregate.get("mean") if isinstance(aggregate, dict) else None
+            if (
+                isinstance(mean, bool) or not isinstance(mean, (int, float))
+                or not math.isfinite(mean) or not 0 <= mean <= 1
+            ):
+                raise IncompatibleReportsError(
+                    f"condition {condition!r} aggregate {metric!r} mean must be finite and between 0 and 1"
+                )
     scorer_sha256 = scorer["sha256"]
     if (
         not isinstance(scorer_sha256, str) or len(scorer_sha256) != 64
@@ -121,6 +207,10 @@ def compatibility_signature(report, compare_bootstrap=True):
         raise IncompatibleReportsError("reader code revision provenance is invalid")
     for field in ("max_contexts", "limit_per_context", "prepared_contexts_in_scope", "prepared_questions_in_scope"):
         _required(scope, field, "reader evaluation scope")
+    _positive_count(scope["prepared_contexts_in_scope"], "prepared_contexts_in_scope")
+    _positive_count(scope["prepared_questions_in_scope"], "prepared_questions_in_scope")
+    _positive_count(report.get("contexts_prepared"), "contexts_prepared")
+    _positive_count(report.get("questions_prepared"), "questions_prepared")
     if scope["max_contexts"] != manifest["max_contexts"] or scope["limit_per_context"] != manifest["limit_per_context"]:
         raise IncompatibleReportsError("reader scope disagrees with manifest configuration")
     if sorted(report["conditions"]) != sorted(manifest["conditions"]):
@@ -231,10 +321,23 @@ def _load_paired_scores(report, path):
         raise IncompatibleReportsError("paired-score artifact hash does not match score report")
     if (
         not isinstance(artifact, dict)
+        or isinstance(artifact.get("schema_version"), bool)
+        or not isinstance(artifact.get("schema_version"), int)
         or artifact.get("schema_version") != 1
         or artifact.get("artifact_type") != "memoryagentbench-paired-question-scores"
     ):
         raise IncompatibleReportsError("unsupported paired-score artifact schema")
+    questions_scored = artifact.get("questions_scored")
+    contexts_scored = artifact.get("contexts_scored")
+    if (
+        isinstance(questions_scored, bool) or not isinstance(questions_scored, int)
+        or questions_scored < 1
+        or isinstance(contexts_scored, bool) or not isinstance(contexts_scored, int)
+        or contexts_scored < 1
+    ):
+        raise IncompatibleReportsError(
+            "paired-score artifact must contain positive integer question and context counts"
+        )
     scores = artifact.get("scores")
     conditions = artifact.get("conditions")
     if not isinstance(scores, dict) or not isinstance(conditions, list):
@@ -258,6 +361,8 @@ def _load_paired_scores(report, path):
         mapped = {}
         clusters = {}
         for row in rows:
+            if not isinstance(row, dict):
+                raise IncompatibleReportsError("paired-score rows must be JSON objects")
             question_id = row.get("question_id_sha256")
             cluster_id = row.get("cluster_id_sha256")
             if (
@@ -271,7 +376,7 @@ def _load_paired_scores(report, path):
                 raise IncompatibleReportsError("paired-score artifact contains duplicate question IDs")
             for metric in ("substring_exact_match", "exact_match"):
                 value = row.get(metric)
-                if isinstance(value, bool) or value not in (0, 1):
+                if isinstance(value, bool) or not isinstance(value, int) or value not in (0, 1):
                     raise IncompatibleReportsError("paired-score metrics must be binary integers")
             mapped[question_id] = row
             clusters[question_id] = cluster_id
@@ -391,7 +496,7 @@ def compare_paired_score_artifacts(left_report, right_report, left_path, right_p
     }
 
 
-def write_json_atomic(destination, payload):
+def write_json_atomic(destination, payload, overwrite=True):
     """Write a private JSON artifact atomically."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -405,7 +510,12 @@ def write_json_atomic(destination, payload):
             handle.write(json.dumps(payload, indent=2) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary_name, destination)
+        if overwrite:
+            os.replace(temporary_name, destination)
+        else:
+            os.link(temporary_name, destination)
+            os.unlink(temporary_name)
+        fsync_directory(destination.parent)
     except BaseException:
         try:
             os.unlink(temporary_name)
@@ -419,6 +529,7 @@ def main():
     parser.add_argument("--left", required=True, help="first aggregate score report JSON")
     parser.add_argument("--right", required=True, help="second aggregate score report JSON")
     parser.add_argument("--output", required=True, help="comparison JSON output")
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the comparison report")
     parser.add_argument("--left-paired-scores", help="optional private paired-score sidecar for the left report")
     parser.add_argument("--right-paired-scores", help="optional private paired-score sidecar for the right report")
     parser.add_argument("--paired-bootstrap-seed", type=int, default=20261203)
@@ -428,6 +539,17 @@ def main():
         help="allow different bootstrap seeds/resample counts; point estimates only",
     )
     args = parser.parse_args()
+    input_paths = {"left report input": args.left, "right report input": args.right}
+    if args.left_paired_scores:
+        input_paths["left paired-score input"] = args.left_paired_scores
+    if args.right_paired_scores:
+        input_paths["right paired-score input"] = args.right_paired_scores
+    try:
+        validate_distinct_output_paths(
+            input_paths, {"comparison output": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     try:
         left = json.loads(Path(args.left).read_text(encoding="utf-8"))
         right = json.loads(Path(args.right).read_text(encoding="utf-8"))
@@ -446,7 +568,7 @@ def main():
     except (OSError, json.JSONDecodeError, IncompatibleReportsError) as exc:
         parser.error(str(exc))
     destination = Path(args.output)
-    write_json_atomic(destination, result)
+    write_json_atomic(destination, result, overwrite=args.overwrite)
     print(json.dumps({
         "output": str(destination),
         "conditions": sorted(result["comparison"]["condition_deltas"]),

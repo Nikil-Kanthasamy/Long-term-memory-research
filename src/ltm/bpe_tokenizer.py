@@ -9,7 +9,29 @@ class ByteBPETokenizer:
     _pattern = re.compile(r"\w+|[^\w\s]+|\s+", re.UNICODE)
 
     def __init__(self, merges=None):
-        self.merges = [tuple(map(int, pair)) for pair in (merges or [])]
+        if merges is None:
+            merges = []
+        if not isinstance(merges, (list, tuple)):
+            raise ValueError("tokenizer merges must be a list")
+        normalized = []
+        seen = set()
+        for rank, pair in enumerate(merges):
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                raise ValueError(f"tokenizer merge {rank} must contain exactly two token IDs")
+            if any(
+                isinstance(token, bool)
+                or not isinstance(token, int)
+                or token < 0
+                or token >= 256 + rank
+                for token in pair
+            ):
+                raise ValueError(f"tokenizer merge {rank} contains an invalid token ID")
+            normalized_pair = tuple(pair)
+            if normalized_pair in seen:
+                raise ValueError(f"tokenizer merge {rank} duplicates an earlier merge")
+            seen.add(normalized_pair)
+            normalized.append(normalized_pair)
+        self.merges = normalized
         self.ranks = {pair: 256 + rank for rank, pair in enumerate(self.merges)}
         self.vocab_size = 256 + len(self.merges)
 
@@ -70,22 +92,27 @@ class ByteBPETokenizer:
         return output
 
     def decode(self, token_ids):
-        pieces = [bytes([int(token)]) if 0 <= int(token) < 256 else b""
-                  for token in token_ids]
+        """Decode IDs iteratively so deep, valid merge chains cannot exhaust recursion."""
         expansions = {256 + i: pair for i, pair in enumerate(self.merges)}
-        cache = {}
-
-        def expand(token):
-            if token < 256:
-                return bytes([token])
-            if token not in cache:
-                left, right = expansions[token]
-                cache[token] = expand(left) + expand(right)
-            return cache[token]
-
-        return b"".join(expand(int(token)) for token in token_ids).decode(
-            "utf-8", errors="replace"
-        )
+        output = bytearray()
+        for index, token in enumerate(token_ids):
+            if (
+                isinstance(token, bool)
+                or not isinstance(token, int)
+                or token < 0
+                or token >= self.vocab_size
+            ):
+                raise ValueError(f"token ID at index {index} is outside the tokenizer vocabulary")
+            pending = [token]
+            while pending:
+                current = pending.pop()
+                if current < 256:
+                    output.append(current)
+                else:
+                    left, right = expansions[current]
+                    pending.append(right)
+                    pending.append(left)
+        return output.decode("utf-8", errors="replace")
 
     def to_dict(self):
         return {"type": "byte-bpe-v1", "vocab_size": self.vocab_size,
@@ -93,9 +120,16 @@ class ByteBPETokenizer:
 
     @classmethod
     def from_dict(cls, payload):
+        if not isinstance(payload, dict):
+            raise ValueError("tokenizer metadata must be an object")
         if payload.get("type") != "byte-bpe-v1":
             raise ValueError("unsupported tokenizer format")
-        tokenizer = cls(payload.get("merges", []))
-        if tokenizer.vocab_size != payload.get("vocab_size"):
+        if "merges" not in payload or not isinstance(payload["merges"], list):
+            raise ValueError("tokenizer metadata must contain a merge list")
+        vocab_size = payload.get("vocab_size")
+        if isinstance(vocab_size, bool) or not isinstance(vocab_size, int):
+            raise ValueError("tokenizer vocabulary size must be an integer")
+        tokenizer = cls(payload["merges"])
+        if tokenizer.vocab_size != vocab_size:
             raise ValueError("tokenizer vocabulary size does not match merges")
         return tokenizer

@@ -6,6 +6,7 @@ Only aggregate and per-question retrieval metrics are written to the artifact.
 """
 import argparse
 import json
+import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 try:
     from scripts.build_longmemeval_turn_retrieval_eval import (
@@ -55,15 +56,19 @@ def _session_text(session):
     if isinstance(session, str):
         return session.strip()
     if not isinstance(session, list):
-        return ""
+        raise ValueError("PRAGMA session must be a message list or text string")
     parts = []
-    for message in session:
+    for index, message in enumerate(session):
         if not isinstance(message, dict):
-            continue
+            raise ValueError(f"PRAGMA session message {index} must be a JSON object")
         content = message.get("content")
-        if not isinstance(content, str) or not content.strip():
+        if not isinstance(content, str):
+            raise ValueError(f"PRAGMA session message {index} content must be text")
+        if not content.strip():
             continue
-        role = str(message.get("role", "unknown")).strip()
+        role = message.get("role", "unknown")
+        if not isinstance(role, str) or not role.strip() or role != role.strip():
+            raise ValueError(f"PRAGMA session message {index} role must be trimmed, non-empty text")
         parts.append(f"{role}: {content.strip()}")
     return "\n".join(parts)
 
@@ -73,15 +78,18 @@ def build_pragma_cases(full_sessions, metadata):
     if not isinstance(full_sessions, list) or not isinstance(metadata, list):
         raise ValueError("PRAGMA full_sessions and metadata must both be JSON arrays")
     users = {}
-    for user in full_sessions:
-        if not isinstance(user, dict) or not user.get("user_id"):
-            raise ValueError("Malformed PRAGMA user record")
-        uid = str(user["user_id"])
+    for user_index, user in enumerate(full_sessions):
+        if not isinstance(user, dict):
+            raise ValueError(f"PRAGMA user record {user_index} must be a JSON object")
+        uid = user.get("user_id")
+        if not isinstance(uid, str) or not uid.strip() or uid != uid.strip():
+            raise ValueError(f"PRAGMA user record {user_index} user_id must be trimmed, non-empty text")
         if uid in users:
             raise ValueError(f"Duplicate PRAGMA user_id: {uid}")
         users[uid] = user
 
     cases = []
+    seen_case_ids = set()
     excluded = {
         "unknown_user": 0,
         "missing_or_invalid_query": 0,
@@ -94,7 +102,10 @@ def build_pragma_cases(full_sessions, metadata):
         if not isinstance(item, dict):
             excluded["missing_or_invalid_query"] += 1
             continue
-        uid = str(item.get("user_id", ""))
+        uid = item.get("user_id")
+        if not isinstance(uid, str) or not uid.strip() or uid != uid.strip():
+            excluded["unknown_user"] += 1
+            continue
         user = users.get(uid)
         if user is None:
             excluded["unknown_user"] += 1
@@ -107,11 +118,16 @@ def build_pragma_cases(full_sessions, metadata):
         if not isinstance(evidence, list) or not evidence:
             excluded["missing_evidence"] += 1
             continue
-        try:
-            gold = {int(index) for index in evidence}
-        except (TypeError, ValueError):
+        if (
+            any(
+                isinstance(index, bool) or not isinstance(index, int) or index < 0
+                for index in evidence
+            )
+            or len(set(evidence)) != len(evidence)
+        ):
             excluded["invalid_session_index"] += 1
             continue
+        gold = set(evidence)
 
         sessions = user.get("sessions")
         timestamps = user.get("timestamps")
@@ -120,6 +136,9 @@ def build_pragma_cases(full_sessions, metadata):
                 and isinstance(session_types, list)
                 and len(sessions) == len(timestamps) == len(session_types)):
             raise ValueError(f"Inconsistent session arrays for user {uid}")
+        if any(index >= len(sessions) for index in gold):
+            excluded["invalid_session_index"] += 1
+            continue
 
         query_time = _parse_time(item.get("query_timestamp"))
         turns = []
@@ -127,8 +146,8 @@ def build_pragma_cases(full_sessions, metadata):
         for index, (session, timestamp, session_type) in enumerate(
             zip(sessions, timestamps, session_types)
         ):
-            if index < 0:
-                continue
+            if not isinstance(session_type, str) or not session_type.strip() or session_type != session_type.strip():
+                raise ValueError(f"PRAGMA user {uid} session_types[{index}] must be trimmed, non-empty text")
             session_time = _parse_time(timestamp)
             if session_time > query_time:
                 continue
@@ -148,9 +167,15 @@ def build_pragma_cases(full_sessions, metadata):
         if not gold.issubset(visible_ids):
             excluded["future_evidence"] += 1
             continue
-        qtype = str(item.get("query_type", "unknown"))
+        qtype = item.get("query_type", "unknown")
+        if not isinstance(qtype, str) or not qtype.strip() or qtype != qtype.strip():
+            raise ValueError("PRAGMA query_type must be trimmed, non-empty text")
+        case_id = f"{uid}:{qtype}"
+        if case_id in seen_case_ids:
+            raise ValueError(f"Duplicate PRAGMA question identity: {case_id}")
+        seen_case_ids.add(case_id)
         cases.append({
-            "id": f"{uid}:{qtype}",
+            "id": case_id,
             "question": query.strip(),
             "question_type": QUERY_TYPES.get(qtype, qtype),
             "gold_turn_count": len(gold),
@@ -174,9 +199,45 @@ def paired_user_bootstrap(baseline, ablation, seed=20261127, resamples=20000):
     """Paired bootstrap by user, retaining all that user's questions per draw."""
     import random
 
-    base = {row["question_id"]: row for row in baseline["per_question"]}
-    abla = {row["question_id"]: row for row in ablation["per_question"]}
-    ids = sorted(set(base) & set(abla))
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("bootstrap seed must be an integer")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
+        raise ValueError("bootstrap resamples must be an integer of at least 100")
+
+    metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
+
+    def validate_arm(result, label):
+        if not isinstance(result, dict) or not isinstance(result.get("per_question"), list):
+            raise ValueError(f"{label} result must contain a per_question list")
+        rows = {}
+        for index, row in enumerate(result["per_question"]):
+            if not isinstance(row, dict):
+                raise ValueError(f"{label} row {index} must be a JSON object")
+            qid = row.get("question_id")
+            if not isinstance(qid, str) or not qid.strip() or qid != qid.strip() or ":" not in qid:
+                raise ValueError(f"{label} row {index} has an invalid question_id")
+            if qid in rows:
+                raise ValueError(f"{label} contains duplicate question_id: {qid!r}")
+            for metric in metrics:
+                value = row.get(metric)
+                if (isinstance(value, bool) or not isinstance(value, (int, float))
+                        or value < 0 or value > 1
+                        or (isinstance(value, float) and not math.isfinite(value))):
+                    raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
+            if row["recall_at_5"] > row["recall_at_10"]:
+                raise ValueError(f"{label} row {index} recall_at_5 cannot exceed recall_at_10")
+            if row["hit_at_5"] > row["hit_at_10"]:
+                raise ValueError(f"{label} row {index} hit_at_5 cannot exceed hit_at_10")
+            rows[qid] = row
+        if not rows:
+            raise ValueError(f"{label} result must contain at least one question")
+        return rows
+
+    base = validate_arm(baseline, "baseline")
+    abla = validate_arm(ablation, "ablation")
+    if set(base) != set(abla):
+        raise ValueError("baseline and ablation question IDs do not match")
+    ids = sorted(base)
     by_user = {}
     for qid in ids:
         uid = qid.rsplit(":", 1)[0]
@@ -184,7 +245,6 @@ def paired_user_bootstrap(baseline, ablation, seed=20261127, resamples=20000):
     if not ids:
         return {"matched_questions": 0, "user_clusters": 0, "metrics": {}}
 
-    metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
     users = sorted(by_user)
     user_counts = {uid: len(by_user[uid]) for uid in users}
     user_sums = {
@@ -227,6 +287,26 @@ def paired_user_bootstrap(baseline, ablation, seed=20261127, resamples=20000):
     return output
 
 
+def _reject_path_aliases(parser, named_paths):
+    """Reject input/output paths that resolve to the same file."""
+    resolved = []
+    for label, value in named_paths:
+        original = Path(value).expanduser()
+        path = original.resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            same_path = path == previous_path
+            same_file = (
+                original.exists()
+                and previous_original.exists()
+                and original.samefile(previous_original)
+            )
+            if same_path or same_file:
+                parser.error(
+                    f"--{label} must refer to a different file than --{previous_label}"
+                )
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--histories", required=True)
@@ -235,7 +315,15 @@ def main():
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
     parser.add_argument("--dataset-revision", default=None)
     parser.add_argument("--license-sha256", default=None)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the output report")
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {"histories": args.histories, "metadata": args.metadata},
+            {"output": args.output}, overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
 
@@ -311,7 +399,7 @@ def main():
         },
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(args.output, summary)
+    write_private_json(args.output, summary, overwrite=args.overwrite)
     print(json.dumps({
         "build": build,
         "bm25": baseline["metrics"],

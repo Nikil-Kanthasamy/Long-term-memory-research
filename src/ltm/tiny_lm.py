@@ -5,6 +5,7 @@ byte tokenizer deliberately has a fixed 256-token vocabulary, avoiding any
 pretrained tokenizer or downloaded model weights.
 """
 from dataclasses import asdict, dataclass
+import math
 
 import torch
 from torch import nn
@@ -20,6 +21,25 @@ class TinyLMConfig:
     n_layers: int = 4
     dropout: float = 0.1
     copy_enabled: bool = False
+
+    def __post_init__(self):
+        for name in ("vocab_size", "block_size", "d_model", "n_heads", "n_layers"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if self.vocab_size < 256:
+            raise ValueError("vocab_size must be at least 256")
+        if self.d_model % self.n_heads:
+            raise ValueError("d_model must be divisible by n_heads")
+        if (
+            isinstance(self.dropout, bool)
+            or not isinstance(self.dropout, (int, float))
+            or not math.isfinite(self.dropout)
+            or not 0 <= self.dropout <= 1
+        ):
+            raise ValueError("dropout must be finite and between 0 and 1")
+        if type(self.copy_enabled) is not bool:
+            raise ValueError("copy_enabled must be a boolean")
 
 
 class ByteTokenizer:
@@ -154,8 +174,26 @@ class TinyLanguageModel(nn.Module):
 
     @torch.no_grad()
     def generate(self, input_ids, max_new_tokens=200, temperature=0.8, top_k=40, stop_sequence_ids=None):
-        if temperature <= 0:
-            raise ValueError("temperature must be positive")
+        if type(max_new_tokens) is not int or max_new_tokens < 0:
+            raise ValueError("max_new_tokens must be a non-negative integer")
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("temperature must be finite and positive")
+        if type(top_k) is not int or top_k < 0:
+            raise ValueError("top_k must be a non-negative integer")
+        if (
+            not torch.is_tensor(input_ids) or input_ids.ndim != 2
+            or input_ids.size(0) < 1 or input_ids.size(1) < 1
+            or input_ids.dtype not in (torch.int32, torch.int64)
+        ):
+            raise ValueError("input_ids must be a non-empty 2D integer tensor")
+        if torch.any(input_ids < 0) or torch.any(input_ids >= self.config.vocab_size):
+            raise ValueError("input_ids contain token IDs outside the configured vocabulary")
+        if stop_sequence_ids is not None:
+            if not isinstance(stop_sequence_ids, (list, tuple)) or any(
+                type(token) is not int or token < 0 or token >= self.config.vocab_size
+                for token in stop_sequence_ids
+            ):
+                raise ValueError("stop_sequence_ids must be a list or tuple of valid token IDs")
         self.eval()
         for _ in range(max_new_tokens):
             context = input_ids[:, -self.config.block_size:]
@@ -177,20 +215,99 @@ class TinyLanguageModel(nn.Module):
         return input_ids
 
     def checkpoint(self):
-        return {"config": asdict(self.config), "state_dict": self.state_dict()}
+        return {
+            "format_version": 1,
+            "config": asdict(self.config),
+            "state_dict": self.state_dict(),
+        }
 
     @classmethod
     def from_checkpoint(cls, checkpoint, map_location="cpu"):
-        config = TinyLMConfig(**checkpoint["config"])
-        model = cls(config)
-        model.load_state_dict(checkpoint["state_dict"])
+        if not isinstance(checkpoint, dict):
+            raise ValueError("model checkpoint must be an object")
+        version = checkpoint.get("format_version", 1)
+        if type(version) is not int or version != 1:
+            raise ValueError(f"unsupported TinyLM checkpoint format version: {version!r}")
+        config_data = checkpoint.get("config")
+        state_dict = checkpoint.get("state_dict")
+        if not isinstance(config_data, dict):
+            raise ValueError("checkpoint config must be an object")
+        if not isinstance(state_dict, dict):
+            raise ValueError("checkpoint state_dict must be an object")
+        try:
+            config = TinyLMConfig(**config_data)
+            model = cls(config)
+            model.load_state_dict(state_dict)
+        except (TypeError, ValueError, RuntimeError) as error:
+            raise ValueError(f"invalid TinyLM checkpoint contents: {error}") from error
         return model.to(map_location)
 
 
-def tokenizer_from_checkpoint(checkpoint):
-    """Restore the tokenizer recorded with a model checkpoint."""
-    metadata = checkpoint.get("tokenizer", "utf8-byte-v1")
-    if isinstance(metadata, dict) and metadata.get("type") == "byte-bpe-v1":
-        from src.ltm.bpe_tokenizer import ByteBPETokenizer
-        return ByteBPETokenizer.from_dict(metadata)
-    return ByteTokenizer()
+def load_checkpoint(path, map_location="cpu"):
+    """Load tensor-and-primitive checkpoints without enabling pickle execution.
+
+    Checkpoints from the TinyLM scripts contain tensors and plain Python
+    containers/scalars only. Deliberately do not fall back to unrestricted
+    pickle loading when a checkpoint contains unsupported objects.
+    """
+    try:
+        return torch.load(path, map_location=map_location, weights_only=True)
+    except TypeError as error:
+        raise RuntimeError(
+            "This PyTorch version does not support safe weights-only checkpoint "
+            "loading; upgrade PyTorch rather than loading this file unsafely."
+        ) from error
+
+
+def byte_tokenizer_from_checkpoint(checkpoint):
+    """Require the UTF-8 byte encoding used by extractive span experiments."""
+    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    if not isinstance(tokenizer, ByteTokenizer):
+        raise ValueError(
+            "this experiment requires a utf8-byte-v1 checkpoint; "
+            "byte-BPE checkpoints use incompatible token IDs"
+        )
+    return tokenizer
+
+
+def tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=False):
+    """Restore tokenizer metadata and verify its vocabulary matches the model."""
+    if not isinstance(checkpoint, dict):
+        raise ValueError("model checkpoint must be an object")
+    if "tokenizer" not in checkpoint:
+        if allow_legacy_missing:
+            tokenizer = ByteTokenizer()
+        else:
+            raise ValueError(
+                "checkpoint is missing tokenizer metadata; pass "
+                "--legacy-byte-tokenizer only for a known legacy byte-tokenizer checkpoint"
+            )
+    else:
+        metadata = checkpoint["tokenizer"]
+        if metadata == "utf8-byte-v1":
+            tokenizer = ByteTokenizer()
+        elif isinstance(metadata, dict) and metadata.get("type") == "byte-bpe-v1":
+            from src.ltm.bpe_tokenizer import ByteBPETokenizer
+            tokenizer = ByteBPETokenizer.from_dict(metadata)
+        else:
+            raise ValueError("checkpoint contains unsupported or malformed tokenizer metadata")
+
+    model_checkpoint = checkpoint
+    if "config" not in model_checkpoint and isinstance(checkpoint.get("model"), dict):
+        model_checkpoint = checkpoint["model"]
+    if "config" in model_checkpoint:
+        config = model_checkpoint["config"]
+        if not isinstance(config, dict):
+            raise ValueError("checkpoint model config must be an object")
+        model_vocab_size = config.get("vocab_size")
+        if (
+            isinstance(model_vocab_size, bool)
+            or not isinstance(model_vocab_size, int)
+            or model_vocab_size < 256
+        ):
+            raise ValueError("checkpoint model vocabulary size must be an integer of at least 256")
+        if not isinstance(tokenizer, ByteTokenizer) and model_vocab_size != tokenizer.vocab_size:
+            raise ValueError(
+                "checkpoint model vocabulary size does not match tokenizer metadata"
+            )
+    return tokenizer

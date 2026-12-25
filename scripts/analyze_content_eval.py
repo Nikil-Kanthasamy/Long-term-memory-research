@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 SCALES = (
     "relevance", "personalization", "factual_consistency",
@@ -34,8 +34,8 @@ def _number(value, field, row_number):
         raise ValueError(f"Row {row_number}: {field} must be finite")
     if field in SCALES and (not 1 <= number <= 5 or not number.is_integer()):
         raise ValueError(f"Row {row_number}: {field} must be an integer from 1 to 5")
-    if field in COUNT_FIELDS and (number < 0 or not number.is_integer()):
-        raise ValueError(f"Row {row_number}: {field} must be a non-negative integer")
+    if field in COUNT_FIELDS and (not 1 <= number <= 5 or not number.is_integer()):
+        raise ValueError(f"Row {row_number}: {field} must be an integer from 1 to 5")
     return number
 
 
@@ -46,9 +46,16 @@ def load_manifest(path):
             if not line.strip():
                 continue
             record = json.loads(line)
+            if not isinstance(record, dict):
+                raise ValueError(f"Manifest line {line_number}: record must be a JSON object")
             blind_id = record.get("blind_draft_id")
-            if not blind_id or blind_id in records:
-                raise ValueError(f"Manifest line {line_number}: missing or duplicate blind_draft_id")
+            if (not isinstance(blind_id, str) or not blind_id.strip()
+                    or blind_id != blind_id.strip() or blind_id in records):
+                raise ValueError(f"Manifest line {line_number}: blind_draft_id must be a unique, trimmed, non-empty string")
+            case_id = record.get("case_id")
+            if (not isinstance(case_id, str) or not case_id.strip()
+                    or case_id != case_id.strip()):
+                raise ValueError(f"Manifest line {line_number}: case_id must be a trimmed, non-empty string")
             if record.get("condition") not in CONDITIONS:
                 raise ValueError(f"Manifest line {line_number}: unknown condition")
             records[blind_id] = record
@@ -63,7 +70,7 @@ def analyze_ratings(ratings_path, manifest_path):
     seen_reviewer_draft = set()
     with Path(ratings_path).open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
-        required = {"blind_draft_id", *SCALES, *COUNT_FIELDS}
+        required = {"reviewer_id", "blind_draft_id", *SCALES, *COUNT_FIELDS}
         missing = required - set(reader.fieldnames or [])
         if missing:
             raise ValueError("Ratings CSV is missing columns: " + ", ".join(sorted(missing)))
@@ -80,11 +87,12 @@ def analyze_ratings(ratings_path, manifest_path):
             if not any(value is not None for value in values.values()):
                 continue
             reviewer = (row.get("reviewer_id") or "").strip()
-            if reviewer:
-                key = (reviewer, blind_id)
-                if key in seen_reviewer_draft:
-                    raise ValueError(f"Row {row_number}: duplicate rating by reviewer {reviewer} for {blind_id}")
-                seen_reviewer_draft.add(key)
+            if not reviewer:
+                raise ValueError(f"Row {row_number}: reviewer_id is required")
+            key = (reviewer, blind_id)
+            if key in seen_reviewer_draft:
+                raise ValueError(f"Row {row_number}: duplicate rating by reviewer {reviewer} for {blind_id}")
+            seen_reviewer_draft.add(key)
             rows.append({
                 "blind_draft_id": blind_id,
                 "reviewer_id": reviewer or None,
@@ -206,13 +214,26 @@ def main():
     parser.add_argument("--ratings", required=True, help="Completed ratings CSV")
     parser.add_argument("--manifest", required=True, help="Private manifest.jsonl")
     parser.add_argument("--output", help="Optional JSON output path")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing output file",
+    )
     args = parser.parse_args()
+    if args.output:
+        try:
+            validate_distinct_output_paths(
+                {"ratings": args.ratings, "manifest": args.manifest},
+                {"report": args.output},
+                overwrite=args.overwrite,
+            )
+        except (FileExistsError, ValueError) as exc:
+            parser.error(str(exc))
     report = analyze_ratings(args.ratings, args.manifest)
     rendered = json.dumps(report, indent=2)
     if args.output:
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
-        write_private_text(output, rendered + "\n")
+        write_private_text(output, rendered + "\n", overwrite=args.overwrite)
     print(rendered)
 
 

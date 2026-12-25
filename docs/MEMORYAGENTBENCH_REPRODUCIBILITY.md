@@ -4,12 +4,12 @@
 
 The installable `long-term-memory-research` wheel and core memory application,
 Gemini REST transport, JSONL scoring, and ordinary unit-test suite use only the
-Python standard library at runtime. CI currently exercises Python 3.11 and
-builds/installs the wheel before running tests. The benchmark data pipeline adds optional dependencies declared in
+Python standard library at runtime. CI exercises Python 3.11, 3.12, and 3.13,
+building/installing the wheel before running the standard unit-test suite. The benchmark data pipeline adds optional dependencies declared in
 `requirements-memoryagentbench.txt`:
 
 - `datasets`: fetch the pinned Hugging Face dataset revision.
-- `nltk`: sentence-boundary splitting using Punkt and `punkt_tab`.
+- `nltk>=3.10.3,<4`: sentence-boundary splitting using the non-pickle `punkt_tab` resource.
 - `tiktoken`: count tokens using the `gpt-4o-mini` encoding as a proxy.
 
 The reader calls Gemini through Python's `urllib`; no Gemini SDK is required.
@@ -47,9 +47,8 @@ preflight-only path estimates work without making provider calls.
   SHA-256 fingerprints.
 - Python version string and implementation, tiktoken package version, model
   alias, and resolved encoding name.
-- NLTK version, the Punkt pickle SHA-256, the English punkt_tab resource
-  SHA-256, chunking algorithm ID, token cap, sentence join behavior, and
-  oversize-sentence policy.
+- NLTK version, the English `punkt_tab` resource SHA-256, chunking algorithm
+  ID, token cap, sentence join behavior, and oversize-sentence policy.
 - Gemini model ID, API path, request timeout, temperature, and output-token
   limit.
 - Reader prompt hashes, retrieval settings, code revision, and exact reader
@@ -64,9 +63,8 @@ memory list and are lower bounds as memory accumulates.
 
 SHA-256 fingerprints detect accidental or deliberate content changes when the
 sidecar itself is trusted. They are not digital signatures and do not prove
-that the upstream dataset publisher authored a file. Punkt resources are
-downloaded by NLTK during preparation; the manifest records their hashes but
-does not vendor or automatically restore them. Reproduction therefore requires
+that the upstream dataset publisher authored a file. The `punkt_tab` resource is downloaded by NLTK during preparation; the
+manifest records its hash but does not vendor or automatically restore it. Reproduction therefore requires
 retaining the exact resource files or obtaining files with matching hashes.
 Dependency ranges are compatibility declarations, not a resolved lockfile;
 the actual package versions are captured in the manifests.

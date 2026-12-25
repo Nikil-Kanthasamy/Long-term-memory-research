@@ -12,15 +12,21 @@ directly comparable.
 
 | Dataset / unit | Eligible cases | Baseline | Baseline result | Exploratory finding |
 |---|---:|---|---|---|
-| LongMemEval S, session | 470 / 500 | BM25 | hit@1 0.870; recall@5 0.914; MRR 0.907 | Stronger than lexical Jaccard on this session-retrieval protocol |
+| LongMemEval S, session | 470 / 500 | BM25 | hit@1 0.870; hit@5 0.914; MRR 0.907 | Stronger than lexical Jaccard on this session-retrieval protocol |
 | LongMemEval S, turn | 470 answerable questions; 231,595 turns | BM25 | hit@10 0.849; recall@10 0.762; MRR 0.663 | Broad stopword ablation hit@10 0.872; no paired uncertainty in this run |
 | LoCoMo, turn | 1,531 questions; 10 conversation clusters | BM25 | hit@10 0.536 | Broad stopword ablation +0.0418 hit@10 (cluster-bootstrap 95% CI 0.0268–0.0556); selective ablation unclear |
 | PRAGMA, session | 400 questions; 100 users | BM25 | hit@1 0.735; hit@5 0.963; hit@10 0.995; MRR 0.842 | BM25+Jaccard RRF improved recall@10 by 0.0905 (user-bootstrap 95% CI 0.0785–0.1023) and MRR by 0.0466 (0.0244–0.0692) |
 
+For the session-ranking results below, `hit@k` is question-level hit rate:
+the fraction of questions with at least one relevant evidence session in the
+top-k results. It is not conventional recall over all gold evidence sessions.
+Turn-level evidence recall and PRAGMA evidence-set recall retain their distinct
+definitions.
+
 ## LongMemEval S
 
-- Session-level BM25: hit@1 0.8702, recall@5 0.9144, reciprocal rank 0.9075.
-- Session-level lexical Jaccard: hit@1 0.1170, recall@5 0.3209, reciprocal rank 0.2098.
+- Session-level BM25: hit@1 0.8702, hit@5 0.9144, reciprocal rank 0.9075.
+- Session-level lexical Jaccard: hit@1 0.1170, hit@5 0.3209, reciprocal rank 0.2098.
 - 500 total questions: 470 with gold evidence, 30 no-evidence/abstention cases.
 - Turn-level BM25: hit@10 0.8489, recall@10 0.7623, MRR 0.6630.
 - Broad stopword turn-level ablation: hit@10 0.8723 and recall@10 0.7890. No paired uncertainty is reported for this ablation in this run; it remains exploratory.
@@ -36,7 +42,7 @@ uses a different eligibility/protocol path from the 470 answerable-question
 session and turn results above, so it is reported separately rather than
 replacing them.
 
-| Retriever | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR |
+| Retriever | Hit rate@1 | Hit rate@3 | Hit rate@5 | Hit rate@10 | MRR |
 |---|---:|---:|---:|---:|---:|
 | BM25 | 0.862 | 0.944 | 0.968 | 0.982 | 0.906 |
 | Lexical Jaccard | 0.090 | 0.232 | 0.346 | 0.608 | 0.230 |

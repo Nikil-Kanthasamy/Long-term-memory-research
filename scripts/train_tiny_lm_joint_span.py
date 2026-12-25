@@ -1,5 +1,6 @@
 """Train a joint, answer-length-free start/end span selector."""
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -14,7 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel
+from src.ltm.tiny_lm_eval_utils import file_fingerprint
+from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+)
+from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, byte_tokenizer_from_checkpoint, load_checkpoint
 from scripts.train_tiny_lm_boundary_span import prepare_examples
 from scripts.train_tiny_lm_span_copy import load_jsonl, fit_memory_prompt, locate_answer_span
 
@@ -172,16 +178,42 @@ def main():
     parser.add_argument("--seed", type=int, default=47)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--memory-key-mode", choices=["contextual", "token_embedding"], default="contextual")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace existing output checkpoint/report files",
+    )
     args = parser.parse_args()
-    if args.steps < 1 or args.batch_size < 1:
-        parser.error("steps and batch-size must be positive")
+    try:
+        validate_distinct_output_paths(
+            {
+                "training data": args.input,
+                "base checkpoint": args.checkpoint,
+                "evaluation cases": args.eval_cases,
+            },
+            {
+                "output checkpoint": args.output_checkpoint,
+                "evaluation report": args.output,
+            },
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
+    try:
+        byte_tokenizer_from_checkpoint(checkpoint)
+    except ValueError as error:
+        parser.error(str(error))
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
     head = JointSpanHead(model.config.d_model).to(device)
@@ -192,6 +224,18 @@ def main():
         parser.error("no extractive training examples fit the context")
     eval_cases = load_jsonl(args.eval_cases)
     baseline = evaluate(model, head, eval_cases, device, model.config.block_size, memory_key_mode=args.memory_key_mode)
+    training_metadata = {
+        "seed": args.seed,
+        "steps": args.steps,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "device": device,
+        "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
+        "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "training_data": file_fingerprint(args.input),
+        "base_checkpoint": file_fingerprint(args.checkpoint),
+        "evaluation_cases": file_fingerprint(args.eval_cases),
+    }
     print("Before joint-span training: " + json.dumps({k: v for k, v in baseline.items() if k != "per_case"}))
     params = list(model.parameters()) + list(head.parameters())
     optimizer = torch.optim.AdamW(params, lr=args.learning_rate)
@@ -219,19 +263,22 @@ def main():
     payload = {
         "model": model.checkpoint(),
         "joint_span_head": head.state_dict(),
+        "tokenizer": "utf8-byte-v1",
         "stage": "answer_length_free_joint_span_supervision",
         "steps": args.steps,
         "training_examples": len(prepared),
         "objective": "cross_entropy_over_all_valid_ordered_start_end_pairs",
         "memory_key_mode": args.memory_key_mode,
+        "training_metadata": training_metadata,
     }
     output = Path(args.output_checkpoint)
     output.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output)
-    Path(args.output).write_text(json.dumps({
+    write_private_torch_checkpoint(payload, output, overwrite=args.overwrite)
+    write_private_json(args.output, {
+        "training_metadata": training_metadata,
         "baseline_before_supervision": baseline,
         "after_joint_span_supervision": trained,
-    }, indent=2) + "\n", encoding="utf-8")
+    }, overwrite=args.overwrite)
     print("After joint-span training: " + json.dumps({k: v for k, v in trained.items() if k != "per_case"}, indent=2))
     print(f"Saved joint-span checkpoint to {output}")
 

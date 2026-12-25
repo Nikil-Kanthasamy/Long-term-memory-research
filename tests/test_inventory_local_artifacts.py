@@ -1,10 +1,13 @@
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.inventory_local_artifacts import inventory_roots
+from scripts.inventory_local_artifacts import inventory_roots, main
 
 
 class LocalArtifactInventoryTests(unittest.TestCase):
@@ -35,6 +38,40 @@ class LocalArtifactInventoryTests(unittest.TestCase):
             self.assertNotIn("do not expose", rendered)
             self.assertNotIn("secret answer", rendered)
             self.assertNotIn("private", rendered)
+
+    def test_private_output_does_not_echo_local_paths_to_stdout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "private-root"
+            root.mkdir()
+            secret_file = root / "predictions.jsonl"
+            secret_file.write_text('{"answer":"private"}', encoding="utf-8")
+            output = Path(directory) / "inventory.json"
+            stdout = io.StringIO()
+            with patch("sys.argv", [
+                "inventory_local_artifacts", "--root", str(root),
+                "--output", str(output),
+            ]), patch("scripts.inventory_local_artifacts.write_private_text") as writer:
+                with redirect_stdout(stdout):
+                    main()
+            rendered = stdout.getvalue()
+            self.assertIn("Saved private artifact inventory", rendered)
+            self.assertNotIn(str(secret_file), rendered)
+            self.assertNotIn(str(root), rendered)
+            self.assertIn(str(secret_file), writer.call_args.args[1])
+
+    def test_inventory_refuses_to_overwrite_existing_report_by_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "scan"
+            root.mkdir()
+            output = Path(directory) / "inventory.json"
+            output.write_text("preserve-me", encoding="utf-8")
+            with patch("sys.argv", [
+                "inventory_local_artifacts", "--root", str(root),
+                "--output", str(output),
+            ]), patch("sys.stderr", new_callable=io.StringIO):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
 
     def test_inventory_classifies_backups_reports_and_generated_content(self):
         with tempfile.TemporaryDirectory() as directory:

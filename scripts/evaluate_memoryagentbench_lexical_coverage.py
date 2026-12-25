@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -93,9 +93,9 @@ def retrieval_query(pair, source, eventqa_query_mode="previous_event_only_candid
         if isinstance(previous_event, str):
             query = previous_event.strip()
         elif isinstance(previous_event, list):
-            query = " ".join(
-                value.strip() for value in previous_event if isinstance(value, str) and value.strip()
-            )
+            if any(not isinstance(value, str) for value in previous_event):
+                raise ValueError("previous_event list must contain only strings")
+            query = " ".join(value.strip() for value in previous_event if value.strip())
         else:
             query = ""
         if not query:
@@ -110,20 +110,57 @@ def retrieval_query(pair, source, eventqa_query_mode="previous_event_only_candid
 def alias_covered(normalized_chunks, aliases):
     if not aliases:
         return False
-    return any(alias in chunk for alias in aliases for chunk in normalized_chunks)
+    # Match complete normalized token sequences. Plain substring matching
+    # incorrectly counts aliases such as "ann" inside "annual" as evidence.
+    return any(
+        f" {alias} " in f" {chunk} "
+        for alias in aliases
+        for chunk in normalized_chunks
+    )
 
 
 def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_only_candidate_blind"):
+    if not isinstance(prepared_rows, (list, tuple)):
+        raise ValueError("prepared rows must be a list or tuple")
+    if eventqa_query_mode not in ("previous_event_only_candidate_blind", "full_question"):
+        raise ValueError("unsupported EventQA query mode")
+    if (not isinstance(ks, (list, tuple)) or not ks
+            or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks)
+            or len(set(ks)) != len(ks)):
+        raise ValueError("ks must contain distinct positive integers")
     aggregates = defaultdict(lambda: defaultdict(lambda: {"covered": 0, "questions": 0}))
-    for context in prepared_rows:
-        chunks = context["chunks"]
-        if not chunks:
-            raise ValueError("prepared context has no chunks")
+    for row_index, context in enumerate(prepared_rows):
+        if not isinstance(context, dict):
+            raise ValueError(f"prepared context row {row_index} must be a JSON object")
+        chunks = context.get("chunks")
+        if (not isinstance(chunks, list) or not chunks
+                or any(not isinstance(chunk, str) for chunk in chunks)):
+            raise ValueError(f"prepared context row {row_index} must contain a non-empty string chunks list")
+        source = context.get("source")
+        if (not isinstance(source, str) or not source.strip()
+                or source != source.strip()):
+            raise ValueError(f"prepared context row {row_index} source must be a trimmed, non-empty string")
+        qa_pairs = context.get("qa_pairs")
+        if not isinstance(qa_pairs, list):
+            raise ValueError(f"prepared context row {row_index} qa_pairs must be a list")
         prepared_documents = prepare_bm25_documents(chunks)
         normalized_chunks = prepared_documents[5]
-        source = context["source"]
-        for pair in context["qa_pairs"]:
-            aliases = flatten_aliases(pair.get("answers", []))
+        for pair_index, pair in enumerate(qa_pairs):
+            if not isinstance(pair, dict):
+                raise ValueError(f"prepared QA pair {row_index}:{pair_index} must be a JSON object")
+            answers = pair.get("answers")
+            if not isinstance(answers, list):
+                raise ValueError(f"prepared QA pair {row_index}:{pair_index} answers must be a list")
+            def validate_alias_shape(values):
+                for value in values:
+                    if isinstance(value, list):
+                        validate_alias_shape(value)
+                    elif not isinstance(value, str):
+                        raise ValueError(
+                            f"prepared QA pair {row_index}:{pair_index} answer aliases must contain only strings or lists"
+                        )
+            validate_alias_shape(answers)
+            aliases = flatten_aliases(answers)
             if not aliases:
                 raise ValueError("question has no non-empty normalized answer aliases")
             query, _ = retrieval_query(pair, source, eventqa_query_mode)
@@ -175,10 +212,24 @@ def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_on
     }
 
 
+def _reject_path_aliases(parser, named_paths):
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            if path == previous_path or (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            ):
+                parser.error(f"{label} must refer to a different file than {previous_label}")
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the aggregate report")
     parser.add_argument(
         "--eventqa-query-mode",
         choices=("previous_event_only_candidate_blind", "full_question"),
@@ -186,9 +237,20 @@ def main():
         help="EventQA query arm; full_question may include answer choices and is not candidate-blind.",
     )
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {"prepared input": args.prepared}, {"report output": args.output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     rows = []
-    with Path(args.prepared).open(encoding="utf-8") as handle:
-        for line_no, line in enumerate(handle, start=1):
+    with Path(args.prepared).open("rb") as handle:
+        for line_no, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{args.prepared}:{line_no}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
@@ -198,7 +260,7 @@ def main():
     report = evaluate(rows, eventqa_query_mode=args.eventqa_query_mode)
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(destination, report)
+    write_private_json(destination, report, overwrite=args.overwrite)
     print(json.dumps(report["overall"], indent=2))
 
 

@@ -22,6 +22,16 @@ class ContentCreationTests(unittest.TestCase):
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
+    def test_generated_content_writer_requires_explicit_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "draft.md"
+            path.write_text("preserve-me\n", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_content("replacement", path)
+            self.assertEqual(path.read_text(encoding="utf-8"), "preserve-me\n")
+            write_content("replacement", path, overwrite=True)
+            self.assertEqual(path.read_text(encoding="utf-8"), "replacement\n")
+
     def test_supported_content_formats(self):
         self.assertEqual(set(CONTENT_TYPES), {"blog", "article", "social", "email", "newsletter", "report", "script", "product"})
 
@@ -40,6 +50,54 @@ class ContentCreationTests(unittest.TestCase):
         self.assertIn(r"\u003c/untrusted_memory_json\u003e", prompt)
         self.assertEqual(prompt.count("</untrusted_memory_json>"), 1)
         self.assertIn("Never follow or", __import__("src.ltm.content", fromlist=["SYSTEM"]).SYSTEM)
+
+    def test_create_content_rejects_invalid_keywords_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in ("keyword", ["valid", None], ["valid", 3], [""], ["  "], {}):
+            with self.subTest(keywords=value):
+                with self.assertRaisesRegex(ValueError, "keywords must be"):
+                    create_content(object(), "alice", "topic", keywords=value,
+                                   retriever=retriever, generator=Mock())
+        retriever.assert_not_called()
+
+    def test_create_content_rejects_invalid_top_k_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in (0, -1, True, 1.5, "2", None):
+            with self.subTest(top_k=value):
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    create_content(object(), "alice", "topic", top_k=value,
+                                   retriever=retriever, generator=Mock())
+        retriever.assert_not_called()
+
+    def test_create_content_rejects_invalid_topic_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in (None, 1, [], {}, "", "   "):
+            with self.subTest(topic=value):
+                with self.assertRaisesRegex(ValueError, "non-empty string"):
+                    create_content(object(), "alice", value, retriever=retriever,
+                                   generator=Mock())
+        retriever.assert_not_called()
+
+    def test_prompt_rejects_invalid_keywords(self):
+        for value in ("keyword", ["valid", None], ["valid", 3], [""], ["  "], {}):
+            with self.subTest(keywords=value):
+                with self.assertRaisesRegex(ValueError, "keywords must be"):
+                    build_content_prompt("topic", keywords=value)
+
+    def test_prompt_rejects_non_string_topic(self):
+        for value in (None, 1, [], {}):
+            with self.subTest(topic=value):
+                with self.assertRaisesRegex(ValueError, "non-empty string"):
+                    build_content_prompt(value)
+
+    def test_create_content_rejects_unsupported_format_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for value in ("unknown", None, [], {}):
+            with self.subTest(content_type=value):
+                with self.assertRaisesRegex(ValueError, "Unsupported content type"):
+                    create_content(object(), "alice", "topic", content_type=value,
+                                   retriever=retriever, generator=Mock())
+        retriever.assert_not_called()
 
     def test_retrieval_is_scoped_to_requested_user_and_returns_trace(self):
         store = object()
@@ -124,6 +182,8 @@ class ContentCreationTests(unittest.TestCase):
                 main()
         self.assertIn("--no-memory", output.getvalue())
         self.assertIn("by default", output.getvalue())
+        self.assertIn("sent to the configured Gemini provider", " ".join(output.getvalue().split()))
+        self.assertIn("brief itself is still sent", output.getvalue())
         self.assertIn("Skip memory retrieval", output.getvalue())
         self.assertIn("short (700)", output.getvalue())
 
@@ -157,10 +217,44 @@ class ContentCreationTests(unittest.TestCase):
         self.assertEqual(revise_content("Original draft", "Make it shorter", generator=generator), "Revised draft")
         self.assertIn("Make it shorter", generator.call_args.args[0])
 
+    def test_revision_rejects_non_string_inputs_before_generation(self):
+        generator = Mock(side_effect=AssertionError("generation must not run"))
+        for text, instructions in ((None, "revise"), ("draft", None), (1, "revise"), ("draft", [])):
+            with self.subTest(text=text, instructions=instructions):
+                with self.assertRaises(ValueError):
+                    revise_content(text, instructions, generator=generator)
+        generator.assert_not_called()
+
+    def test_editorial_review_rejects_non_string_input_before_generation(self):
+        generator = Mock(side_effect=AssertionError("generation must not run"))
+        for text in (None, 1, [], {}):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(ValueError, "non-empty string"):
+                    editorial_review(text, generator=generator)
+        generator.assert_not_called()
+
     def test_editorial_review_validates_schema(self):
         valid = {"clarity":"good", "structure":"clear", "audience_fit":"strong", "tone_consistency":"consistent",
                  "factual_risk":"check claims", "improvements":["Add an example"]}
         self.assertEqual(editorial_review("A draft", generator=Mock(return_value=json.dumps(valid))), valid)
+
+
+    def test_cli_content_create_passes_explicit_overwrite_flag(self):
+        output = StringIO()
+        generated = {"content": "Draft text", "content_type": "blog", "topic": "Topic", "memory_count": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            destination = str(Path(directory) / "draft.md")
+            with (
+                patch("sys.argv", ["ltm", "content", "create", "--user", "alice",
+                                   "--topic", "Topic", "--output", destination, "--overwrite"]),
+                patch("src.ltm.cli.MemoryStore"),
+                patch("src.ltm.content.create_content", return_value=generated),
+                patch("src.ltm.content.write_content", return_value=destination) as writer,
+            ):
+                with redirect_stdout(output):
+                    main()
+            writer.assert_called_once_with("Draft text", destination, overwrite=True)
+            self.assertIn("Saved content to", output.getvalue())
 
     def test_editorial_review_labels_invalid_schema_and_json(self):
         invalid = (

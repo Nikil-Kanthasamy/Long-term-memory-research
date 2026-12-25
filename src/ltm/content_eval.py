@@ -3,11 +3,14 @@ import csv
 import datetime
 import io
 import json
+import os
+import hashlib
 import random
+import shutil
 from pathlib import Path
 
-from .content import create_content, editorial_review, revise_content
-from .secure_io import write_private_text
+from .content import CONTENT_TYPES, LENGTH_TOKEN_BUDGETS, create_content, editorial_review, revise_content
+from .secure_io import validate_distinct_output_paths, write_private_text
 
 RATING_FIELDS = (
     "relevance", "personalization", "factual_consistency", "style_consistency",
@@ -58,35 +61,107 @@ reviewer_notes without including sensitive information. Do not use zero.
 """
 
 
+def _validate_content_case(case, index):
+    if (
+        not isinstance(case, dict)
+        or not isinstance(case.get("topic"), str)
+        or not case["topic"].strip()
+    ):
+        raise ValueError(
+            f"Case {index} must be an object with a non-empty string topic"
+        )
+    content_type = case.get("content_type", "blog")
+    if not isinstance(content_type, str) or content_type not in CONTENT_TYPES:
+        raise ValueError(f"Case {index} has an unsupported content_type")
+    length = case.get("length", "medium")
+    if not isinstance(length, str) or length not in LENGTH_TOKEN_BUDGETS:
+        raise ValueError(f"Case {index} has an unsupported length")
+    keywords = case.get("keywords", [])
+    if keywords is not None and (
+        not isinstance(keywords, (list, tuple))
+        or any(not isinstance(keyword, str) or not keyword.strip() for keyword in keywords)
+    ):
+        raise ValueError(f"Case {index} keywords must be a list or tuple of non-empty strings")
+
+
+def _validate_content_cases(cases):
+    seen_ids = set()
+    for index, case in enumerate(cases):
+        _validate_content_case(case, index)
+        case_id = case.get("id", f"case-{index + 1:03d}")
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError(f"Case {index} id must be a non-empty string")
+        if case_id in seen_ids:
+            raise ValueError(f"Duplicate content evaluation case id: {case_id}")
+        seen_ids.add(case_id)
+
+
 def load_content_cases(path):
     with Path(path).open(encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, list) or not payload:
         raise ValueError("Content evaluation dataset must be a non-empty JSON list")
-    for index, case in enumerate(payload):
-        if not isinstance(case, dict) or "topic" not in case or not str(case["topic"]).strip():
-            raise ValueError(f"Case {index} must be an object with a non-empty topic")
+    _validate_content_cases(payload)
     return payload
 
 
 def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                            include_review=True, generator=None, retriever=None,
-                           random_seed=2026):
+                           random_seed=2026, overwrite=False):
     """Generate matched drafts, a private provenance manifest, and blinded rating rows.
 
     Draft filenames contain only blind IDs. Keep manifest.jsonl private: it maps
     blind IDs to experimental conditions and memory provenance.
     """
-    if top_k < 1:
-        raise ValueError("top_k must be at least 1")
-    if not cases:
-        raise ValueError("cases must not be empty")
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
+    if type(include_review) is not bool:
+        raise ValueError("include_review must be a boolean")
+    if isinstance(random_seed, bool) or not isinstance(random_seed, int):
+        raise ValueError("random_seed must be an integer")
+    if type(overwrite) is not bool:
+        raise ValueError("overwrite must be a boolean")
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("user_id must be a non-empty string")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("cases must be a non-empty list")
+    # Validate every case before touching output paths, retrieving memories,
+    # or invoking a generator. A malformed later case must not leave a partial
+    # blinded evaluation packet or consume provider calls for earlier cases.
+    _validate_content_cases(cases)
     output = Path(output_dir)
+    # Never follow an output-root symlink during overwrite cleanup: deleting
+    # owned child paths through it could recursively remove an external tree.
+    if output.is_symlink():
+        raise ValueError("content-evaluation output directory must not be a symlink")
+    if os.path.lexists(output) and not output.is_dir():
+        raise ValueError("content-evaluation output path must be a directory")
     drafts_dir = output / "drafts"
     reviewer_packet = output / "reviewer_packet"
     reviewer_drafts_dir = reviewer_packet / "drafts"
+    reviewer_briefs_dir = reviewer_packet / "briefs"
+    owned_outputs = [
+        output / "manifest.jsonl", output / "ratings_template.csv",
+        output / "adjudications_template.csv", output / "summary.json",
+        drafts_dir, reviewer_packet, output / "intermediate",
+    ]
+    existing_outputs = [path for path in owned_outputs if os.path.lexists(path)]
+    if existing_outputs and not overwrite:
+        raise FileExistsError(
+            "content-evaluation output already contains artifacts; choose a fresh "
+            "output directory or explicitly set overwrite=True"
+        )
+    if overwrite:
+        for path in owned_outputs:
+            if path.is_symlink():
+                path.unlink()
+            elif path.is_dir():
+                shutil.rmtree(path)
+            elif os.path.lexists(path):
+                path.unlink()
     drafts_dir.mkdir(parents=True, exist_ok=True)
     reviewer_drafts_dir.mkdir(parents=True, exist_ok=True)
+    reviewer_briefs_dir.mkdir(parents=True, exist_ok=True)
     records = []
     total_conditions = 3 if include_review else 2
     blind_ids = [f"D{number:04d}" for number in range(1, len(cases) * total_conditions + 1)]
@@ -106,12 +181,24 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             result = create_content(store, user_id, use_memory=use_memory, **common)
             blind_id = next(blind_id_iter)
             filename = f"{blind_id}.md"
+            brief = {
+                key: common[key] for key in (
+                    "topic", "content_type", "audience", "tone", "length",
+                    "keywords", "instructions",
+                )
+            }
+            write_private_text(
+                reviewer_briefs_dir / f"{blind_id}.json",
+                json.dumps(brief, ensure_ascii=False, indent=2) + "\n",
+                overwrite=overwrite,
+            )
             final_content = result["content"]
             record = {
                 "blind_draft_id": blind_id,
                 "case_id": case.get("id", f"case-{index:03d}"),
                 "condition": condition,
                 "draft_file": f"drafts/{filename}",
+                "reviewer_draft_file": f"reviewer_packet/drafts/{filename}",
                 "content_type": result["content_type"],
                 "topic": result["topic"],
                 "memory_count": result["memory_count"],
@@ -126,6 +213,7 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
                 write_private_text(
                     pre_review_path / pre_review_filename,
                     result["content"].rstrip() + "\n",
+                    overwrite=overwrite,
                 )
                 final_content = revise_content(
                     result["content"],
@@ -140,15 +228,16 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
             # Keep the reviewer-facing packet physically separate from the
             # provenance manifest and operator summary in the output root.
             draft_text = final_content.rstrip() + "\n"
-            write_private_text(drafts_dir / filename, draft_text)
-            write_private_text(reviewer_drafts_dir / filename, draft_text)
+            write_private_text(drafts_dir / filename, draft_text, overwrite=overwrite)
+            write_private_text(reviewer_drafts_dir / filename, draft_text, overwrite=overwrite)
             record["review_applied"] = condition == "memory_plus_review"
+            record["draft_sha256"] = hashlib.sha256(draft_text.encode("utf-8")).hexdigest()
             records.append(record)
 
     manifest_text = "".join(
         json.dumps(record, ensure_ascii=False) + "\n" for record in records
     )
-    write_private_text(output / "manifest.jsonl", manifest_text)
+    write_private_text(output / "manifest.jsonl", manifest_text, overwrite=overwrite)
 
     # One row per draft is a starting template. Add one duplicate row per
     # additional reviewer and fill reviewer_id; do not share the manifest.
@@ -163,25 +252,29 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
     for blind_id in rating_ids:
         writer.writerow({"reviewer_id": "", "blind_draft_id": blind_id})
     ratings_text = ratings_buffer.getvalue()
-    write_private_text(output / "ratings_template.csv", ratings_text)
-    write_private_text(reviewer_packet / "ratings_template.csv", ratings_text)
+    write_private_text(output / "ratings_template.csv", ratings_text, overwrite=overwrite)
+    write_private_text(reviewer_packet / "ratings_template.csv", ratings_text, overwrite=overwrite)
     adjudication_buffer = io.StringIO(newline="")
     adjudication_writer = csv.DictWriter(
         adjudication_buffer,
         fieldnames=["blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"],
     )
     adjudication_writer.writeheader()
-    write_private_text(output / "adjudications_template.csv", adjudication_buffer.getvalue())
-    write_private_text(reviewer_packet / "RUBRIC.md", RATING_RUBRIC)
+    write_private_text(output / "adjudications_template.csv", adjudication_buffer.getvalue(), overwrite=overwrite)
+    write_private_text(reviewer_packet / "RUBRIC.md", RATING_RUBRIC, overwrite=overwrite)
 
     write_private_text(
         reviewer_packet / "README.txt",
         "BLINDED CONTENT REVIEW PACKET\n\n"
+        "Each file in briefs/ contains the topic, audience, tone, length, keywords, "
+        "and instructions for the matching opaque draft ID. These briefs provide "
+        "review context and do not identify the experimental condition. "
         "Rate each draft using only its opaque draft ID. Do not attempt to infer "
         "or discuss experimental conditions. Enter your reviewer ID and ratings "
         "in ratings_template.csv; duplicate a draft row if multiple ratings are "
         "requested from you. Do not rename draft files or add condition labels. "
         "Return the completed ratings sheet separately from the drafts.\n",
+        overwrite=overwrite,
     )
 
     summary = {
@@ -193,13 +286,15 @@ def run_content_evaluation(store, user_id, cases, output_dir, top_k=5,
         "manifest_is_private": True,
         "reviewer_packet": "reviewer_packet/",
         "reviewer_packet_excludes_manifest": True,
+        "reviewer_packet_includes_blinded_briefs": True,
         "note": (
             "No quality scores are inferred. Complete ratings_template.csv with "
             "blinded human ratings; duplicate rows for additional reviewers."
         ),
     }
     write_private_text(
-        output / "summary.json", json.dumps(summary, indent=2) + "\n"
+        output / "summary.json", json.dumps(summary, indent=2) + "\n",
+        overwrite=overwrite
     )
     return summary
 
@@ -320,9 +415,11 @@ def _validate_adjudications(path, mapping):
             if not adjudicator or not rationale:
                 raise ValueError(f"Adjudicator and rationale are required on row {line_number}")
             try:
-                datetime.date.fromisoformat(decision_date)
+                parsed_date = datetime.date.fromisoformat(decision_date)
             except ValueError as exc:
                 raise ValueError(f"decision_date must be YYYY-MM-DD on row {line_number}") from exc
+            if parsed_date.isoformat() != decision_date:
+                raise ValueError(f"decision_date must be YYYY-MM-DD on row {line_number}")
             raw_score = (row.get("final_score") or "").strip()
             try:
                 score = int(raw_score)
@@ -341,7 +438,7 @@ def _validate_adjudications(path, mapping):
 
 def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                              bootstrap_resamples=10000, bootstrap_seed=2026,
-                             adjudications_path=None):
+                             adjudications_path=None, overwrite=False):
     """Validate ratings and compare conditions using matched case-level drafts.
 
     Reviewer scores are averaged within each draft first. Draft means are then
@@ -351,10 +448,46 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         raise ValueError("bootstrap_resamples must be a positive integer")
     if isinstance(bootstrap_seed, bool) or not isinstance(bootstrap_seed, int):
         raise ValueError("bootstrap_seed must be an integer")
+    if output_path is not None:
+        inputs = {"ratings": ratings_path, "manifest": manifest_path}
+        if adjudications_path is not None:
+            inputs["adjudications"] = adjudications_path
+        validate_distinct_output_paths(
+            inputs, {"report": output_path}, overwrite=overwrite,
+        )
     with Path(manifest_path).open(encoding="utf-8") as handle:
         manifest = [json.loads(line) for line in handle if line.strip()]
     if not manifest:
         raise ValueError("Content evaluation manifest must not be empty")
+    if any(not isinstance(record, dict) for record in manifest):
+        raise ValueError("Content evaluation manifest records must be JSON objects")
+    manifest_root = Path(manifest_path).resolve().parent
+    for record in manifest:
+        expected_hash = record.get("draft_sha256") if isinstance(record, dict) else None
+        if expected_hash is None:
+            continue  # Legacy manifests predate draft-integrity metadata.
+        for path_field in ("draft_file", "reviewer_draft_file"):
+            draft_file = record.get(path_field)
+            if not isinstance(draft_file, str) or not draft_file.strip():
+                raise ValueError(
+                    f"Manifest draft integrity metadata requires {path_field}"
+                )
+            draft_path = (manifest_root / draft_file).resolve()
+            try:
+                draft_path.relative_to(manifest_root)
+            except ValueError:
+                raise ValueError(
+                    f"Manifest {path_field} escapes the evaluation output directory"
+                ) from None
+            if not draft_path.is_file():
+                raise ValueError(
+                    "Manifest draft file is missing; draft integrity cannot be verified"
+                )
+            actual_hash = hashlib.sha256(draft_path.read_bytes()).hexdigest()
+            if actual_hash != expected_hash:
+                raise ValueError(
+                    "Manifest draft integrity check failed; draft content has changed"
+                )
     mapping = {}
     case_conditions = {}
     for record in manifest:
@@ -496,5 +629,5 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         ],
     }
     if output_path is not None:
-        write_private_text(output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        write_private_text(output_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n", overwrite=overwrite)
     return report

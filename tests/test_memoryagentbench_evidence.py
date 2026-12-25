@@ -1,10 +1,13 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from evaluate_memoryagentbench_evidence import (
-    PINNED_DATASET_REVISION, validate_annotations, score_evidence,
+    PINNED_DATASET_REVISION, validate_annotations, score_evidence, main,
+    validate_dataset_revision,
 )
 
 
@@ -27,6 +30,39 @@ def fixture():
 
 
 class EvidenceAnnotationTests(unittest.TestCase):
+    def test_report_output_cannot_overwrite_prepared_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            annotations = Path(directory) / "annotations.jsonl"
+            prepared.write_text("keep\n", encoding="utf-8")
+            annotations.write_text("{}\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_evidence",
+                "--prepared", str(prepared), "--annotations", str(annotations),
+                "--output", str(prepared),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\n")
+
+
+    def test_report_output_cannot_overwrite_prepared_provenance_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            annotations = Path(directory) / "annotations.jsonl"
+            manifest = Path(str(prepared) + ".manifest.json")
+            prepared.write_text("{}\\n", encoding="utf-8")
+            annotations.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text('{"keep":true}\\n', encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_evidence",
+                "--prepared", str(prepared), "--annotations", str(annotations),
+                "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"keep":true}\\n')
+
     def test_validates_offsets_and_identity(self):
         prepared, annotation = fixture()
         result = validate_annotations(prepared, [annotation])
@@ -49,6 +85,19 @@ class EvidenceAnnotationTests(unittest.TestCase):
         annotation["context_index"] = 9
         with self.assertRaisesRegex(ValueError, "does not match"):
             validate_annotations(prepared, [annotation])
+
+    def test_dataset_revision_must_match_prepared_manifest(self):
+        manifest = {"dataset_revision": PINNED_DATASET_REVISION}
+        self.assertEqual(
+            validate_dataset_revision(manifest, PINNED_DATASET_REVISION),
+            PINNED_DATASET_REVISION,
+        )
+        with self.assertRaisesRegex(ValueError, "does not match prepared dataset manifest"):
+            validate_dataset_revision(manifest, "another-revision")
+        for invalid in ("", " padded ", None, True):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "trimmed, non-empty string"):
+                    validate_dataset_revision(manifest, invalid)
 
     def test_rejects_wrong_dataset_revision(self):
         prepared, annotation = fixture()
@@ -200,6 +249,127 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reason_code"):
             validate_annotations(prepared, [annotation])
 
+
+    def test_prepared_manifest_verifies_jsonl_hash_and_counts(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            rows = [{
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 0, "chunks": ["fact"],
+                "qa_pairs": [{"qa_pair_id": "q1", "question": "what?"}],
+            }]
+            payload = (json.dumps(rows[0]) + "\n").encode()
+            path.write_bytes(payload)
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": PINNED_DATASET_REVISION,
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+                "prepared_contexts": 1,
+                "prepared_questions": 1,
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            self.assertEqual(verify_prepared_manifest(path)["prepared_questions"], 1)
+            path.write_text("tampered", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "hash does not match"):
+                verify_prepared_manifest(path)
+
+    def test_prepared_manifest_counts_reject_malformed_rows(self):
+        from evaluate_memoryagentbench_evidence import _prepared_manifest_counts
+
+        with self.assertRaisesRegex(ValueError, "must be a JSON object"):
+            _prepared_manifest_counts([None])
+        with self.assertRaisesRegex(ValueError, "qa_pairs must be a list"):
+            _prepared_manifest_counts([{"qa_pairs": {}}])
+        self.assertEqual(
+            _prepared_manifest_counts([{"qa_pairs": [{"id": "q1"}]}]),
+            (1, 1),
+        )
+
+    def test_read_jsonl_rejects_invalid_utf8(self):
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import read_jsonl
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "invalid.jsonl"
+            source.write_bytes(b'{"qa_pair_id":"q1"}\n\xff\n')
+            with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
+                read_jsonl(source)
+
+    def test_prepared_manifest_rejects_boolean_schema_version(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            payload = b"{}\n"
+            path.write_bytes(payload)
+            manifest = {
+                "schema_version": True,
+                "artifact_type": "memoryagentbench-prepared",
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "unsupported schema"):
+                verify_prepared_manifest(path)
+
+    def test_prepared_manifest_rejects_whitespace_padded_identity(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            payload = b"{}\n"
+            path.write_bytes(payload)
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+                "dataset_id": " ai-hyz/MemoryAgentBench",
+                "dataset_revision": "revision",
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "dataset_id is invalid"):
+                verify_prepared_manifest(path)
+
+    def test_prepared_manifest_rejects_missing_manifest(self):
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import verify_prepared_manifest
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            path.write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "manifest is unreadable"):
+                verify_prepared_manifest(path)
+
     def test_scores_complete_multihop_evidence_set(self):
         prepared, annotation = fixture()
         ranking = {
@@ -216,6 +386,24 @@ class EvidenceAnnotationTests(unittest.TestCase):
         self.assertAlmostEqual(top["top_3"]["evidence_set_mrr"], 1 / 3)
 
 
+
+    def test_report_includes_annotation_coverage_denominator(self):
+        prepared, annotation = fixture()
+        prepared.append({
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 1, "chunks": ["unannotated context"],
+            "qa_pairs": [{"qa_pair_ids": "q-2", "question": "what?", "answers": ["y"]}],
+        })
+        ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo", "context_index": 0,
+            "qa_pair_id": "q-1", "dataset_revision": PINNED_DATASET_REVISION,
+            "condition": "bm25", "ranked_chunk_indices": [0, 2],
+        }
+        report = score_evidence(prepared, [annotation], [ranking], ks=(1,))
+        self.assertEqual(
+            report["annotation_coverage"],
+            {"prepared_questions": 2, "annotations": 1, "unannotated_questions": 1},
+        )
 
     def test_rejects_duplicate_scoring_cutoffs(self):
         prepared, annotation = fixture()
@@ -278,6 +466,24 @@ class EvidenceAnnotationTests(unittest.TestCase):
             "not used to stratify",
             report["temporal_role_analysis"]["note"],
         )
+
+    def test_evidence_scorer_rejects_non_collection_inputs(self):
+        prepared, annotation = fixture()
+        valid_ranking = {
+            "split": "Accurate_Retrieval", "source": "eventqa_demo",
+            "context_index": 0, "qa_pair_id": "q-1",
+            "dataset_revision": PINNED_DATASET_REVISION, "condition": "bm25",
+            "ranked_chunk_indices": [0, 1, 2],
+        }
+        for prepared_rows, annotations, rankings, message in (
+            (None, [annotation], [valid_ranking], "prepared_rows"),
+            (prepared, None, [valid_ranking], "annotations"),
+            (prepared, [annotation], None, "rankings"),
+            (prepared, [annotation], {"not": "a list"}, "rankings"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    score_evidence(prepared_rows, annotations, rankings)
 
 
 if __name__ == "__main__":

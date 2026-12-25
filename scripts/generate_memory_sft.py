@@ -6,7 +6,14 @@ question phrasings so the model cannot rely on one fixed sentence template.
 """
 import argparse
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 FACTS = [
     ("cache lifetime", "17 minutes"),
@@ -63,7 +70,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="examples/tiny_lm_sft_demo.jsonl")
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing SFT dataset",
+    )
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {"base_dataset": args.base}, {"output": args.output},
+            overwrite=args.overwrite,
+        )
+    except (FileExistsError, ValueError) as exc:
+        parser.error(str(exc))
     base_path = Path(args.base)
     base = [
         json.loads(line)
@@ -73,9 +91,10 @@ def main():
     rows = base + build_examples()
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
+    write_private_text(
+        output,
         "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
-        encoding="utf-8",
+        overwrite=args.overwrite,
     )
     print(json.dumps({
         "base_examples": len(base),

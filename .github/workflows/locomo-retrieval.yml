@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - research/long-term-memory-starter
+      - integration/research-audit-2026-12-05
     paths:
       - .github/workflows/locomo-retrieval.yml
       - scripts/build_locomo_turn_retrieval_eval.py
@@ -20,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check out research branch
+      - name: Check out the triggering commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: research/long-term-memory-starter
+          ref: ${{ github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

@@ -4,7 +4,9 @@ Input is JSONL with {"prompt": "...", "response": "..."}. Loss is applied
 only to response bytes (and the final newline), never to prompt bytes.
 """
 import argparse
+import hashlib
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -16,7 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint
+from src.ltm.tiny_lm_eval_utils import file_fingerprint
+from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
+from src.ltm.secure_io import (
+    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+)
+from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
 def load_examples(path):
@@ -25,6 +32,8 @@ def load_examples(path):
         if not line.strip():
             continue
         item = json.loads(line)
+        if not isinstance(item, dict):
+            raise ValueError(f"line {line_no}: expected a JSON object")
         if not isinstance(item.get("prompt"), str) or not isinstance(item.get("response"), str):
             raise ValueError(f"line {line_no}: prompt and response must be strings")
         if not item["prompt"].strip() or not item["response"].strip():
@@ -50,8 +59,10 @@ def encode_example(prompt, response, block_size, tokenizer=None):
         )
     prompt_ids = tokenizer.encode(prompt)
     if len(response_ids) >= block_size:
-        response_ids = response_ids[-(block_size - 1):]
-        prompt_ids = []
+        raise ValueError(
+            "SFT response exceeds the model context window; filter or shorten the example "
+            "instead of silently training on an answer suffix"
+        )
     else:
         prompt_ids = prompt_ids[-(block_size - len(response_ids)):]
     tokens = prompt_ids + response_ids
@@ -87,18 +98,42 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    parser.add_argument(
+        "--legacy-byte-tokenizer", action="store_true",
+        help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
+    )
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="explicitly replace an existing output checkpoint",
+    )
     args = parser.parse_args()
-    if args.steps < 1 or args.batch_size < 1:
-        parser.error("steps and batch-size must be positive")
+    try:
+        validate_distinct_output_paths(
+            {"training data": args.input, "base checkpoint": args.checkpoint},
+            {"output checkpoint": args.output},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
+    if (
+        args.steps < 1 or args.batch_size < 1
+        or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("steps and batch-size must be positive; learning-rate must be finite and positive")
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
     rows = load_examples(args.input)
-    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
-    tokenizer = tokenizer_from_checkpoint(checkpoint)
+    tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
+    for index, row in enumerate(rows):
+        try:
+            encode_example(row["prompt"], row["response"], model.config.block_size, tokenizer)
+        except (KeyError, TypeError, ValueError) as exc:
+            parser.error(f"invalid SFT example at row {index + 1}: {exc}")
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     model.train()
     for step in range(1, args.steps + 1):
@@ -123,11 +158,22 @@ def main():
         "base_checkpoint_step": checkpoint.get("step"),
         "sft_steps": args.steps,
         "training_examples": len(rows),
+        "training_metadata": {
+            "seed": args.seed,
+            "steps": args.steps,
+            "batch_size": args.batch_size,
+            "learning_rate": args.learning_rate,
+            "device": device,
+        "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
+        "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "training_data": file_fingerprint(args.input),
+            "base_checkpoint": file_fingerprint(args.checkpoint),
+        },
         "loss_mask": "prompt_bytes_ignored",
     })
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, output)
+    write_private_torch_checkpoint(payload, output, overwrite=args.overwrite)
     print(f"Saved instruction-tuned checkpoint to {output}")
 
 

@@ -23,6 +23,28 @@ dependencies, checks the installed CLI from outside the repository, and then
 runs the full test suite. Tests that require unavailable optional model libraries
 are reported as skips.
 
+### Embedding model compatibility
+
+Stored vectors are tagged with the configured `GEMINI_EMBEDDING_MODEL` identity.
+Semantic and hybrid retrieval compare vectors only when the stored and query
+model identifiers match. Changing the configured embedding model therefore
+causes older untagged or differently tagged vectors to be ignored for semantic
+scoring until their memories are re-embedded; lexical matching remains available.
+The store validates vectors as non-empty finite numeric arrays. Existing vectors
+from databases created before model-identity tracking are left untagged rather
+than being guessed to belong to the current model.
+
+### Local API secrets
+
+If you use a local `.env` file for provider credentials, keep it owned by your
+user and restrict it to owner-only permissions before running the CLI:
+
+    chmod 600 .env
+
+On POSIX systems the configuration loader refuses to read a `.env` file that
+is owned by another user or readable/writable by group or other users. Prefer
+environment variables or a dedicated secret manager in deployed environments.
+
 ### Optional research dependencies
 
 - MemoryAgentBench export, preparation, and token estimation:
@@ -57,7 +79,7 @@ budget and a frozen experiment protocol. Score only completed predictions:
 
     python scripts/score_memoryagentbench.py --help
 
-See the [Interim Research Report](docs/INTERIM_RESEARCH_REPORT.md) for current technical status, [MemoryAgentBench Preflight Results](docs/MEMORYAGENTBENCH_PREFLIGHT_RESULTS.md) for the full-scope no-call request/token envelope, [Project Completion Plan](docs/PROJECT_COMPLETION_PLAN.md) for release gates, [Retrieval Evaluation Results](docs/RETRIEVAL_EVALUATION_RESULTS.md) for retrieval findings, [TinyLM Experiment Results](docs/TINY_LM_EXPERIMENT_RESULTS.md) for the from-scratch model's limits, and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md) for provenance details.
+See the [Interim Research Report](docs/INTERIM_RESEARCH_REPORT.md) for research findings and the dated engineering addendum, [MemoryAgentBench Preflight Results](docs/MEMORYAGENTBENCH_PREFLIGHT_RESULTS.md) for the full-scope no-call request/token envelope, [Project Completion Plan](docs/PROJECT_COMPLETION_PLAN.md) for release gates, [Repository Assessment Follow-up](docs/REPOSITORY_ASSESSMENT_FOLLOWUP_2026-12-15.md) for the latest benchmark-integrity remediation and exact-head CI, [Retrieval Evaluation Results](docs/RETRIEVAL_EVALUATION_RESULTS.md) for retrieval findings, [TinyLM Experiment Results](docs/TINY_LM_EXPERIMENT_RESULTS.md) for the from-scratch model's limits, and [MemoryAgentBench reproducibility notes](docs/MEMORYAGENTBENCH_REPRODUCIBILITY.md) for provenance details.
 
 ## Privacy and data lifecycle
 

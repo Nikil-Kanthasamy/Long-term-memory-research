@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 from statistics import mean
 
 
@@ -153,9 +153,18 @@ def main():
     parser.add_argument("--seed-results", nargs="+", required=True, help="Per-seed evaluation JSON files")
     parser.add_argument("--block-size", type=int, default=128)
     parser.add_argument("--output", default="joint-span-error-analysis.json")
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the analysis report")
     args = parser.parse_args()
+    input_paths = {"evaluation cases": args.cases}
+    input_paths.update({f"seed result {i}": path for i, path in enumerate(args.seed_results)})
+    try:
+        validate_distinct_output_paths(
+            input_paths, {"analysis report": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     report = analyze(load_jsonl(args.cases), args.seed_results, args.block_size)
-    write_private_json(args.output, report)
+    write_private_json(args.output, report, overwrite=args.overwrite)
     print(json.dumps(report, indent=2))
 
 

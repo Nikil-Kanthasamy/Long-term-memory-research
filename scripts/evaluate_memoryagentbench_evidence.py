@@ -5,6 +5,7 @@ aggregate counts only. Ranking JSONL records contain stable QA identifiers and
 ordered chunk indices, never retrieved text.
 """
 import argparse
+import hashlib
 import json
 import sys
 from collections import defaultdict
@@ -14,12 +15,72 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.memoryagentbench_artifacts import count_prepared_contexts_and_questions
 
 IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
 VALID_STATUSES = {"answerable", "insufficient_context", "ambiguous", "needs_adjudication"}
 PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
 VALID_TEMPORAL_ROLES = {"current", "superseded", "context_only"}
+
+
+
+def verify_prepared_manifest(prepared_path):
+    """Fail closed unless prepared benchmark JSONL matches its provenance manifest."""
+    path = Path(prepared_path)
+    manifest_path = Path(str(path) + ".manifest.json")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
+    if (
+        not isinstance(manifest, dict)
+        or isinstance(manifest.get("schema_version"), bool)
+        or not isinstance(manifest.get("schema_version"), int)
+        or manifest.get("schema_version") != 1
+        or manifest.get("artifact_type") != "memoryagentbench-prepared"
+    ):
+        raise ValueError("prepared dataset manifest has an unsupported schema or artifact type")
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ValueError(f"cannot read prepared dataset: {path}") from exc
+    if manifest.get("prepared_jsonl_sha256") != digest.hexdigest():
+        raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
+    for field in ("dataset_id", "dataset_revision", "split"):
+        value = manifest.get(field)
+        if (not isinstance(value, str) or not value.strip()
+                or value != value.strip()):
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    for field in (
+        "source_export_manifest_sha256", "source_export_jsonl_sha256",
+        "preparation_script_sha256",
+    ):
+        value = manifest.get(field)
+        if (
+            not isinstance(value, str) or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
+        ):
+            raise ValueError(f"prepared dataset manifest {field} is invalid")
+    return manifest
+
+
+def validate_dataset_revision(manifest, dataset_revision):
+    """Require the selected annotation revision to match prepared-data provenance."""
+    if (not isinstance(dataset_revision, str) or not dataset_revision.strip()
+            or dataset_revision != dataset_revision.strip()):
+        raise ValueError("dataset_revision must be a trimmed, non-empty string")
+    if not isinstance(manifest, dict) or manifest.get("dataset_revision") != dataset_revision:
+        raise ValueError("dataset_revision does not match prepared dataset manifest")
+    return dataset_revision
+
+
+def _prepared_manifest_counts(prepared_rows):
+    """Compatibility wrapper for the shared prepared-artifact validator."""
+    return count_prepared_contexts_and_questions(prepared_rows)
 
 
 def _qa_id(pair):
@@ -86,6 +147,7 @@ def build_prepared_index(prepared_rows):
 
 def validate_annotations(prepared_rows, annotations, dataset_revision=PINNED_DATASET_REVISION):
     """Validate annotation identities, statuses, evidence sets, and exact offsets."""
+    validate_dataset_revision({"dataset_revision": dataset_revision}, dataset_revision)
     prepared = build_prepared_index(prepared_rows)
     seen = set()
     for annotation in annotations:
@@ -198,7 +260,15 @@ def score_evidence(
     dataset_revision=PINNED_DATASET_REVISION,
 ):
     """Score top-K rankings against annotated sufficient evidence sets."""
-    validate_annotations(prepared_rows, annotations, dataset_revision=dataset_revision)
+    if not isinstance(prepared_rows, (list, tuple)):
+        raise ValueError("prepared_rows must be a list or tuple")
+    if not isinstance(annotations, (list, tuple)):
+        raise ValueError("annotations must be a list or tuple")
+    if not isinstance(rankings, (list, tuple)):
+        raise ValueError("rankings must be a list or tuple")
+    annotation_coverage = validate_annotations(
+        prepared_rows, annotations, dataset_revision=dataset_revision
+    )
     if (not isinstance(ks, (list, tuple)) or not ks
             or any(isinstance(k, bool) or not isinstance(k, int) or k < 1 for k in ks)):
         raise ValueError("ks must be a non-empty list or tuple of positive integers")
@@ -291,6 +361,7 @@ def score_evidence(
 
     report = {
         "dataset_revision": dataset_revision,
+        "annotation_coverage": annotation_coverage,
         "metric_note": "aggregate evidence retrieval metrics; not answer accuracy",
         "temporal_role_analysis": (
             {
@@ -330,8 +401,12 @@ def score_evidence(
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_no, line in enumerate(handle, 1):
+    with Path(path).open("rb") as handle:
+        for line_no, raw_line in enumerate(handle, 1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_no}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
@@ -341,6 +416,19 @@ def read_jsonl(path):
     return rows
 
 
+def _reject_path_aliases(parser, named_paths):
+    resolved = []
+    for label, original in named_paths:
+        path = original.expanduser().resolve()
+        for previous_label, previous_original, previous_path in resolved:
+            if path == previous_path or (
+                original.exists() and previous_original.exists()
+                and original.samefile(previous_original)
+            ):
+                parser.error(f"{label} must refer to a different file than {previous_label}")
+        resolved.append((label, original, path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True, help="local prepared JSONL")
@@ -348,8 +436,37 @@ def main():
     parser.add_argument("--rankings", help="local ranking JSONL; omit for validation only")
     parser.add_argument("--dataset-revision", default=PINNED_DATASET_REVISION)
     parser.add_argument("--output", required=True, help="aggregate JSON report")
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the aggregate report")
     args = parser.parse_args()
+    input_paths = {
+        "prepared input": args.prepared,
+        # The adjacent provenance manifest is consumed below and must not be
+        # replaceable by the aggregate report.
+        "prepared provenance manifest": str(args.prepared) + ".manifest.json",
+        "annotation input": args.annotations,
+    }
+    if args.rankings:
+        input_paths["ranking input"] = args.rankings
+    try:
+        validate_distinct_output_paths(
+            input_paths, {"report output": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
+    prepared_manifest = verify_prepared_manifest(args.prepared)
+    validate_dataset_revision(prepared_manifest, args.dataset_revision)
     prepared = read_jsonl(args.prepared)
+    context_count, question_count = _prepared_manifest_counts(prepared)
+    for field, value in (
+        ("prepared_contexts", context_count),
+        ("prepared_questions", question_count),
+    ):
+        expected = prepared_manifest.get(field)
+        if (isinstance(expected, bool) or not isinstance(expected, int)
+                or expected < 0 or expected != value):
+            raise ValueError(
+                f"prepared dataset {field} does not match its provenance manifest"
+            )
     annotations = read_jsonl(args.annotations)
     if args.rankings:
         report = score_evidence(
@@ -364,7 +481,7 @@ def main():
         }
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(destination, report)
+    write_private_json(destination, report, overwrite=args.overwrite)
     print(json.dumps(report, indent=2))
 
 

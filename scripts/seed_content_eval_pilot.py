@@ -5,6 +5,7 @@ from pathlib import Path
 
 from src.ltm.config import db_path
 from src.ltm.store import MemoryStore
+from src.ltm.secure_io import validate_distinct_output_paths
 
 
 def main():
@@ -21,21 +22,40 @@ def main():
     if not isinstance(records, list) or not records:
         raise ValueError("Memory seed file must contain a non-empty JSON list")
 
-    store = MemoryStore(db_path())
-    ids = []
-    for record in records:
-        if not isinstance(record, dict) or not str(record.get("content", "")).strip():
-            raise ValueError("Every seed record must contain non-empty content")
-        ids.append(store.add_memory(
-            args.user,
-            record["content"],
-            category=record.get("category", "fact"),
-            importance=record.get("importance", 0.5),
-            confidence=record.get("confidence", 1.0),
-        ))
+    normalized_records = []
+    for index, record in enumerate(records, start=1):
+        if not isinstance(record, dict):
+            raise ValueError(f"Seed record {index} must be an object")
+        content = record.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError(f"Seed record {index} must contain non-empty string content")
+        category = record.get("category", "fact")
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError(f"Seed record {index} category must be a non-empty string")
+        normalized_records.append({
+            "content": content,
+            "category": category,
+            "importance": record.get("importance", 0.5),
+            "confidence": record.get("confidence", 1.0),
+        })
+
+    # The store batch method validates all records and commits them in one
+    # transaction, so a late invalid importance/confidence cannot leave a
+    # partially seeded pilot database.
+    database_path = Path(db_path()).expanduser()
+    try:
+        validate_distinct_output_paths(
+            {"seed_file": args.memories},
+            {"database": database_path},
+            overwrite=True,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    store = MemoryStore(database_path)
+    ids = store.add_memories_batch(args.user, normalized_records)
     print(json.dumps({
         "user_id": args.user,
-        "seed_records": len(records),
+        "seed_records": len(normalized_records),
         "memory_ids": ids,
         "unique_memory_ids": len(set(ids)),
         "database": db_path(),

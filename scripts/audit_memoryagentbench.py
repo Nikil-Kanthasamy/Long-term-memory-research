@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
 
 PRIMARY_SOURCE_PREFIXES = ("eventqa_", "factconsolidation_")
 
@@ -99,7 +99,7 @@ def audit_rows(rows):
                     if not pair_id:
                         errors.append(f"{prefix}: empty qa_pair_id")
                     elif pair_id in row_pair_ids:
-                        errors.append(f"{prefix}: duplicate qa_pair_id within row {pair_id!r}")
+                        errors.append(f"{prefix}: duplicate qa_pair_id within row")
                     row_pair_ids.add(pair_id)
                 report["qa_pair_ids_unique_within_rows"] += len(row_pair_ids)
 
@@ -165,8 +165,12 @@ def audit_rows(rows):
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
+    with Path(path).open("rb") as handle:
+        for line_number, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
@@ -181,13 +185,25 @@ def main():
     parser.add_argument("jsonl", help="JSONL exported from one MemoryAgentBench split")
     parser.add_argument("--split", default="unspecified", help="split name for report metadata")
     parser.add_argument("--output", help="optional path for aggregate JSON report")
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing output report",
+    )
     args = parser.parse_args()
+    if args.output:
+        try:
+            validate_distinct_output_paths(
+                {"input": args.jsonl}, {"report": args.output},
+                overwrite=args.overwrite,
+            )
+        except (FileExistsError, ValueError) as exc:
+            parser.error(str(exc))
     result = {"dataset": "ai-hyz/MemoryAgentBench", "split": args.split}
     result.update(audit_rows(read_jsonl(args.jsonl)))
     rendered = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        write_private_text(args.output, rendered)
+        write_private_text(args.output, rendered, overwrite=args.overwrite)
     print(rendered, end="")
 
 

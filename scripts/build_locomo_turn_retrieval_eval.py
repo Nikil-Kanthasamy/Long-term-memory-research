@@ -6,6 +6,7 @@ Dataset files are downloaded by CI and are never committed or uploaded.
 """
 import argparse
 import json
+import math
 import sys
 import re
 from collections import Counter
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 try:
     from scripts.build_longmemeval_turn_retrieval_eval import (
@@ -58,34 +59,91 @@ def build_locomo_cases(dataset):
     counts = Counter()
     if not isinstance(dataset, list):
         raise ValueError("LoCoMo input must be a JSON array")
+    seen_sample_ids = set()
 
-    for sample in dataset:
-        sample_id = str(sample.get("sample_id", "unknown"))
+    for row_number, sample in enumerate(dataset, start=1):
+        if not isinstance(sample, dict):
+            raise ValueError(f"LoCoMo row {row_number}: expected an object")
+        raw_sample_id = sample.get("sample_id")
+        if (
+            isinstance(raw_sample_id, bool)
+            or not isinstance(raw_sample_id, (str, int))
+            or not str(raw_sample_id).strip()
+        ):
+            raise ValueError(f"LoCoMo row {row_number}: sample_id must be a non-empty string or integer")
+        sample_id = str(raw_sample_id).strip()
+        if sample_id in seen_sample_ids:
+            raise ValueError(f"LoCoMo row {row_number}: duplicate sample_id {sample_id!r}")
+        seen_sample_ids.add(sample_id)
+        qa_rows = sample.get("qa", [])
+        if not isinstance(qa_rows, list):
+            raise ValueError(f"LoCoMo row {row_number}: qa must be a list")
         conversation = sample.get("conversation")
         if not isinstance(conversation, dict):
-            counts["invalid_conversation"] += len(sample.get("qa") or [])
+            counts["invalid_conversation"] += len(qa_rows)
             continue
 
-        sessions = sorted(
-            ((number, key, value) for key, value in conversation.items()
-             if (number := _session_number(key)) is not None and isinstance(value, list)),
-            key=lambda item: item[0],
-        )
+        session_entries = []
+        seen_session_numbers = set()
+        for key, value in conversation.items():
+            number = _session_number(key)
+            if number is None:
+                continue
+            if number < 1 or number in seen_session_numbers:
+                raise ValueError(
+                    f"LoCoMo sample {sample_id!r}: invalid or duplicate session number {number}"
+                )
+            seen_session_numbers.add(number)
+            if not isinstance(value, list):
+                raise ValueError(
+                    f"LoCoMo sample {sample_id!r}: {key} must be a list of turns"
+                )
+            session_entries.append((number, key, value))
+        sessions = sorted(session_entries, key=lambda item: item[0])
         turns = []
+        seen_turn_ids = set()
         for number, key, session_turns in sessions:
-            date = str(conversation.get(f"{key}_date_time", ""))
-            for turn in session_turns:
+            raw_date = conversation.get(f"{key}_date_time")
+            if not isinstance(raw_date, str) or not raw_date.strip():
+                raise ValueError(
+                    f"LoCoMo sample {sample_id!r}: {key}_date_time must be a non-empty string"
+                )
+            date = raw_date.strip()
+            for turn_index, turn in enumerate(session_turns):
                 if not isinstance(turn, dict):
-                    continue
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} must be an object"
+                    )
                 text = turn.get("text")
                 dia_id = turn.get("dia_id")
-                if not isinstance(text, str) or not text.strip() or dia_id is None:
-                    continue
+                speaker = turn.get("speaker")
+                if not isinstance(text, str) or not text.strip():
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} text must be a non-empty string"
+                    )
+                if (
+                    isinstance(dia_id, bool)
+                    or not isinstance(dia_id, (str, int))
+                    or not str(dia_id).strip()
+                ):
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} dia_id must be a non-empty string or integer"
+                    )
+                if not isinstance(speaker, str) or not speaker.strip():
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: {key} turn {turn_index + 1} speaker must be a non-empty string"
+                    )
+                turn_id = str(dia_id).strip()
+                if turn_id in seen_turn_ids:
+                    raise ValueError(
+                        f"LoCoMo sample {sample_id!r}: duplicate dialog ID {turn_id!r}"
+                    )
+                seen_turn_ids.add(turn_id)
                 turns.append({
-                    "turn_id": str(dia_id),
+                    "turn_id": turn_id,
                     "session_id": key,
                     "session_index": number - 1,
-                    "turn_index": len(turns),
+                    "turn_index": turn_index,
                     "role": str(turn.get("speaker", "unknown")),
                     "date": date,
                     "text": text.strip(),
@@ -93,20 +151,27 @@ def build_locomo_cases(dataset):
                 })
         turn_ids = {turn["turn_id"] for turn in turns}
         if not turns:
-            counts["conversation_without_turns"] += len(sample.get("qa") or [])
+            counts["conversation_without_turns"] += len(qa_rows)
             continue
 
-        for qa_index, qa in enumerate(sample.get("qa") or []):
+        for qa_index, qa in enumerate(qa_rows):
             if not isinstance(qa, dict):
                 counts["invalid_qa"] += 1
                 continue
             category = qa.get("category")
-            try:
-                category_num = int(category)
-            except (TypeError, ValueError):
-                category_num = 0
-            if category_num == 5 or not qa.get("answer"):
+            if isinstance(category, bool) or not isinstance(category, int):
+                counts["invalid_category"] += 1
+                continue
+            category_num = category
+            if category_num not in CATEGORY_NAMES:
+                counts["invalid_category"] += 1
+                continue
+            if category_num == 5:
                 counts["abstention_or_adversarial"] += 1
+                continue
+            answer = qa.get("answer")
+            if not isinstance(answer, str) or not answer.strip():
+                counts["invalid_answer"] += 1
                 continue
             question = qa.get("question")
             if not isinstance(question, str) or not question.strip():
@@ -116,9 +181,21 @@ def build_locomo_cases(dataset):
             if not isinstance(evidence, list) or not evidence:
                 counts["missing_evidence"] += 1
                 continue
-            evidence_ids = {str(value) for value in evidence}
+            normalized_evidence = [
+                str(value).strip()
+                for value in evidence
+                if not isinstance(value, bool) and isinstance(value, (str, int))
+            ]
+            if (
+                len(normalized_evidence) != len(evidence)
+                or any(not value for value in normalized_evidence)
+                or len(set(normalized_evidence)) != len(normalized_evidence)
+            ):
+                counts["invalid_evidence_ids"] += 1
+                continue
+            evidence_ids = set(normalized_evidence)
             found_evidence = evidence_ids & turn_ids
-            if not found_evidence:
+            if not evidence_ids.issubset(turn_ids):
                 counts["evidence_id_not_found"] += 1
                 continue
 
@@ -153,13 +230,46 @@ def paired_summary(baseline, ablation, seed=20261127, resamples=20000):
     """Paired outcomes with conversation-cluster bootstrap confidence intervals."""
     import random
 
-    baseline_rows = {row["question_id"]: row for row in baseline["per_question"]}
-    ablation_rows = {row["question_id"]: row for row in ablation["per_question"]}
-    ids = sorted(set(baseline_rows) & set(ablation_rows))
-    if not ids:
-        return {"matched_questions": 0, "metrics": {}}
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("bootstrap seed must be an integer")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
+        raise ValueError("bootstrap resamples must be an integer of at least 100")
 
     metrics = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
+
+    def validate_arm(result, label):
+        if not isinstance(result, dict) or not isinstance(result.get("per_question"), list):
+            raise ValueError(f"{label} result must contain a per_question list")
+        rows = {}
+        for index, row in enumerate(result["per_question"]):
+            if not isinstance(row, dict):
+                raise ValueError(f"{label} row {index} must be a JSON object")
+            qid = row.get("question_id")
+            if not isinstance(qid, str) or not qid.strip() or qid != qid.strip() or ":" not in qid:
+                raise ValueError(f"{label} row {index} has an invalid question_id")
+            if qid in rows:
+                raise ValueError(f"{label} contains duplicate question_id: {qid!r}")
+            for metric in metrics:
+                value = row.get(metric)
+                if (isinstance(value, bool) or not isinstance(value, (int, float))
+                        or value < 0 or value > 1
+                        or (isinstance(value, float) and not math.isfinite(value))):
+                    raise ValueError(f"{label} row {index} metric {metric} must be finite and in [0, 1]")
+            if row["recall_at_5"] > row["recall_at_10"]:
+                raise ValueError(f"{label} row {index} recall_at_5 cannot exceed recall_at_10")
+            if row["hit_at_5"] > row["hit_at_10"]:
+                raise ValueError(f"{label} row {index} hit_at_5 cannot exceed hit_at_10")
+            rows[qid] = row
+        if not rows:
+            raise ValueError(f"{label} result must contain at least one question")
+        return rows
+
+    baseline_rows = validate_arm(baseline, "baseline")
+    ablation_rows = validate_arm(ablation, "ablation")
+    if set(baseline_rows) != set(ablation_rows):
+        raise ValueError("baseline and ablation question IDs do not match")
+    ids = sorted(baseline_rows)
+
     by_conversation = {}
     for qid in ids:
         conversation_id = qid.rsplit(":", 1)[0]
@@ -178,9 +288,7 @@ def paired_summary(baseline, ablation, seed=20261127, resamples=20000):
         selected = [rng.choice(cluster_ids) for _ in cluster_ids]
         denominators = sum(len(by_conversation[c][metrics[0]]) for c in selected)
         for metric in metrics:
-            total = sum(
-                sum(by_conversation[c][metric]) for c in selected
-            )
+            total = sum(sum(by_conversation[c][metric]) for c in selected)
             samples[metric].append(total / denominators)
 
     output = {
@@ -218,7 +326,14 @@ def main():
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--bootstrap-resamples", type=int, default=20000)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace the output report")
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {"input": args.input}, {"output": args.output}, overwrite=args.overwrite
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
     dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -282,7 +397,7 @@ def main():
         },
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    write_private_json(args.output, summary)
+    write_private_json(args.output, summary, overwrite=args.overwrite)
     print(json.dumps({
         "build": build,
         "bm25": baseline["metrics"],

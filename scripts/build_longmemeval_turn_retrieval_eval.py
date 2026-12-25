@@ -10,24 +10,68 @@ import sys
 import math
 import re
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json, write_private_text
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json, write_private_text
 
 
 def terms(text):
     return [term for term in re.findall(r"[a-z0-9]+", str(text).lower()) if len(term) > 1]
 
 
+def _parse_dataset_datetime(value, field_name, row_number):
+    """Parse documented LongMemEval timestamp forms to comparable UTC instants."""
+    cleaned = re.sub(r"\s*\([A-Za-z]{3}\)\s*", " ", value).strip()
+    for fmt in (
+        "%Y/%m/%d %H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y/%m/%d",
+        "%Y-%m-%d",
+    ):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    try:
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(
+            f"dataset row {row_number}: {field_name} has an unsupported date format"
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def build_turn_cases(dataset):
+    if not isinstance(dataset, list):
+        raise ValueError("LongMemEval dataset must be a JSON array")
     cases, skipped = [], Counter()
     abstentions = 0
-    for item in dataset:
-        qid = str(item.get("question_id", ""))
+    seen_question_ids = set()
+    for row_number, item in enumerate(dataset, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"dataset row {row_number}: expected an object")
+        raw_qid = item.get("question_id")
+        if (
+            isinstance(raw_qid, bool)
+            or not isinstance(raw_qid, (str, int))
+            or not str(raw_qid).strip()
+        ):
+            raise ValueError(f"dataset row {row_number}: question_id must be a non-empty string or integer")
+        qid = str(raw_qid).strip()
+        question_type = item.get("question_type", "unknown")
+        if not isinstance(question_type, str) or not question_type.strip() or question_type != question_type.strip():
+            raise ValueError(f"dataset row {row_number}: question_type must be trimmed, non-empty text")
+        if qid in seen_question_ids:
+            raise ValueError(f"dataset row {row_number}: duplicate question_id {qid!r}")
+        seen_question_ids.add(qid)
         question = item.get("question")
         if qid.endswith("_abs"):
             abstentions += 1
@@ -35,32 +79,124 @@ def build_turn_cases(dataset):
         if not isinstance(question, str) or not question.strip():
             skipped["invalid_question"] += 1
             continue
+        question_date = item.get("question_date")
+        if not isinstance(question_date, str) or not question_date.strip():
+            raise ValueError(f"dataset row {row_number}: question_date must be a non-empty string")
+        question_datetime = _parse_dataset_datetime(
+            question_date, "question_date", row_number
+        )
         sessions = item.get("haystack_sessions")
         session_ids = item.get("haystack_session_ids")
+        answer_session_ids = item.get("answer_session_ids")
         if not isinstance(sessions, list) or not isinstance(session_ids, list) or len(sessions) != len(session_ids):
             skipped["invalid_session_alignment"] += 1
             continue
+        normalized_session_ids = [
+            str(session_id).strip()
+            for session_id in session_ids
+            if not isinstance(session_id, bool) and isinstance(session_id, (str, int))
+        ]
+        if (
+            len(normalized_session_ids) != len(session_ids)
+            or any(not session_id for session_id in normalized_session_ids)
+            or len(set(normalized_session_ids)) != len(normalized_session_ids)
+        ):
+            raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
+        dates = item.get("haystack_dates")
+        if dates is None:
+            dates = []
+        if not isinstance(dates, list):
+            raise ValueError(f"dataset row {row_number}: haystack_dates must be a list")
+        if len(dates) != len(sessions):
+            raise ValueError(
+                f"dataset row {row_number}: haystack_dates must align one-to-one with haystack_sessions"
+            )
+        if any(not isinstance(date, str) or not date.strip() for date in dates):
+            raise ValueError(
+                f"dataset row {row_number}: every haystack_dates entry must be a non-empty string"
+            )
+        parsed_session_dates = [
+            _parse_dataset_datetime(date, f"haystack_dates[{index}]", row_number)
+            for index, date in enumerate(dates)
+        ]
+        if any(date > question_datetime for date in parsed_session_dates):
+            raise ValueError(
+                f"dataset row {row_number}: haystack session dates cannot be after question_date"
+            )
+        if not isinstance(answer_session_ids, list):
+            raise ValueError(f"dataset row {row_number}: answer_session_ids must be a list")
+        normalized_answer_ids = [
+            str(session_id).strip()
+            for session_id in answer_session_ids
+            if not isinstance(session_id, bool) and isinstance(session_id, (str, int))
+        ]
+        if (
+            len(normalized_answer_ids) != len(answer_session_ids)
+            or any(not session_id for session_id in normalized_answer_ids)
+            or len(set(normalized_answer_ids)) != len(normalized_answer_ids)
+        ):
+            raise ValueError(
+                f"dataset row {row_number}: answer_session_ids must be non-empty and unique"
+            )
+        if not set(normalized_answer_ids).issubset(set(normalized_session_ids)):
+            raise ValueError(
+                f"dataset row {row_number}: answer_session_ids must refer to haystack sessions"
+            )
         turns = []
-        for session_index, (session_id, session) in enumerate(zip(session_ids, sessions)):
+        labeled_evidence_session_ids = set()
+        for session_index, (session_id, session) in enumerate(zip(normalized_session_ids, sessions)):
             if not isinstance(session, list):
-                continue
+                raise ValueError(
+                    f"dataset row {row_number}: haystack session {session_index + 1} must be a list"
+                )
             for turn_index, turn in enumerate(session):
                 if not isinstance(turn, dict):
-                    continue
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index + 1} "
+                        f"turn {turn_index + 1} must be an object"
+                    )
+                if "has_answer" in turn and not isinstance(turn["has_answer"], bool):
+                    raise ValueError(
+                        f"dataset row {row_number}: has_answer must be a boolean when present"
+                    )
+                if turn.get("has_answer") is True:
+                    labeled_evidence_session_ids.add(session_id)
                 content = turn.get("content")
-                if not isinstance(content, str) or not content.strip():
+                if turn.get("has_answer") is True and (
+                    not isinstance(content, str) or not content.strip()
+                ):
+                    raise ValueError(
+                        f"dataset row {row_number}: labeled evidence turns must have non-empty string content"
+                    )
+                if not isinstance(content, str):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index + 1} "
+                        f"turn {turn_index + 1} content must be text"
+                    )
+                if not content.strip():
                     continue
+                if "role" in turn and (
+                    not isinstance(turn["role"], str) or not turn["role"].strip()
+                    or turn["role"] != turn["role"].strip()
+                ):
+                    raise ValueError(
+                        f"dataset row {row_number}: session {session_index + 1} "
+                        f"turn {turn_index + 1} role must be trimmed, non-empty text"
+                    )
                 turns.append({
                     "turn_id": f"{session_index}:{turn_index}",
-                    "session_id": str(session_id),
+                    "session_id": session_id,
                     "session_index": session_index,
                     "turn_index": turn_index,
                     "role": str(turn.get("role", "unknown")),
-                    "date": str((item.get("haystack_dates") or [])[session_index])
-                            if session_index < len(item.get("haystack_dates") or []) else "",
+                    "date": dates[session_index],
                     "text": content.strip(),
                     "relevant": turn.get("has_answer") is True,
                 })
+        if labeled_evidence_session_ids != set(normalized_answer_ids):
+            raise ValueError(
+                f"dataset row {row_number}: has_answer turn labels must match answer_session_ids"
+            )
         gold_count = sum(turn["relevant"] for turn in turns)
         if not turns:
             skipped["no_nonempty_turns"] += 1
@@ -71,7 +207,8 @@ def build_turn_cases(dataset):
         cases.append({
             "id": qid,
             "question": question,
-            "question_type": str(item.get("question_type", "unknown")),
+            "question_date": question_date.strip(),
+            "question_type": question_type,
             "gold_turn_count": gold_count,
             "turns": turns,
         })
@@ -273,7 +410,16 @@ def main():
     parser.add_argument("--output-cases", required=True)
     parser.add_argument("--output-summary", required=True)
     parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--overwrite", action="store_true", help="explicitly replace existing output artifacts")
     args = parser.parse_args()
+    try:
+        validate_distinct_output_paths(
+            {"input": args.input},
+            {"output-cases": args.output_cases, "output-summary": args.output_summary},
+            overwrite=args.overwrite,
+        )
+    except (ValueError, FileExistsError) as exc:
+        parser.error(str(exc))
     if args.k < 1:
         parser.error("k must be at least 1")
     dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -331,7 +477,7 @@ def main():
         }
     Path(args.output_cases).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output_summary).parent.mkdir(parents=True, exist_ok=True)
-    write_private_text(args.output_cases, "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases))
+    write_private_text(args.output_cases, "".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases), overwrite=args.overwrite)
     summary = {
         "build": build_summary,
         "retrieval_jaccard": jaccard,
@@ -349,7 +495,7 @@ def main():
         "bm25_failure_analysis": build_failure_analysis(cases, bm25),
         "warning": "Turn-level evidence retrieval only. Labels are benchmark has_answer flags; this is not answer generation or semantic correctness. Metrics are averaged over eligible answerable questions.",
     }
-    write_private_json(args.output_summary, summary)
+    write_private_json(args.output_summary, summary, overwrite=args.overwrite)
     print(json.dumps({"build": build_summary, "retrieval_jaccard": jaccard["metrics"],
                       "retrieval_bm25": bm25["metrics"],
                       "retrieval_rrf_bm25_jaccard": rrf["metrics"],

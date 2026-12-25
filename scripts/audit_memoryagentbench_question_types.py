@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import write_private_json
+from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
 PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
 
@@ -26,8 +26,12 @@ def sha256_file(path):
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
+    with Path(path).open("rb") as handle:
+        for line_number, raw_line in enumerate(handle, start=1):
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid UTF-8") from exc
             if not line.strip():
                 continue
             try:
@@ -113,11 +117,23 @@ def main():
     parser.add_argument("--prepared", required=True)
     parser.add_argument("--manifest", help="defaults to <prepared>.manifest.json")
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing audit report",
+    )
     args = parser.parse_args()
     prepared = Path(args.prepared)
     manifest = Path(args.manifest) if args.manifest else Path(str(prepared) + ".manifest.json")
+    try:
+        validate_distinct_output_paths(
+            {"prepared": prepared, "manifest": manifest},
+            {"report": args.output},
+            overwrite=args.overwrite,
+        )
+    except (FileExistsError, ValueError) as exc:
+        parser.error(str(exc))
     report = load_and_audit(prepared, manifest)
-    write_private_json(args.output, report)
+    write_private_json(args.output, report, overwrite=args.overwrite)
     print(json.dumps({
         "output": str(args.output),
         "total_questions": report["total_questions"],

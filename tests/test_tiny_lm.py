@@ -8,8 +8,128 @@ except ImportError:
     TORCH_AVAILABLE = False
 
 
+class TinyLMCheckpointSecurityTests(unittest.TestCase):
+    def test_tiny_lm_scripts_never_enable_unrestricted_checkpoint_loading(self):
+        from pathlib import Path
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        tiny_lm_scripts = (
+            "chat_tiny_lm.py",
+            "evaluate_tiny_lm.py",
+            "evaluate_tiny_lm_joint_span_penalties.py",
+            "evaluate_tiny_lm_memory_qa.py",
+            "train_tiny_lm_boundary_span.py",
+            "train_tiny_lm_joint_span.py",
+            "train_tiny_lm_sft.py",
+            "train_tiny_lm_span_copy.py",
+        )
+        for name in tiny_lm_scripts:
+            source = (scripts / name).read_text(encoding="utf-8")
+            with self.subTest(script=name):
+                self.assertNotIn("weights_only=False", source)
+                self.assertIn("load_checkpoint(", source)
+
+
 @unittest.skipUnless(TORCH_AVAILABLE, "optional PyTorch dependency is not installed")
 class TinyLanguageModelTests(unittest.TestCase):
+    def test_checkpoint_tokenizer_metadata_must_be_explicit_or_opted_into_legacy(self):
+        from src.ltm.tiny_lm import ByteTokenizer, tokenizer_from_checkpoint
+
+        self.assertIsInstance(
+            tokenizer_from_checkpoint({"tokenizer": "utf8-byte-v1"}),
+            ByteTokenizer,
+        )
+        with self.assertRaisesRegex(ValueError, "missing tokenizer metadata"):
+            tokenizer_from_checkpoint({"config": {}, "state_dict": {}})
+        self.assertIsInstance(
+            tokenizer_from_checkpoint(
+                {"config": {"vocab_size": 256}, "state_dict": {}}, allow_legacy_missing=True
+            ),
+            ByteTokenizer,
+        )
+        with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
+            tokenizer_from_checkpoint({"tokenizer": {"type": "unknown"}})
+
+    def test_byte_only_span_pipeline_rejects_bpe_and_missing_tokenizer_metadata(self):
+        from src.ltm.tiny_lm import ByteTokenizer, byte_tokenizer_from_checkpoint
+
+        self.assertIsInstance(
+            byte_tokenizer_from_checkpoint({"tokenizer": "utf8-byte-v1"}),
+            ByteTokenizer,
+        )
+        with self.assertRaisesRegex(ValueError, "byte-BPE checkpoints"):
+            byte_tokenizer_from_checkpoint({
+                "tokenizer": {
+                    "type": "byte-bpe-v1",
+                    "vocab_size": 256,
+                    "merges": [],
+                }
+            })
+        with self.assertRaisesRegex(ValueError, "missing tokenizer metadata"):
+            byte_tokenizer_from_checkpoint({"config": {}, "state_dict": {}})
+
+    def test_tokenizer_metadata_must_match_checkpoint_model_vocabulary(self):
+        from src.ltm.tiny_lm import tokenizer_from_checkpoint
+
+        with self.assertRaisesRegex(ValueError, "does not match tokenizer metadata"):
+            tokenizer_from_checkpoint({
+                "config": {"vocab_size": 257},
+                "tokenizer": {
+                    "type": "byte-bpe-v1",
+                    "vocab_size": 256,
+                    "merges": [],
+                },
+            })
+        with self.assertRaisesRegex(ValueError, "at least 256"):
+            tokenizer_from_checkpoint({
+                "model": {"config": {"vocab_size": 255}},
+                "tokenizer": "utf8-byte-v1",
+            })
+
+    def test_tiny_lm_checkpoint_loads_with_weights_only_mode(self):
+        import tempfile
+        import torch
+        from pathlib import Path
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig, load_checkpoint
+
+        model = TinyLanguageModel(TinyLMConfig(
+            vocab_size=256, block_size=16, d_model=16,
+            n_heads=4, n_layers=1, dropout=0.0, copy_enabled=True,
+        ))
+        payload = {
+            **model.checkpoint(),
+            "step": 7,
+            "best_val_loss": 1.25,
+            "tokenizer": {
+                "type": "byte-bpe-v1",
+                "vocab_size": 256,
+                "merges": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "safe.pt"
+            torch.save(payload, path)
+            restored = load_checkpoint(path)
+        self.assertEqual(restored["step"], 7)
+        self.assertEqual(restored["tokenizer"]["type"], "byte-bpe-v1")
+        rebuilt = TinyLanguageModel.from_checkpoint(restored)
+        self.assertEqual(rebuilt.config, model.config)
+
+    def test_tiny_lm_checkpoint_loader_does_not_fallback_to_pickle(self):
+        import tempfile
+        import torch
+        from pathlib import Path
+        from unittest.mock import patch
+        from src.ltm.tiny_lm import load_checkpoint
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unsafe.pt"
+            path.write_bytes(b"not a checkpoint")
+            with patch("src.ltm.tiny_lm.torch.load", side_effect=RuntimeError("unsafe global")) as load:
+                with self.assertRaisesRegex(RuntimeError, "unsafe global"):
+                    load_checkpoint(path)
+            self.assertEqual(load.call_count, 1)
+            self.assertTrue(load.call_args.kwargs["weights_only"])
+
     def test_byte_bpe_tokenizer_round_trip_and_compression(self):
         from src.ltm.bpe_tokenizer import ByteBPETokenizer
         sample = "memory memory memory stores persistent facts. café 🧠"
@@ -45,6 +165,30 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIn(memory, tokenizer.decode(inputs))
         self.assertTrue(any(label >= 0 for label in labels))
 
+    def test_explicit_validation_corpus_must_be_distinct_from_training(self):
+        import tempfile
+        from pathlib import Path
+        from scripts.train_tiny_lm import validate_explicit_validation_source
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            training = root / "train.txt"
+            validation = root / "validation.txt"
+            training.write_text("same corpus", encoding="utf-8")
+            validation.write_text("same corpus", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "byte-identical"):
+                validate_explicit_validation_source(
+                    training, validation, b"same corpus", b"same corpus"
+                )
+            with self.assertRaisesRegex(ValueError, "different files"):
+                validate_explicit_validation_source(
+                    training, training, b"train", b"validation"
+                )
+            validation.write_text("independent holdout", encoding="utf-8")
+            validate_explicit_validation_source(
+                training, validation, b"training", b"independent holdout"
+            )
+
     def test_byte_tokenizer_round_trip(self):
         from src.ltm.tiny_lm import ByteTokenizer
         sample = "Memory works: café 🧠"
@@ -67,6 +211,52 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertLessEqual(len(ByteTokenizer.encode(prompt)), 128)
         self.assertIn(question, prompt)
         self.assertNotIn("M:", prompt)
+
+    def test_generation_rejects_invalid_sampling_controls(self):
+        import math
+        import torch
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
+
+        model = TinyLanguageModel(TinyLMConfig(
+            block_size=16, d_model=16, n_heads=4, n_layers=1, dropout=0.0,
+        ))
+        prompt = torch.tensor([[1, 2, 3]])
+        for value in (-1, 1.5, True, "2"):
+            with self.subTest(max_new_tokens=value):
+                with self.assertRaisesRegex(ValueError, "max_new_tokens"):
+                    model.generate(prompt, max_new_tokens=value)
+        for value in (0, -0.1, math.nan, math.inf, True, "0.8"):
+            with self.subTest(temperature=value):
+                with self.assertRaisesRegex(ValueError, "temperature"):
+                    model.generate(prompt, temperature=value)
+        for value in (-1, 1.5, True, "4"):
+            with self.subTest(top_k=value):
+                with self.assertRaisesRegex(ValueError, "top_k"):
+                    model.generate(prompt, top_k=value)
+
+    def test_generation_rejects_invalid_input_tensors_and_stop_sequences(self):
+        import torch
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
+
+        model = TinyLanguageModel(TinyLMConfig(
+            block_size=16, d_model=16, n_heads=4, n_layers=1, dropout=0.0,
+        ))
+        invalid_inputs = (
+            torch.tensor([1, 2, 3]),
+            torch.empty((1, 0), dtype=torch.long),
+            torch.empty((0, 3), dtype=torch.long),
+            torch.tensor([[1.0, 2.0]]),
+            [[1, 2]],
+        )
+        for value in invalid_inputs:
+            with self.subTest(input_ids=repr(value)):
+                with self.assertRaisesRegex(ValueError, "input_ids"):
+                    model.generate(value, max_new_tokens=1)
+        for value in ([-1], [256], [True], "12", torch.tensor([1, 2])):
+            with self.subTest(stop_sequence_ids=repr(value)):
+                with self.assertRaisesRegex(ValueError, "stop_sequence_ids"):
+                    model.generate(torch.tensor([[1, 2]]), max_new_tokens=1,
+                                   stop_sequence_ids=value)
 
     def test_transformer_forward_loss_and_generation(self):
         import torch
@@ -106,6 +296,47 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIsNotNone(model.copy_gate.weight.grad)
         self.assertGreater(float(model.copy_query.weight.grad.abs().sum()), 0.0)
 
+    def test_tiny_lm_config_rejects_invalid_dimensions_and_dropout(self):
+        from src.ltm.tiny_lm import TinyLMConfig
+
+        invalid = [
+            ({"n_heads": 0}, "n_heads must be a positive integer"),
+            ({"d_model": 15, "n_heads": 4}, "d_model must be divisible by n_heads"),
+            ({"vocab_size": 255}, "vocab_size must be at least 256"),
+            ({"block_size": True}, "block_size must be a positive integer"),
+            ({"dropout": float("nan")}, "dropout must be finite"),
+            ({"dropout": 1.1}, "dropout must be finite"),
+            ({"copy_enabled": 1}, "copy_enabled must be a boolean"),
+        ]
+        for overrides, message in invalid:
+            with self.subTest(overrides=overrides):
+                with self.assertRaisesRegex(ValueError, message):
+                    TinyLMConfig(**overrides)
+
+    def test_tiny_lm_checkpoint_format_version_and_legacy_compatibility(self):
+        from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
+
+        model = TinyLanguageModel(TinyLMConfig(
+            vocab_size=256, block_size=16, d_model=16,
+            n_heads=4, n_layers=1, dropout=0.0,
+        ))
+        checkpoint = model.checkpoint()
+        self.assertEqual(checkpoint["format_version"], 1)
+        self.assertEqual(TinyLanguageModel.from_checkpoint(checkpoint).config, model.config)
+
+        legacy_checkpoint = dict(checkpoint)
+        legacy_checkpoint.pop("format_version")
+        self.assertEqual(
+            TinyLanguageModel.from_checkpoint(legacy_checkpoint).config,
+            model.config,
+        )
+        unsupported = dict(checkpoint, format_version=2)
+        with self.assertRaisesRegex(ValueError, "unsupported TinyLM checkpoint format"):
+            TinyLanguageModel.from_checkpoint(unsupported)
+        malformed = dict(checkpoint, state_dict=[])
+        with self.assertRaisesRegex(ValueError, "state_dict must be an object"):
+            TinyLanguageModel.from_checkpoint(malformed)
+
     def test_copy_head_is_opt_in_and_checkpoint_config_round_trips(self):
         from src.ltm.tiny_lm import TinyLanguageModel, TinyLMConfig
         baseline = TinyLanguageModel(TinyLMConfig(
@@ -142,7 +373,45 @@ class TinyLanguageModelTests(unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
+class TinyLMEvaluationPreflightTests(unittest.TestCase):
+    def test_invalid_cases_fail_before_checkpoint_or_database_initialization(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from scripts import evaluate_tiny_lm_memory_qa as evaluation
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = root / "cases.jsonl"
+            cases.write_text('{"question": "", "expected_answer": "x"}\n', encoding="utf-8")
+            argv = [
+                "evaluate_tiny_lm_memory_qa.py", "--checkpoint", str(root / "model.pt"),
+                "--cases", str(cases), "--database", str(root / "memory.sqlite3"),
+                "--output", str(root / "report.json"),
+            ]
+            with patch.object(sys, "argv", argv), \
+                 patch.object(evaluation, "load_checkpoint", side_effect=AssertionError("checkpoint loaded")), \
+                 patch.object(evaluation, "MemoryStore", side_effect=AssertionError("database initialized")):
+                with self.assertRaisesRegex(ValueError, "question must be a non-empty string"):
+                    evaluation.main()
+            self.assertFalse((root / "memory.sqlite3").exists())
+            self.assertFalse((root / "report.json").exists())
+
+
+@unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
 class TinyLMSupervisedTuningTests(unittest.TestCase):
+    def test_sft_loader_rejects_non_object_jsonl_rows(self):
+        import tempfile
+        from pathlib import Path
+        from scripts.train_tiny_lm_sft import load_examples
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.jsonl"
+            path.write_text('"scalar"\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "line 1: expected a JSON object"):
+                load_examples(path)
+
     def test_prompt_labels_are_masked_and_answer_labels_remain(self):
         from scripts.train_tiny_lm_sft import encode_example
         prompt = "Q:"
@@ -482,6 +751,34 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
                 path.write_text(json.dumps(case) + "\n", encoding="utf-8")
                 with self.subTest(case=case):
                     with self.assertRaises(ValueError):
+                        load_cases(path)
+
+
+    def test_answer_aliases_must_have_nonempty_normalized_tokens(self):
+        from scripts.evaluate_tiny_lm_memory_qa import accepted_answer_references
+        for case in (
+            {"expected_answer": "!!!"},
+            {"expected_answer": "42", "accepted_answers": ["42", "!!!"]},
+        ):
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, "alphanumeric tokens"):
+                    accepted_answer_references(case)
+
+    def test_case_and_cluster_ids_must_be_trimmed(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from scripts.evaluate_tiny_lm_memory_qa import load_cases
+        invalid = (
+            {"question": "Q", "expected_answer": "A", "id": " case-1"},
+            {"question": "Q", "expected_answer": "A", "fact_cluster_id": "cluster-1 "},
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cases.jsonl"
+            for case in invalid:
+                path.write_text(json.dumps(case) + "\n", encoding="utf-8")
+                with self.subTest(case=case):
+                    with self.assertRaisesRegex(ValueError, "non-empty string"):
                         load_cases(path)
 
 

@@ -4,9 +4,68 @@ import math
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+from .secure_io import fsync_directory
+
+
+def _validate_user_id(user_id):
+    """Require an explicit, non-blank user partition key."""
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("user_id must be a non-empty string")
+    return user_id
+
+
+def _validate_positive_id(value, field):
+    """Accept only positive integer identifiers; never coerce bools, floats, or strings."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field} must be a positive integer")
+    return value
+
+
+def _validate_embedding(value, field="embedding"):
+    """Require a finite, non-empty one-dimensional numeric vector."""
+    if not isinstance(value, (list, tuple)) or not value:
+        raise ValueError(f"{field} must be a non-empty list of finite numbers")
+    normalized = []
+    for index, component in enumerate(value):
+        if isinstance(component, bool) or not isinstance(component, (int, float)):
+            raise ValueError(f"{field}[{index}] must be a finite number")
+        try:
+            converted = float(component)
+        except (OverflowError, ValueError):
+            raise ValueError(f"{field}[{index}] must be a finite number") from None
+        if not math.isfinite(converted):
+            raise ValueError(f"{field}[{index}] must be a finite number")
+        normalized.append(converted)
+    return normalized
+
+
+def _validate_supersession_interval(previous_valid_from, replacement_valid_from):
+    """Prevent a replacement from closing its predecessor before it began."""
+    if previous_valid_from is None:
+        return
+    previous_start = _parse_aware_timestamp(previous_valid_from, "stored valid_from")
+    replacement_start = _parse_aware_timestamp(replacement_valid_from, "valid_from")
+    if replacement_start <= previous_start:
+        raise ValueError(
+            "A superseding memory must start after the memory it supersedes"
+        )
+
+
+def _validate_unit_interval(value, field):
+    """Validate finite numeric confidence/importance values in the closed unit interval."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not 0.0 <= value <= 1.0
+    ):
+        raise ValueError(f"{field} must be a finite number between 0 and 1")
+    return float(value)
 
 
 class _ClosingConnection(sqlite3.Connection):
@@ -19,42 +78,342 @@ class _ClosingConnection(sqlite3.Connection):
             self.close()
 
 
+
+
+def _prepare_private_database_path(path):
+    """Create or tighten a SQLite file before opening it on POSIX systems.
+
+    The containing directory remains the operator's responsibility when it
+    already exists; newly created final parent directories are owner-only.
+    """
+    if os.name != "posix" or str(path) == ":memory:":
+        return
+    database = Path(path)
+    database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(
+            database,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY | nofollow,
+            0o600,
+        )
+    except FileExistsError:
+        descriptor = os.open(database, os.O_RDONLY | nofollow)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("SQLite database path must be a regular file")
+            if metadata.st_uid != os.getuid():
+                raise PermissionError("SQLite database must be owned by the current user")
+            if metadata.st_nlink != 1:
+                raise ValueError("SQLite database must not have multiple hard links")
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
+    else:
+        os.close(descriptor)
+
 def _sqlite_connect(path):
     return sqlite3.connect(path, factory=_ClosingConnection)
 
 def now():
     return datetime.now(timezone.utc).isoformat()
 
+
+def _parse_aware_timestamp(value, field_name):
+    """Parse an ISO-8601 timestamp and reject timezone-naive values."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a non-empty timezone-aware ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be a valid ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field_name} must include a timezone offset")
+    return parsed.astimezone(timezone.utc)
+
+
 class MemoryStore:
     def __init__(self, path):
         self.path = path
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        _prepare_private_database_path(path)
         with self.connect() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS turns (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
                 text TEXT NOT NULL, created_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_turns_user_id_id
+                ON turns(user_id, id);
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
                 content TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'fact',
                 importance REAL NOT NULL DEFAULT 0.5, confidence REAL NOT NULL DEFAULT 0.7,
-                embedding TEXT, source_turn_id INTEGER, status TEXT NOT NULL DEFAULT 'active',
+                embedding TEXT, embedding_model TEXT, source_turn_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'active',
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS idx_mem_user_status ON memories(user_id,status);
+            CREATE TABLE IF NOT EXISTS memory_sources (
+                memory_id INTEGER NOT NULL,
+                user_id TEXT NOT NULL,
+                source_turn_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(memory_id, source_turn_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_memory_sources_user_turn
+                ON memory_sources(user_id, source_turn_id);
             """)
+            # Serialize additive schema migrations across concurrent processes.
+            # The lock makes the column check + ALTER TABLE sequence atomic.
+            db.execute("BEGIN IMMEDIATE")
             # Additive migrations preserve databases created by Phase 1.
+            # Backfill the many-to-many provenance table from the legacy
+            # source_turn_id column. INSERT OR IGNORE makes startup idempotent.
+            db.execute("""INSERT OR IGNORE INTO memory_sources
+                (memory_id, user_id, source_turn_id, created_at)
+                SELECT id, user_id, source_turn_id, created_at
+                FROM memories WHERE source_turn_id IS NOT NULL""")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)")}
             for name, declaration in (
+                ("embedding_model", "TEXT"),
                 ("valid_from", "TEXT"),
                 ("valid_until", "TEXT"),
                 ("supersedes_id", "INTEGER"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE memories ADD COLUMN {name} {declaration}")
-        # SQLite database files contain personal memory and conversation data.
-        # Tighten existing and newly-created database permissions on POSIX.
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
+            db.execute("COMMIT")
+            # Triggers enforce same-user provenance and supersession links even
+            # for direct SQL writers that bypass MemoryStore's API checks.
+            db.executescript("""
+            CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_insert
+            BEFORE INSERT ON memories
+            WHEN
+                (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
+                OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
+                OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+                OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
+                    AND (
+                        julianday(NEW.valid_from) > julianday(NEW.valid_until)
+                        OR NEW.valid_from = NEW.valid_until
+                    ))
+                OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM memories AS previous
+                    WHERE previous.id=NEW.supersedes_id
+                      AND previous.user_id=NEW.user_id
+                      AND previous.valid_from IS NOT NULL
+                      AND NEW.valid_from IS NOT NULL
+                      AND (
+                          julianday(NEW.valid_from) < julianday(previous.valid_from)
+                          OR NEW.valid_from = previous.valid_from
+                      )
+                ))
+            BEGIN
+                SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_status_insert
+            BEFORE INSERT ON memories
+            WHEN NEW.status NOT IN ('active', 'superseded')
+            BEGIN
+                SELECT RAISE(ABORT, 'memory status must be active or superseded');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_status_update
+            BEFORE UPDATE OF status ON memories
+            WHEN NEW.status NOT IN ('active', 'superseded')
+            BEGIN
+                SELECT RAISE(ABORT, 'memory status must be active or superseded');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_relations_insert
+            BEFORE INSERT ON memories
+            WHEN
+                (NEW.source_turn_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                ))
+                OR
+                (NEW.supersedes_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.supersedes_id AND user_id=NEW.user_id
+                ))
+            BEGIN
+                SELECT RAISE(ABORT, 'memory provenance and supersession must remain user-scoped');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_relations_update
+            BEFORE UPDATE OF user_id, source_turn_id, supersedes_id ON memories
+            WHEN
+                (NEW.source_turn_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                ))
+                OR
+                (NEW.supersedes_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.supersedes_id AND user_id=NEW.user_id
+                ))
+                OR EXISTS (
+                    SELECT 1 FROM memory_sources AS ms
+                    JOIN turns AS t ON t.id=ms.source_turn_id
+                    WHERE ms.memory_id=OLD.id
+                      AND (ms.user_id<>NEW.user_id OR t.user_id<>NEW.user_id)
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'memory provenance and supersession must remain user-scoped');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_lineage_insert
+            BEFORE INSERT ON memories
+            WHEN NEW.supersedes_id IS NOT NULL AND (
+                NOT EXISTS (
+                    SELECT 1 FROM memories AS previous
+                    WHERE previous.id=NEW.supersedes_id
+                      AND previous.user_id=NEW.user_id
+                      AND previous.status='superseded'
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories AS existing_successor
+                    WHERE existing_successor.supersedes_id=NEW.supersedes_id
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'supersession lineage must remain linear');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_lineage_update
+            BEFORE UPDATE OF supersedes_id, user_id ON memories
+            WHEN NEW.supersedes_id IS NOT NULL AND (
+                NOT EXISTS (
+                    SELECT 1 FROM memories AS previous
+                    WHERE previous.id=NEW.supersedes_id
+                      AND previous.user_id=NEW.user_id
+                      AND previous.status='superseded'
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories AS existing_successor
+                    WHERE existing_successor.supersedes_id=NEW.supersedes_id
+                      AND existing_successor.id<>OLD.id
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'supersession lineage must remain linear');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memory_sources_validate_insert
+            BEFORE INSERT ON memory_sources
+            WHEN
+                NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.memory_id AND user_id=NEW.user_id
+                )
+                OR
+                NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'memory source links must reference same-user rows');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memory_sources_validate_update
+            BEFORE UPDATE OF memory_id, user_id, source_turn_id ON memory_sources
+            WHEN
+                NOT EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE id=NEW.memory_id AND user_id=NEW.user_id
+                )
+                OR
+                NOT EXISTS (
+                    SELECT 1 FROM turns
+                    WHERE id=NEW.source_turn_id AND user_id=NEW.user_id
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'memory source links must reference same-user rows');
+            END;
+            CREATE TRIGGER IF NOT EXISTS turns_prevent_provenance_orphans
+            BEFORE DELETE ON turns
+            WHEN
+                EXISTS (
+                    SELECT 1 FROM memory_sources
+                    WHERE source_turn_id=OLD.id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE source_turn_id=OLD.id
+                )
+            BEGIN
+                SELECT RAISE(ABORT, 'cannot delete a turn while memories reference it');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_prevent_provenance_orphans
+            BEFORE DELETE ON memories
+            WHEN EXISTS (
+                SELECT 1 FROM memory_sources WHERE memory_id=OLD.id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'cannot delete a memory while source links remain');
+            END;
+            """)
+            # Replace the temporal update trigger only when its definition is
+            # stale. Avoid rewriting the database on every open: durable
+            # extraction checkpoints hash the SQLite file, and concurrent
+            # initializers must serialize this migration.
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                trigger = db.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='trigger' "
+                    "AND name='memories_validate_temporal_update'"
+                ).fetchone()
+                if trigger is None or "temporal_trigger_version_2" not in trigger["sql"]:
+                    db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_update")
+                    db.execute("""CREATE TRIGGER memories_validate_temporal_update
+BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
+-- temporal_trigger_version_2
+WHEN
+    (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
+    OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
+    OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+    OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
+        AND (
+            julianday(NEW.valid_from) > julianday(NEW.valid_until)
+            OR NEW.valid_from = NEW.valid_until
+        ))
+    OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM memories AS previous
+        WHERE previous.id=NEW.supersedes_id
+          AND previous.user_id=NEW.user_id
+          AND previous.valid_from IS NOT NULL
+          AND NEW.valid_from IS NOT NULL
+          AND (
+              julianday(NEW.valid_from) < julianday(previous.valid_from)
+              OR NEW.valid_from = previous.valid_from
+          )
+    ))
+    OR EXISTS (
+        SELECT 1 FROM memories AS successor
+        WHERE successor.supersedes_id=OLD.id
+          AND successor.user_id=NEW.user_id
+          AND successor.valid_from IS NOT NULL
+          AND NEW.valid_from IS NOT NULL
+          AND (
+              julianday(NEW.valid_from) > julianday(successor.valid_from)
+              OR NEW.valid_from = successor.valid_from
+          )
+    )
+BEGIN
+    SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
+END;
+
+""")
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        # _prepare_private_database_path established owner-only permissions
+        # through a verified file descriptor before SQLite opened the path.
+        # Do not chmod by pathname here: a writable parent could have replaced
+        # the directory entry between initialization and this point.
 
     def connect(self):
         db = _sqlite_connect(self.path)
@@ -72,9 +431,10 @@ class MemoryStore:
             # appeared after the initial existence check.
             os.link(temporary_path, destination)
             os.unlink(temporary_path)
+        fsync_directory(destination.parent)
 
     @staticmethod
-    def _validate_database_snapshot(path):
+    def _validate_database_snapshot(path, require_current=True):
         with _sqlite_connect(path) as db:
             result = db.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":
@@ -94,8 +454,29 @@ class MemoryStore:
             }
             if not {"id", "user_id", "text", "created_at"}.issubset(turn_columns):
                 raise ValueError("Database snapshot has an unsupported turns schema")
-            if not {"id", "user_id", "content", "status", "created_at", "updated_at"}.issubset(memory_columns):
+            legacy_memory_columns = {
+                "id", "user_id", "content", "source_turn_id", "status",
+                "created_at", "updated_at"
+            }
+            if not legacy_memory_columns.issubset(memory_columns):
                 raise ValueError("Database snapshot has an unsupported memories schema")
+            if not require_current:
+                return
+            required_memory_columns = {
+                "id", "user_id", "content", "category", "importance",
+                "confidence", "embedding", "embedding_model", "source_turn_id", "status",
+                "created_at", "updated_at", "valid_from", "valid_until",
+                "supersedes_id",
+            }
+            if not required_memory_columns.issubset(memory_columns):
+                raise ValueError("Database snapshot has an unsupported memories schema")
+            if "memory_sources" not in tables:
+                raise ValueError("Database snapshot is missing required memory_sources table")
+            source_columns = {
+                row[1] for row in db.execute("PRAGMA table_info(memory_sources)")
+            }
+            if not {"memory_id", "user_id", "source_turn_id", "created_at"}.issubset(source_columns):
+                raise ValueError("Database snapshot has an unsupported memory_sources schema")
 
     @staticmethod
     def _temporary_database_path(destination):
@@ -110,11 +491,16 @@ class MemoryStore:
 
     def backup(self, destination, overwrite=False):
         """Create a consistent SQLite snapshot without overwriting by default."""
-        source = Path(self.path).resolve()
-        destination = Path(destination).resolve()
-        if source == destination:
+        source = Path(self.path).expanduser().resolve()
+        requested_destination = Path(destination).expanduser()
+        # Resolve the parent, not the final component: overwrite should replace
+        # a symlink itself rather than silently following it to another file.
+        destination = requested_destination.parent.resolve() / requested_destination.name
+        if source == destination or (
+            os.path.exists(destination) and os.path.samefile(source, destination)
+        ):
             raise ValueError("Backup destination must differ from the live database")
-        if destination.exists() and not overwrite:
+        if os.path.lexists(destination) and not overwrite:
             raise FileExistsError(destination)
         temporary = self._temporary_database_path(destination)
         try:
@@ -130,19 +516,28 @@ class MemoryStore:
     @classmethod
     def restore_from_backup(cls, source, destination, overwrite=False):
         """Restore a validated snapshot atomically; require explicit overwrite."""
-        source = Path(source).resolve()
-        destination = Path(destination).resolve()
-        if source == destination:
+        source = Path(source).expanduser().resolve()
+        requested_destination = Path(destination).expanduser()
+        # Preserve the final path component so atomic replace replaces a
+        # symlink itself, never the unrelated target it points to.
+        destination = requested_destination.parent.resolve() / requested_destination.name
+        if source == destination or (
+            os.path.exists(destination) and os.path.samefile(source, destination)
+        ):
             raise ValueError("Restore source and destination must differ")
         if not source.is_file():
             raise FileNotFoundError(source)
-        if destination.exists() and not overwrite:
+        if os.path.lexists(destination) and not overwrite:
             raise FileExistsError(destination)
-        cls._validate_database_snapshot(source)
+        # Validate the legacy-compatible base schema before copying, then
+        # apply additive migrations to the temporary restore before requiring
+        # the complete current application schema.
+        cls._validate_database_snapshot(source, require_current=False)
         temporary = cls._temporary_database_path(destination)
         try:
             with _sqlite_connect(source) as source_db, _sqlite_connect(temporary) as target_db:
                 source_db.backup(target_db)
+            cls(str(temporary))
             cls._validate_database_snapshot(temporary)
             cls._publish_database_snapshot(temporary, destination, overwrite)
         finally:
@@ -151,6 +546,9 @@ class MemoryStore:
         return str(destination)
 
     def add_turn(self, user_id, text):
+        user_id = _validate_user_id(user_id)
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("turn text must be a non-empty string")
         with self.connect() as db:
             cur = db.execute("INSERT INTO turns(user_id,text,created_at) VALUES(?,?,?)",
                              (user_id, text, now()))
@@ -158,63 +556,228 @@ class MemoryStore:
 
     def add_memory(self, user_id, content, category="fact", importance=0.5,
                    confidence=0.7, embedding=None, source_turn_id=None,
-                   valid_from=None, valid_until=None, supersedes_id=None):
+                   valid_from=None, valid_until=None, supersedes_id=None,
+                   embedding_model=None):
+        user_id = _validate_user_id(user_id)
+        if not isinstance(content, str):
+            raise ValueError("Memory content must be a string")
         content = content.strip()
         if not content:
             raise ValueError("Memory content cannot be empty")
+        importance = _validate_unit_interval(importance, "importance")
+        confidence = _validate_unit_interval(confidence, "confidence")
+        if source_turn_id is not None:
+            source_turn_id = _validate_positive_id(source_turn_id, "source_turn_id")
+        if supersedes_id is not None:
+            supersedes_id = _validate_positive_id(supersedes_id, "supersedes_id")
+        if embedding is not None:
+            embedding = _validate_embedding(embedding)
+            if embedding_model is None:
+                embedding_model = "legacy-unspecified"
+            if not isinstance(embedding_model, str) or not embedding_model.strip():
+                raise ValueError("embedding_model must be a non-empty string when an embedding is supplied")
+        elif embedding_model is not None:
+            raise ValueError("embedding_model cannot be set without an embedding")
         timestamp = now()
+        parsed_valid_from = (
+            _parse_aware_timestamp(valid_from, "valid_from")
+            if valid_from is not None else _parse_aware_timestamp(timestamp, "valid_from")
+        )
+        parsed_valid_until = (
+            _parse_aware_timestamp(valid_until, "valid_until")
+            if valid_until is not None else None
+        )
+        if parsed_valid_until is not None and parsed_valid_from >= parsed_valid_until:
+            raise ValueError("valid_from must be earlier than valid_until")
+        valid_from = parsed_valid_from.isoformat()
+        valid_until = parsed_valid_until.isoformat() if parsed_valid_until is not None else None
         with self.connect() as db:
             if source_turn_id is not None:
                 source = db.execute(
                     "SELECT id FROM turns WHERE user_id=? AND id=?",
-                    (user_id, int(source_turn_id)),
+                    (user_id, source_turn_id),
                 ).fetchone()
                 if source is None:
                     raise ValueError("The source turn does not exist for this user")
             if supersedes_id is not None:
                 old = db.execute(
-                    "SELECT id FROM memories WHERE id=? AND user_id=? AND status='active'",
-                    (int(supersedes_id), user_id)).fetchone()
+                    "SELECT id, valid_from FROM memories WHERE id=? AND user_id=? AND status='active'",
+                    (supersedes_id, user_id)).fetchone()
                 if old is None:
                     raise ValueError("The memory to supersede does not exist or is not active for this user")
+                _validate_supersession_interval(old["valid_from"], valid_from)
                 db.execute("UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
-                           (timestamp, timestamp, int(supersedes_id)))
+                           (valid_from, timestamp, supersedes_id))
             else:
                 old = db.execute("""SELECT id FROM memories WHERE user_id=? AND status='active'
                     AND lower(content)=lower(?)""", (user_id, content)).fetchone()
                 if old:
-                    db.execute("UPDATE memories SET updated_at=? WHERE id=?", (timestamp, old["id"]))
-                    return int(old["id"])
+                    memory_id = int(old["id"])
+                    if embedding is not None:
+                        db.execute(
+                            "UPDATE memories SET updated_at=?, embedding=?, embedding_model=? WHERE id=?",
+                            (timestamp, json.dumps(embedding), embedding_model, memory_id),
+                        )
+                    else:
+                        db.execute(
+                            "UPDATE memories SET updated_at=? WHERE id=?",
+                            (timestamp, memory_id),
+                        )
+                    if source_turn_id is not None:
+                        db.execute("""INSERT OR IGNORE INTO memory_sources
+                            (memory_id, user_id, source_turn_id, created_at)
+                            VALUES(?,?,?,?)""",
+                            (memory_id, user_id, source_turn_id, timestamp))
+                        # Keep the legacy single-source column populated for
+                        # older consumers; memory_sources is authoritative.
+                        db.execute("UPDATE memories SET source_turn_id=? WHERE id=? AND source_turn_id IS NULL",
+                                   (source_turn_id, memory_id))
+                    return memory_id
             cur = db.execute("""INSERT INTO memories
-                (user_id,content,category,importance,confidence,embedding,source_turn_id,
-                 status,created_at,updated_at,valid_from,valid_until,supersedes_id)
-                VALUES(?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
+                (user_id,content,category,importance,confidence,embedding,embedding_model,
+                 source_turn_id,status,created_at,updated_at,valid_from,valid_until,supersedes_id)
+                VALUES(?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
                 (user_id, content, category, float(importance), float(confidence),
-                 json.dumps(embedding) if embedding else None, source_turn_id,
-                 timestamp, timestamp, valid_from or timestamp, valid_until, supersedes_id))
-            return int(cur.lastrowid)
+                 json.dumps(embedding) if embedding is not None else None, embedding_model,
+                 source_turn_id, timestamp, timestamp, valid_from or timestamp,
+                 valid_until, supersedes_id))
+            memory_id = int(cur.lastrowid)
+            if source_turn_id is not None:
+                db.execute("""INSERT OR IGNORE INTO memory_sources
+                    (memory_id, user_id, source_turn_id, created_at)
+                    VALUES(?,?,?,?)""",
+                    (memory_id, user_id, source_turn_id, timestamp))
+            return memory_id
 
     def add_memories_batch(self, user_id, records):
-        """Insert benchmark/session records in one transaction; return their IDs."""
+        """Atomically insert or update a batch of memories and their provenance."""
+        user_id = _validate_user_id(user_id)
         timestamp = now()
         ids = []
         with self.connect() as db:
             for record in records:
-                content = str(record.get("content", "")).strip()
+                if not isinstance(record, dict):
+                    raise ValueError("Each memory batch record must be an object")
+                raw_content = record.get("content", "")
+                if not isinstance(raw_content, str):
+                    raise ValueError("Memory batch content must be a string")
+                content = raw_content.strip()
                 if not content:
                     continue
-                cur = db.execute("""INSERT INTO memories
-                    (user_id,content,category,importance,confidence,embedding,source_turn_id,
-                     status,created_at,updated_at,valid_from,valid_until,supersedes_id)
-                    VALUES(?,?,?, ?,?,?,NULL,'active',?,?,?,NULL,NULL)""",
-                    (user_id, content, str(record.get("category", "session")),
-                     float(record.get("importance", 0.5)),
-                     float(record.get("confidence", 1.0)), None,
-                     timestamp, timestamp, record.get("valid_from")))
-                ids.append(int(cur.lastrowid))
+                importance = _validate_unit_interval(
+                    record.get("importance", 0.5), "importance"
+                )
+                confidence = _validate_unit_interval(
+                    record.get("confidence", 1.0), "confidence"
+                )
+                embedding = record.get("embedding")
+                embedding_model = record.get("embedding_model")
+                if embedding is not None:
+                    embedding = _validate_embedding(embedding)
+                    if embedding_model is None:
+                        embedding_model = "legacy-unspecified"
+                    if not isinstance(embedding_model, str) or not embedding_model.strip():
+                        raise ValueError("embedding_model must be a non-empty string")
+                elif embedding_model is not None:
+                    raise ValueError("embedding_model cannot be set without an embedding")
+                source_turn_id = record.get("source_turn_id")
+                if source_turn_id is not None:
+                    source_turn_id = _validate_positive_id(source_turn_id, "source_turn_id")
+                    source = db.execute(
+                        "SELECT id FROM turns WHERE id=? AND user_id=?",
+                        (source_turn_id, user_id),
+                    ).fetchone()
+                    if source is None:
+                        raise ValueError("The source turn does not exist for this user")
+                supersedes_id = record.get("supersedes_id")
+                if supersedes_id is not None:
+                    supersedes_id = _validate_positive_id(supersedes_id, "supersedes_id")
+                record_valid_from = record.get("valid_from")
+                record_valid_until = record.get("valid_until")
+                parsed_from = (
+                    _parse_aware_timestamp(record_valid_from, "valid_from")
+                    if record_valid_from is not None else None
+                )
+                parsed_until = (
+                    _parse_aware_timestamp(record_valid_until, "valid_until")
+                    if record_valid_until is not None else None
+                )
+                if parsed_from is not None and parsed_until is not None and parsed_from >= parsed_until:
+                    raise ValueError("valid_from must be earlier than valid_until")
+                record_valid_from = parsed_from.isoformat() if parsed_from else None
+                record_valid_until = parsed_until.isoformat() if parsed_until else None
+                if supersedes_id is not None:
+                    old = db.execute(
+                        "SELECT id, valid_from FROM memories WHERE id=? AND user_id=? AND status='active'",
+                        (supersedes_id, user_id),
+                    ).fetchone()
+                    if old is None:
+                        raise ValueError(
+                            "The memory to supersede does not exist or is not active for this user"
+                        )
+                    replacement_start = record_valid_from or timestamp
+                    _validate_supersession_interval(old["valid_from"], replacement_start)
+                    db.execute(
+                        "UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
+                        (replacement_start, timestamp, supersedes_id),
+                    )
+                else:
+                    old = db.execute(
+                        """SELECT id FROM memories WHERE user_id=? AND status='active'
+                        AND lower(content)=lower(?)""",
+                        (user_id, content),
+                    ).fetchone()
+                    if old:
+                        memory_id = int(old["id"])
+                        if embedding is not None:
+                            db.execute(
+                                "UPDATE memories SET updated_at=?, embedding=?, embedding_model=? WHERE id=?",
+                                (timestamp, json.dumps(embedding), embedding_model, memory_id),
+                            )
+                        else:
+                            db.execute(
+                                "UPDATE memories SET updated_at=? WHERE id=?",
+                                (timestamp, memory_id),
+                            )
+                        if source_turn_id is not None:
+                            db.execute(
+                                """INSERT OR IGNORE INTO memory_sources
+                                (memory_id, user_id, source_turn_id, created_at)
+                                VALUES(?,?,?,?)""",
+                                (memory_id, user_id, source_turn_id, timestamp),
+                            )
+                            db.execute(
+                                "UPDATE memories SET source_turn_id=? WHERE id=? AND source_turn_id IS NULL",
+                                (source_turn_id, memory_id),
+                            )
+                        ids.append(memory_id)
+                        continue
+                cur = db.execute(
+                    """INSERT INTO memories
+                    (user_id,content,category,importance,confidence,embedding,embedding_model,
+                     source_turn_id,status,created_at,updated_at,valid_from,valid_until,supersedes_id)
+                    VALUES(?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
+                    (
+                        user_id, content, str(record.get("category", "session")),
+                        importance, confidence,
+                        json.dumps(embedding) if embedding is not None else None,
+                        embedding_model, source_turn_id, timestamp, timestamp,
+                        record_valid_from, record_valid_until, supersedes_id,
+                    ),
+                )
+                memory_id = int(cur.lastrowid)
+                if source_turn_id is not None:
+                    db.execute(
+                        """INSERT OR IGNORE INTO memory_sources
+                        (memory_id, user_id, source_turn_id, created_at)
+                        VALUES(?,?,?,?)""",
+                        (memory_id, user_id, source_turn_id, timestamp),
+                    )
+                ids.append(memory_id)
         return ids
 
     def active_memories(self, user_id):
+        user_id = _validate_user_id(user_id)
         with self.connect() as db:
             rows = db.execute("SELECT * FROM memories WHERE user_id=? AND status='active' ORDER BY updated_at DESC",
                               (user_id,)).fetchall()
@@ -222,6 +785,7 @@ class MemoryStore:
 
     def all_memories(self, user_id):
         """Return active and superseded memory versions for explicit history queries."""
+        user_id = _validate_user_id(user_id)
         with self.connect() as db:
             rows = db.execute(
                 "SELECT * FROM memories WHERE user_id=? ORDER BY created_at, id",
@@ -236,6 +800,8 @@ class MemoryStore:
         scoped to the requesting user. UNION (rather than UNION ALL) prevents
         accidental cycles from causing unbounded recursion.
         """
+        user_id = _validate_user_id(user_id)
+        memory_id = _validate_positive_id(memory_id, "memory_id")
         with self.connect() as db:
             rows = db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
                     SELECT id, supersedes_id FROM memories WHERE user_id=? AND id=?
@@ -259,21 +825,29 @@ class MemoryStore:
         Raw source turns are intentionally retained; use delete_turn for source
         erasure and removal of the entire connected memory lineage.
         """
+        user_id = _validate_user_id(user_id)
+        memory_id = _validate_positive_id(memory_id, "memory_id")
         with self.connect() as db:
             target = db.execute(
                 "SELECT id, supersedes_id FROM memories WHERE user_id=? AND id=?",
-                (user_id, int(memory_id)),
+                (user_id, memory_id),
             ).fetchone()
             if target is None:
                 return False
             db.execute(
-                "UPDATE memories SET supersedes_id=?, updated_at=? "
-                "WHERE user_id=? AND supersedes_id=?",
-                (target["supersedes_id"], now(), user_id, int(memory_id)),
+                "DELETE FROM memory_sources WHERE user_id=? AND memory_id=?",
+                (user_id, memory_id),
             )
+            # Delete the intermediate node before re-parenting its children;
+            # the lineage trigger then sees no stale successor on the ancestor.
             db.execute(
                 "DELETE FROM memories WHERE user_id=? AND id=?",
-                (user_id, int(memory_id)),
+                (user_id, memory_id),
+            )
+            db.execute(
+                "UPDATE memories SET supersedes_id=?, updated_at=? "
+                "WHERE user_id=? AND supersedes_id=?",
+                (target["supersedes_id"], now(), user_id, memory_id),
             )
             return True
 
@@ -284,27 +858,70 @@ class MemoryStore:
         removes corrected descendants so the erased source cannot remain
         represented by later versions of the same fact.
         """
+        user_id = _validate_user_id(user_id)
+        turn_id = _validate_positive_id(turn_id, "turn_id")
         with self.connect() as db:
             turn = db.execute(
                 "SELECT id FROM turns WHERE user_id=? AND id=?",
-                (user_id, int(turn_id)),
+                (user_id, turn_id),
             ).fetchone()
             if turn is None:
                 return False
-            db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
-                    SELECT id, supersedes_id FROM memories
-                    WHERE user_id=? AND source_turn_id=?
-                    UNION
-                    SELECT m.id, m.supersedes_id FROM memories AS m
-                    JOIN lineage AS l
-                      ON m.supersedes_id=l.id OR l.supersedes_id=m.id
-                    WHERE m.user_id=?
-                )
-                DELETE FROM memories WHERE user_id=? AND id IN (
-                    SELECT id FROM lineage
-                )""", (user_id, int(turn_id), user_id, user_id))
+
+            # Remove only this source association first. A duplicate fact may
+            # still be supported by another turn and must remain available.
+            linked = db.execute("""SELECT id FROM memories
+                WHERE user_id=? AND source_turn_id=?
+                UNION
+                SELECT memory_id FROM memory_sources
+                WHERE user_id=? AND source_turn_id=?""",
+                (user_id, turn_id, user_id, turn_id)).fetchall()
+            db.execute("DELETE FROM memory_sources WHERE user_id=? AND source_turn_id=?",
+                       (user_id, turn_id))
+
+            orphaned = []
+            for linked_row in linked:
+                memory_id = int(linked_row["id"])
+                remaining = db.execute("""SELECT source_turn_id FROM memory_sources
+                    WHERE user_id=? AND memory_id=? ORDER BY source_turn_id""",
+                    (user_id, memory_id)).fetchall()
+                if remaining:
+                    db.execute("UPDATE memories SET source_turn_id=?, updated_at=? WHERE user_id=? AND id=?",
+                               (int(remaining[0]["source_turn_id"]), now(), user_id, memory_id))
+                else:
+                    # A memory with no remaining source cannot be retained as
+                    # a sourced fact. Preserve the existing privacy-first rule
+                    # by erasing its connected supersession lineage.
+                    orphaned.append(memory_id)
+
+            for memory_id in orphaned:
+                db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
+                        SELECT id, supersedes_id FROM memories
+                        WHERE user_id=? AND id=?
+                        UNION
+                        SELECT m.id, m.supersedes_id FROM memories AS m
+                        JOIN lineage AS l
+                          ON m.supersedes_id=l.id OR l.supersedes_id=m.id
+                        WHERE m.user_id=?
+                    )
+                    DELETE FROM memory_sources WHERE user_id=? AND memory_id IN (
+                        SELECT id FROM lineage
+                    )""", (user_id, memory_id, user_id, user_id))
+                db.execute("""WITH RECURSIVE lineage(id, supersedes_id) AS (
+                        SELECT id, supersedes_id FROM memories
+                        WHERE user_id=? AND id=?
+                        UNION
+                        SELECT m.id, m.supersedes_id FROM memories AS m
+                        JOIN lineage AS l
+                          ON m.supersedes_id=l.id OR l.supersedes_id=m.id
+                        WHERE m.user_id=?
+                    )
+                    DELETE FROM memories WHERE user_id=? AND id IN (
+                        SELECT id FROM lineage
+                    )""", (user_id, memory_id, user_id, user_id))
+
             db.execute("DELETE FROM turns WHERE user_id=? AND id=?",
-                       (user_id, int(turn_id)))
+                       (user_id, turn_id))
             return True
 
     def delete_user_data(self, user_id):
@@ -313,6 +930,7 @@ class MemoryStore:
         This affects only the live database. Backups, exported files, provider-side
         copies, and filesystem snapshots must be handled separately.
         """
+        user_id = _validate_user_id(user_id)
         with self.connect() as db:
             memory_count = db.execute(
                 "SELECT COUNT(*) FROM memories WHERE user_id=?", (user_id,)
@@ -320,11 +938,13 @@ class MemoryStore:
             turn_count = db.execute(
                 "SELECT COUNT(*) FROM turns WHERE user_id=?", (user_id,)
             ).fetchone()[0]
+            db.execute("DELETE FROM memory_sources WHERE user_id=?", (user_id,))
             db.execute("DELETE FROM memories WHERE user_id=?", (user_id,))
             db.execute("DELETE FROM turns WHERE user_id=?", (user_id,))
             return {"memories_deleted": int(memory_count), "turns_deleted": int(turn_count)}
 
     def search_turns(self, user_id, query, limit=5):
+        user_id = _validate_user_id(user_id)
         _validate_limit(limit)
         query_terms = set(_terms(query))
         with self.connect() as db:
@@ -340,16 +960,25 @@ class MemoryStore:
                 found.append(item)
         return sorted(found, key=lambda x: x["score"], reverse=True)[:limit]
 
-    def search(self, user_id, query, query_embedding=None, limit=5, as_of=None, mode="hybrid", include_superseded=False):
+    def search(self, user_id, query, query_embedding=None, limit=5, as_of=None,
+               mode="hybrid", include_superseded=False, query_embedding_model=None):
+        user_id = _validate_user_id(user_id)
         _validate_limit(limit)
         if mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
         if mode == "semantic" and query_embedding is None:
             raise ValueError("semantic retrieval requires a query embedding")
+        if query_embedding is not None:
+            query_embedding = _validate_embedding(query_embedding, "query_embedding")
+            if query_embedding_model is None:
+                query_embedding_model = "legacy-unspecified"
+            if not isinstance(query_embedding_model, str) or not query_embedding_model.strip():
+                raise ValueError("query_embedding_model must be a non-empty string")
         query_terms = set(_terms(query))
-        as_of = as_of or now()
+        explicit_as_of = as_of is not None
+        as_of = _parse_aware_timestamp(as_of if explicit_as_of else now(), "as_of")
         results = []
-        if include_superseded:
+        if include_superseded or explicit_as_of:
             with self.connect() as db:
                 rows = db.execute(
                     "SELECT * FROM memories WHERE user_id=? ORDER BY updated_at DESC",
@@ -359,22 +988,44 @@ class MemoryStore:
         else:
             candidates = self.active_memories(user_id)
         for row in candidates:
-            if row.get("valid_from") and row["valid_from"] > as_of:
+            row_valid_from = (
+                _parse_aware_timestamp(row["valid_from"], "stored valid_from")
+                if row.get("valid_from") else None
+            )
+            row_valid_until = (
+                _parse_aware_timestamp(row["valid_until"], "stored valid_until")
+                if row.get("valid_until") else None
+            )
+            if row_valid_from is not None and row_valid_from > as_of:
                 continue
-            if not include_superseded and row.get("valid_until") and row["valid_until"] <= as_of:
+            if (not include_superseded or explicit_as_of) and row_valid_until is not None and row_valid_until <= as_of:
                 continue
             terms = set(_terms(row["content"]))
             lexical = len(query_terms & terms) / max(1, len(query_terms | terms))
             semantic = 0.0
-            if query_embedding and row["embedding"]:
+            semantic_available = (
+                query_embedding is not None
+                and row["embedding"] is not None
+                and row.get("embedding_model") == query_embedding_model
+            )
+            if semantic_available:
                 try:
-                    semantic = cosine(query_embedding, json.loads(row["embedding"]))
+                    stored_vector = json.loads(row["embedding"])
+                    if len(stored_vector) != len(query_embedding):
+                        semantic_available = False
+                    else:
+                        semantic = cosine(query_embedding, stored_vector)
                 except (ValueError, TypeError):
-                    pass
+                    semantic_available = False
             if mode == "semantic":
-                score = semantic
+                score = semantic if semantic_available else 0.0
             elif mode == "hybrid":
-                score = 0.75 * semantic + 0.25 * lexical if query_embedding else lexical
+                # Do not penalize rows that lack a compatible stored vector:
+                # use their lexical score until a matching embedding is available.
+                score = (
+                    0.75 * semantic + 0.25 * lexical
+                    if semantic_available else lexical
+                )
             else:
                 score = lexical
             if score > 0:
@@ -418,9 +1069,22 @@ def _terms(text):
     return terms
 
 def cosine(a, b):
+    """Compute cosine similarity without overflow/underflow on finite vectors."""
     if len(a) != len(b) or not a:
         return 0.0
-    dot = sum(x*y for x, y in zip(a,b))
-    na = math.sqrt(sum(x*x for x in a))
-    nb = math.sqrt(sum(y*y for y in b))
-    return dot / (na*nb) if na and nb else 0.0
+    a = _validate_embedding(a, "left vector")
+    b = _validate_embedding(b, "right vector")
+    scale_a = max(abs(value) for value in a)
+    scale_b = max(abs(value) for value in b)
+    if scale_a == 0.0 or scale_b == 0.0:
+        return 0.0
+    scaled_a = [value / scale_a for value in a]
+    scaled_b = [value / scale_b for value in b]
+    norm_a = math.sqrt(math.fsum(value * value for value in scaled_a))
+    norm_b = math.sqrt(math.fsum(value * value for value in scaled_b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return math.fsum(
+        (left / norm_a) * (right / norm_b)
+        for left, right in zip(scaled_a, scaled_b)
+    )

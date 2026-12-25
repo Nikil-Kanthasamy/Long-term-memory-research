@@ -8,6 +8,8 @@ while retaining aggregate metrics and protocol metadata.
 """
 import argparse
 import json
+import math
+import re
 from pathlib import Path
 
 AGGREGATE_MEMORY_METRIC_KEYS = {
@@ -19,6 +21,47 @@ AGGREGATE_MEMORY_METRIC_KEYS = {
     "mean_perplexity",
     "total_scored_tokens",
 }
+
+SAFE_CONTAINER_KEYS = {
+    "metrics", "summary", "protocol", "bm25_parameter_sweep", "default",
+    "metrics_by_type", "aggregate", "counts_by_type", "condition_metrics",
+    "results_by_condition", "by_split", "by_source", "by_category",
+    "configuration", "config", "parameters", "retrieval", "evaluation",
+}
+SAFE_LABEL_KEYS = {
+    "no_memory", "memory_plus_review", "relevant_memory", "irrelevant_memory",
+    "single_hop", "multi_hop", "bm25", "lexical", "semantic", "hybrid",
+    "oracle", "ltm_lexical_store", "ltm_extracted_memory", "default",
+    "accurate_retrieval", "conflict_resolution", "eventqa",
+}
+SAFE_ENUM_METADATA = {
+    "benchmark": {"memoryagentbench", "locomo", "pragma", "longmemeval"},
+    "dataset": {"memoryagentbench", "locomo", "pragma", "longmemeval", "wikitext-2"},
+    "retrieval_unit": {"turn", "session", "memory", "chunk"},
+    "retrieval_mode": {"lexical", "semantic", "hybrid", "bm25", "dense"},
+    "condition": SAFE_LABEL_KEYS,
+    "method": SAFE_LABEL_KEYS,
+    "split": {"train", "validation", "valid", "test", "dev"},
+    "source": {"memoryagentbench", "locomo", "pragma", "longmemeval", "wikitext-2"},
+    "artifact_type": {"aggregate-only-redacted", "retrieval-report", "evaluation-report"},
+}
+SAFE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{7,64}$")
+SAFE_PROTOCOL_PATTERN = re.compile(r"^v?[0-9]+(?:[.][0-9]+){0,2}$")
+SAFE_BOOLEAN_KEYS = {"complete", "verified", "partial", "is_aggregate"}
+SAFE_NUMERIC_KEYS = {
+    "correct", "total", "exact_contains_accuracy", "mean_token_f1",
+    "mean_nll", "mean_perplexity", "total_scored_tokens", "k", "top_k",
+    "seed", "steps", "epochs", "batch_size", "questions_scored",
+    "contexts_scored", "unannotated_questions", "prepared_questions",
+    "annotated_questions",
+}
+METRIC_KEY_PATTERN = re.compile(
+    r"^(?:mean_|median_|std_|min_|max_|total_|count_|coverage_|"
+    r"precision(?:_at_\d+|_at_k)?|recall(?:_at_\d+|_at_k)?|"
+    r"f1(?:_at_\d+|_at_k)?|mrr|map|ndcg(?:_at_\d+|_at_k)?|"
+    r"hit_rate|exact_match(?:_accuracy)?|accuracy|perplexity|nll|score)$"
+)
+
 
 PRIVATE_KEYS = {
     "question", "questions", "question_id", "question_ids", "case_id", "case_ids",
@@ -39,24 +82,24 @@ PRIVATE_KEYS = {
 }
 
 
-def aggregate_only(value):
+def aggregate_only(value, key=None):
+    """Keep only allowlisted aggregate structures and scalar metadata."""
     if isinstance(value, dict):
         safe = {}
-        for key, item in value.items():
-            normalized_key = key.lower()
-            # "memory" is both a sensitive data-field name and the name of the
-            # relevant-memory evaluation condition. Preserve only its structured
-            # aggregate metric object, under an unambiguous condition label.
+        for raw_key, item in value.items():
+            if not isinstance(raw_key, str):
+                continue
+            normalized_key = raw_key.lower()
+            # The memory condition is safe only as a narrowly allowlisted set
+            # of numeric aggregate metrics; never recurse into arbitrary fields.
             if normalized_key == "memory" and isinstance(item, dict):
-                # Only retain known numeric evaluation fields. Never recurse into
-                # arbitrary dictionaries here: a memory record can contain free
-                # text or identifying data under otherwise innocuous key names.
                 metrics = {
                     metric_key: metric_value
                     for metric_key, metric_value in item.items()
                     if metric_key in AGGREGATE_MEMORY_METRIC_KEYS
                     and isinstance(metric_value, (int, float))
                     and not isinstance(metric_value, bool)
+                    and math.isfinite(metric_value)
                 }
                 if metrics:
                     safe["relevant_memory"] = metrics
@@ -68,11 +111,56 @@ def aggregate_only(value):
                 or normalized_key.endswith("_by_question")
             ):
                 continue
-            safe[key] = aggregate_only(item)
+            if isinstance(item, dict):
+                if normalized_key in SAFE_CONTAINER_KEYS or normalized_key in SAFE_LABEL_KEYS:
+                    child = aggregate_only(item, normalized_key)
+                    if child:
+                        safe[raw_key] = child
+                continue
+            if isinstance(item, list):
+                if normalized_key in SAFE_CONTAINER_KEYS:
+                    child = [
+                        aggregate_only(entry, normalized_key)
+                        for entry in item if isinstance(entry, (dict, list))
+                    ]
+                    if child:
+                        safe[raw_key] = child
+                continue
+            if isinstance(item, bool):
+                if normalized_key in SAFE_BOOLEAN_KEYS:
+                    safe[raw_key] = item
+                continue
+            if isinstance(item, (int, float)):
+                if (
+                    (normalized_key in SAFE_NUMERIC_KEYS
+                     or METRIC_KEY_PATTERN.fullmatch(normalized_key))
+                    and math.isfinite(item)
+                ):
+                    safe[raw_key] = item
+                continue
+            if isinstance(item, str):
+                normalized_value = item.strip().lower()
+                allowed_values = SAFE_ENUM_METADATA.get(normalized_key)
+                if allowed_values is not None and normalized_value in allowed_values:
+                    safe[raw_key] = normalized_value
+                elif (
+                    normalized_key == "dataset_revision"
+                    and SAFE_REVISION_PATTERN.fullmatch(normalized_value)
+                ):
+                    safe[raw_key] = normalized_value
+                elif (
+                    normalized_key == "protocol_version"
+                    and SAFE_PROTOCOL_PATTERN.fullmatch(normalized_value)
+                ):
+                    safe[raw_key] = normalized_value
         return safe
     if isinstance(value, list):
-        return [aggregate_only(item) for item in value]
-    return value
+        return [
+            aggregate_only(item, key)
+            for item in value if isinstance(item, (dict, list))
+        ]
+    return {}
+
 
 
 def sanitize_document(value):
@@ -94,13 +182,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--overwrite", action="store_true",
+        help="allow replacing an existing sanitized report",
+    )
     args = parser.parse_args()
-    report = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    source = Path(args.input).expanduser()
+    destination = Path(args.output).expanduser()
+    from src.ltm.secure_io import validate_distinct_output_paths
+    try:
+        validate_distinct_output_paths(
+            {"input": source}, {"output": destination},
+            overwrite=args.overwrite,
+        )
+    except (FileExistsError, ValueError) as exc:
+        parser.error(str(exc))
+    try:
+        report = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        parser.error(f"cannot read valid UTF-8 JSON input: {exc}")
     safe = sanitize_document(report)
-    destination = Path(args.output)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(safe, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({"output": str(destination), "top_level_fields": sorted(safe)}, indent=2))
+    from src.ltm.secure_io import write_private_text
+    write_private_text(destination, json.dumps(safe, indent=2, sort_keys=True) + "\n", overwrite=args.overwrite)
+    print("Sanitized aggregate-only report written.")
 
 
 if __name__ == "__main__":

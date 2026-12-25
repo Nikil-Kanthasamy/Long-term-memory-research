@@ -1,24 +1,164 @@
 import json
+import os
 import hashlib
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import score_memoryagentbench as score_module
 from score_memoryagentbench import (
     normalize_answer, parse_output, score_prediction, score,
     build_scoring_provenance, validate_reader_manifest, apply_reader_scope, write_json_atomic,
+    main,
 )
 
 
 class MemoryAgentBenchScoringTests(unittest.TestCase):
+    def test_atomic_report_writer_refuses_existing_output_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            path.write_text('{"keep": true}', encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_json_atomic(path, {"replace": True}, overwrite=False)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"keep": True})
+
+    def test_report_output_cannot_overwrite_reader_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            manifest = root / "reader-manifest.json"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            predictions.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "score_memoryagentbench", "--prepared", str(prepared),
+                "--predictions", str(predictions), "--manifest", str(manifest),
+                "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "{}\\n")
+
+    def test_paired_scores_cannot_overwrite_reader_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            manifest = root / "reader-manifest.json"
+            report = root / "report.json"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            predictions.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "score_memoryagentbench", "--prepared", str(prepared),
+                "--predictions", str(predictions), "--manifest", str(manifest),
+                "--output", str(report), "--paired-scores-output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "{}\\n")
+
+    def test_outputs_cannot_overwrite_prepared_provenance_manifest(self):
+        for output_kind in ("report", "paired-scores"):
+            with self.subTest(output_kind=output_kind), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                prepared = root / "prepared.jsonl"
+                predictions = root / "predictions.jsonl"
+                prepared_manifest = Path(str(prepared) + ".manifest.json")
+                reader_manifest = Path(str(predictions) + ".manifest.json")
+                report = root / "report.json"
+                prepared.write_text("{}\\n", encoding="utf-8")
+                predictions.write_text("{}\\n", encoding="utf-8")
+                prepared_manifest.write_text('{"artifact_type":"prepared"}\\n', encoding="utf-8")
+                reader_manifest.write_text("{}\\n", encoding="utf-8")
+                target = prepared_manifest if output_kind == "report" else prepared_manifest
+                arguments = [
+                    "score_memoryagentbench", "--prepared", str(prepared),
+                    "--predictions", str(predictions), "--manifest", str(reader_manifest),
+                    "--output", str(target if output_kind == "report" else report),
+                ]
+                if output_kind == "paired-scores":
+                    arguments.extend(["--paired-scores-output", str(target)])
+                with patch("sys.argv", arguments):
+                    with self.assertRaises(SystemExit):
+                        main()
+                self.assertEqual(
+                    prepared_manifest.read_text(encoding="utf-8"),
+                    '{"artifact_type":"prepared"}\\n',
+                )
+
     def test_normalization_matches_official_article_punctuation_rule(self):
         self.assertEqual(normalize_answer("The cat, is here!"), "cat is here")
 
     def test_answer_parser_uses_first_line(self):
         self.assertEqual(parse_output("Answer: Paris\nExplanation: France"), "Paris")
         self.assertEqual(parse_output("Paris\nMore text"), "Paris")
+
+    def test_prepared_scoring_contexts_reject_malformed_rows(self):
+        malformed = (
+            ([None], "expected an object"),
+            ([{"split": "A", "source": "s", "context_index": 0}], "qa_pairs must be a list"),
+            ([{"split": "A", "source": "s", "context_index": True, "qa_pairs": []}], "context_index must be a non-negative integer"),
+            ([{"split": "A", "source": "s", "context_index": 0, "qa_pairs": [None]}], "expected an object with answers"),
+        )
+        for rows, message in malformed:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    score(rows, [], resamples=10)
+
+    def test_bootstrap_arguments_require_integer_values(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        for invalid in (True, 0, -1, 1.5, "10", None):
+            with self.subTest(resamples=invalid):
+                with self.assertRaisesRegex(ValueError, "resamples must be positive"):
+                    score(prepared, [], resamples=invalid)
+        for invalid in (True, 1.5, "10", None):
+            with self.subTest(seed=invalid):
+                with self.assertRaisesRegex(ValueError, "seed must be an integer"):
+                    score(prepared, [], seed=invalid, resamples=10)
+
+    def test_scorer_boolean_options_require_boolean_values(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        for field in ("allow_partial", "overwrite"):
+            for invalid in (0, 1, "false", None):
+                with self.subTest(field=field, value=invalid):
+                    with self.assertRaisesRegex(ValueError, field + " must be a boolean"):
+                        score(prepared, [], resamples=10, **{field: invalid})
+
+    def test_empty_prepared_benchmark_is_not_reported_as_complete(self):
+        with self.assertRaisesRegex(ValueError, "contains no questions"):
+            score([], [], resamples=10)
+
+    def test_prediction_indices_must_be_non_negative_integers(self):
+        prepared = [{
+            "split": "Accurate_Retrieval", "source": "eventqa_full",
+            "context_index": 0, "qa_pairs": [{"answers": ["Paris"]}],
+        }]
+        for field, value in (
+            ("context_index", True), ("context_index", 0.5),
+            ("context_index", "0"), ("question_index", True),
+            ("question_index", 0.5), ("question_index", "0"),
+            ("context_index", -1), ("question_index", -1),
+        ):
+            prediction = {
+                "split": "Accurate_Retrieval", "source": "eventqa_full",
+                "context_index": 0, "question_index": 0,
+                "condition": "oracle", "prediction": "Answer: Paris",
+            }
+            prediction[field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaisesRegex(ValueError, "non-negative integers"):
+                    score(prepared, [prediction], allow_partial=True, resamples=10)
 
     def test_official_substring_and_exact_metrics(self):
         result = score_prediction("Answer: The red fox is here.", ["red fox", "wolf"])
@@ -134,6 +274,15 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 provenance["inputs"]["prepared_jsonl_sha256"],
                 changed["inputs"]["prepared_jsonl_sha256"],
             )
+
+    @unittest.skipUnless(os.name == "posix", "directory fsync is POSIX-specific")
+    def test_score_report_writer_fsyncs_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "report.json"
+            with patch("score_memoryagentbench.fsync_directory") as sync_directory:
+                write_json_atomic(destination, {"score": 1})
+                sync_directory.assert_called_once_with(destination.parent)
+            self.assertEqual(json.loads(destination.read_text()), {"score": 1})
 
     def test_score_report_writer_atomically_replaces_json(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -336,6 +485,60 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(report["evaluation_status"], "partial")
         self.assertFalse(report["is_complete_evaluation"])
 
+    def test_prediction_rows_reject_non_object_values(self):
+        for row in (None, [], "prediction", 3):
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, "expected an object"):
+                    score([{"split": "A", "source": "s", "context_index": 0,
+                            "qa_pairs": [{"answers": ["yes"]}]}], [row], resamples=10)
+
+    def test_prediction_rows_reject_non_string_or_empty_split(self):
+        prepared = [{"split": "A", "source": "s", "context_index": 0,
+                     "qa_pairs": [{"answers": ["yes"]}]}]
+        for split in ([], {}, 1, True, ""):
+            with self.subTest(split=split):
+                prediction = {"split": split, "source": "s", "context_index": 0,
+                              "question_index": 0, "condition": "oracle",
+                              "prediction": "Answer: yes"}
+                with self.assertRaisesRegex(ValueError, "split must be a non-empty string"):
+                    score(prepared, [prediction], resamples=10)
+
+    def test_prediction_condition_counts_reject_non_object_rows(self):
+        for row in (None, [], "prediction", 3):
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, "expected an object"):
+                    score_module._prediction_condition_counts([row])
+
+    def test_prediction_condition_counts_reject_non_string_or_empty_conditions(self):
+        for condition in ([], {}, 1, True, ""):
+            with self.subTest(condition=condition):
+                with self.assertRaisesRegex(ValueError, "condition must be a non-empty string"):
+                    score_module._prediction_condition_counts([{"condition": condition}])
+
+    def test_reader_manifest_rejects_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"schema_version": True}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported schema"):
+                validate_reader_manifest(manifest, root / "prepared.jsonl", root / "predictions.jsonl")
+
+    def test_reader_manifest_rejects_boolean_prediction_row_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            manifest = root / "manifest.json"
+            prepared.write_text("", encoding="utf-8")
+            predictions.write_text("", encoding="utf-8")
+            manifest.write_text(json.dumps({
+                "schema_version": 1, "configuration": {}, "execution": {
+                    "prediction_rows": True
+                }
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "prediction row count"):
+                validate_reader_manifest(manifest, prepared, predictions)
+
     def test_reader_manifest_rejects_changed_prediction_file(self):
         with tempfile.TemporaryDirectory() as directory:
             prepared = Path(directory) / "prepared.jsonl"
@@ -396,6 +599,19 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             }
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             self.assertEqual(validate_reader_manifest(manifest_path, prepared, predictions)["conditions"], ["oracle"])
+            for field, invalid in (
+                ("expected_prediction_rows", True),
+                ("prediction_rows_by_condition", {"oracle": True}),
+                ("expected_prediction_rows_by_condition", {"oracle": True}),
+                ("prediction_coverage_fraction", True),
+            ):
+                with self.subTest(field=field):
+                    malformed = json.loads(json.dumps(manifest))
+                    malformed["execution"][field] = invalid
+                    manifest_path.write_text(json.dumps(malformed), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "coverage"):
+                        validate_reader_manifest(manifest_path, prepared, predictions)
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             predictions.write_text(predictions.read_text() + " ", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "prediction-output hash"):
                 validate_reader_manifest(manifest_path, prepared, predictions)
@@ -491,6 +707,18 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         report = score(scoped, predictions, resamples=100)
         self.assertEqual(report["evaluation_status"], "complete")
         self.assertEqual(report["questions_prepared"], 1)
+
+    def test_reader_scope_rejects_non_object_prepared_contexts(self):
+        with self.assertRaisesRegex(ValueError, "expected an object"):
+            apply_reader_scope([None], {"configuration": {
+                "max_contexts": 1, "limit_per_context": 1,
+            }})
+
+    def test_reader_scope_rejects_non_list_question_pairs(self):
+        with self.assertRaisesRegex(ValueError, "qa_pairs must be a list"):
+            apply_reader_scope([{"qa_pairs": {}}], {"configuration": {
+                "max_contexts": 1, "limit_per_context": 1,
+            }})
 
     def test_reader_scope_rejects_invalid_limits(self):
         with self.assertRaisesRegex(ValueError, "max_contexts"):

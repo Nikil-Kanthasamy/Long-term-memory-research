@@ -62,8 +62,9 @@ class MemoryAgentBenchAuditTests(unittest.TestCase):
         row["metadata"]["qa_pair_ids"] = ["same", "same"]
         row["metadata"]["question_dates"] = ["2024-01-01", "2024-01-02"]
         row["metadata"]["question_types"] = ["temporal", "temporal"]
-        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id within row"):
+        with self.assertRaisesRegex(ValueError, "duplicate qa_pair_id within row") as raised:
             audit_rows([row])
+        self.assertNotIn("same", str(raised.exception))
 
     def test_accepts_nested_haystack_session_annotation(self):
         result = audit_rows([make_row()])
