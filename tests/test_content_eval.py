@@ -59,15 +59,27 @@ class ContentEvaluationTests(unittest.TestCase):
             output = Path(tmp) / "results"
             generator = Mock()
             retriever = Mock()
-            cases = [
-                {"topic": "valid first case"},
-                {"topic": "invalid later case", "keywords": ["valid", None]},
-            ]
-            with self.assertRaisesRegex(ValueError, "keywords must be"):
-                run_content_evaluation(
-                    object(), "alice", cases, output,
-                    generator=generator, retriever=retriever,
-                )
+            cases_and_messages = (
+                ([{"topic": "valid first case"},
+                  {"topic": "invalid later case", "keywords": ["valid", None]}],
+                 "keywords must be"),
+                ([{"topic": "valid first case"},
+                  {"topic": "invalid later case", "audience": None}],
+                 "audience must be"),
+                ([{"topic": "valid first case"},
+                  {"topic": "invalid later case", "tone": []}],
+                 "tone must be"),
+                ([{"topic": "valid first case"},
+                  {"topic": "invalid later case", "instructions": []}],
+                 "instructions must be"),
+            )
+            for cases, message in cases_and_messages:
+                with self.subTest(message=message):
+                    with self.assertRaisesRegex(ValueError, message):
+                        run_content_evaluation(
+                            object(), "alice", cases, output,
+                            generator=generator, retriever=retriever,
+                        )
             generator.assert_not_called()
             retriever.assert_not_called()
             self.assertFalse(output.exists())
