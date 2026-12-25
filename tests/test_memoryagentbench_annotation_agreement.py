@@ -88,12 +88,12 @@ class AnnotationAgreementTests(unittest.TestCase):
         self.assertAlmostEqual(report["annotation_coverage_fraction"], 2 / 3)
         self.assertTrue(report["partial_coverage_allowed"])
 
-    def test_partial_coverage_flag_is_forwarded_by_cli(self):
+    def test_partial_coverage_flag_is_forwarded_by_cli_and_manifest_verified(self):
         prepared, a, b = fixture()
         with tempfile.TemporaryDirectory() as directory:
             paths = [Path(directory) / name for name in ("prepared.jsonl", "a.jsonl", "b.jsonl")]
             for path in paths:
-                path.write_text("{}\\n", encoding="utf-8")
+                path.write_text("{}\n", encoding="utf-8")
             output = Path(directory) / "report.json"
             with patch("sys.argv", [
                 "analyze_memoryagentbench_annotation_agreement",
@@ -103,16 +103,56 @@ class AnnotationAgreementTests(unittest.TestCase):
                 "--output", str(output),
                 "--allow-partial-coverage",
             ]), patch(
+                "analyze_memoryagentbench_annotation_agreement.read_jsonl_with_sha256",
+                return_value=(prepared, "a" * 64),
+            ), patch(
+                "analyze_memoryagentbench_annotation_agreement.verify_prepared_manifest",
+                return_value={"dataset_revision": PINNED_DATASET_REVISION},
+            ) as verify, patch(
+                "analyze_memoryagentbench_annotation_agreement.validate_dataset_revision",
+                return_value=PINNED_DATASET_REVISION,
+            ) as validate, patch(
                 "analyze_memoryagentbench_annotation_agreement.read_jsonl",
-                side_effect=[prepared, a[:2], b[:2]],
+                side_effect=[a[:2], b[:2]],
             ), patch(
                 "analyze_memoryagentbench_annotation_agreement.analyze_agreement",
                 return_value={"partial_coverage_allowed": True},
             ) as analyze, patch(
                 "analyze_memoryagentbench_annotation_agreement.write_private_json"
-            ):
+            ) as writer:
                 main()
+            verify.assert_called_once_with(paths[0], prepared_digest="a" * 64)
+            validate.assert_called_once()
             self.assertTrue(analyze.call_args.kwargs["allow_partial_coverage"])
+            self.assertEqual(writer.call_args.args[1]["prepared_jsonl_sha256"], "a" * 64)
+
+    def test_cli_rejects_prepared_data_without_valid_manifest(self):
+        prepared, a, b = fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("prepared.jsonl", "a.jsonl", "b.jsonl")]
+            for path in paths:
+                path.write_text("{}\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "analyze_memoryagentbench_annotation_agreement",
+                "--prepared", str(paths[0]),
+                "--annotator-a", str(paths[1]),
+                "--annotator-b", str(paths[2]),
+                "--output", str(Path(directory) / "report.json"),
+            ]), patch(
+                "analyze_memoryagentbench_annotation_agreement.read_jsonl_with_sha256",
+                return_value=(prepared, "a" * 64),
+            ), patch(
+                "analyze_memoryagentbench_annotation_agreement.verify_prepared_manifest",
+                side_effect=ValueError("prepared manifest is missing"),
+            ), patch(
+                "analyze_memoryagentbench_annotation_agreement.read_jsonl",
+                side_effect=[a, b],
+            ), patch(
+                "analyze_memoryagentbench_annotation_agreement.analyze_agreement"
+            ) as analyze:
+                with self.assertRaisesRegex(ValueError, "manifest is missing"):
+                    main()
+                analyze.assert_not_called()
 
     def test_partial_coverage_api_requires_boolean(self):
         prepared, a, b = fixture()
