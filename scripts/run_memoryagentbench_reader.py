@@ -5,6 +5,7 @@ Raw predictions contain benchmark text and must remain local under data/. Run
 """
 import argparse
 import hashlib
+import io
 import importlib.metadata
 import json
 import os
@@ -966,9 +967,10 @@ def resolve_pending_request(path, completed_keys):
     path.unlink()
 
 
-def load_jsonl(path):
+def load_jsonl(path, payload=None):
     rows = []
-    with Path(path).open("rb") as handle:
+    source = io.BytesIO(payload) if payload is not None else Path(path).open("rb")
+    with source as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             try:
                 line = raw_line.decode("utf-8")
@@ -1209,7 +1211,7 @@ def resolve_code_revision(explicit=None):
     return revision if re.fullmatch(r"[0-9a-fA-F]{40}", revision) else "not-recorded"
 
 
-def load_prepared_manifest(prepared_path):
+def load_prepared_manifest(prepared_path, prepared_payload=None):
     """Verify the prepared JSONL against its text-free source provenance manifest."""
     prepared_path = Path(prepared_path)
     manifest_path = Path(str(prepared_path) + ".manifest.json")
@@ -1226,7 +1228,11 @@ def load_prepared_manifest(prepared_path):
         raise ValueError("prepared dataset manifest has an unsupported schema")
     if manifest.get("artifact_type") != "memoryagentbench-prepared":
         raise ValueError("prepared dataset manifest has an invalid artifact type")
-    if manifest.get("prepared_jsonl_sha256") != sha256_file(prepared_path):
+    actual_digest = (
+        hashlib.sha256(prepared_payload).hexdigest()
+        if prepared_payload is not None else sha256_file(prepared_path)
+    )
+    if manifest.get("prepared_jsonl_sha256") != actual_digest:
         raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
     for field in ("dataset_id", "dataset_revision", "split"):
         value = manifest.get(field)
@@ -1762,8 +1768,11 @@ def main():
            args.max_total_requests) < 1:
         parser.error("top-k, limits, token budget, and request cap must be positive")
 
-    prepared_manifest, _prepared_manifest_path = load_prepared_manifest(args.prepared)
-    prepared = load_jsonl(args.prepared)
+    prepared_payload = Path(args.prepared).read_bytes()
+    prepared_manifest, _prepared_manifest_path = load_prepared_manifest(
+        args.prepared, prepared_payload=prepared_payload
+    )
+    prepared = load_jsonl(args.prepared, payload=prepared_payload)
     validate_prepared_manifest_counts(prepared_manifest, prepared)
     validate_prepared_reader_rows(prepared, prepared_manifest, args.max_contexts)
     destination = Path(args.output)
