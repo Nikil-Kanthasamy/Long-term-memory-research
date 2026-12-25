@@ -25,7 +25,7 @@ VALID_TEMPORAL_ROLES = {"current", "superseded", "context_only"}
 
 
 
-def verify_prepared_manifest(prepared_path):
+def verify_prepared_manifest(prepared_path, prepared_digest=None):
     """Fail closed unless prepared benchmark JSONL matches its provenance manifest."""
     path = Path(prepared_path)
     manifest_path = Path(str(path) + ".manifest.json")
@@ -41,14 +41,16 @@ def verify_prepared_manifest(prepared_path):
         or manifest.get("artifact_type") != "memoryagentbench-prepared"
     ):
         raise ValueError("prepared dataset manifest has an unsupported schema or artifact type")
-    digest = hashlib.sha256()
-    try:
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-    except OSError as exc:
-        raise ValueError(f"cannot read prepared dataset: {path}") from exc
-    if manifest.get("prepared_jsonl_sha256") != digest.hexdigest():
+    if prepared_digest is None:
+        digest = hashlib.sha256()
+        try:
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+        except OSError as exc:
+            raise ValueError(f"cannot read prepared dataset: {path}") from exc
+        prepared_digest = digest.hexdigest()
+    if manifest.get("prepared_jsonl_sha256") != prepared_digest:
         raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
     for field in ("dataset_id", "dataset_revision", "split"):
         value = manifest.get(field)
@@ -399,10 +401,13 @@ def score_evidence(
     return report
 
 
-def read_jsonl(path):
+def read_jsonl_with_sha256(path):
+    """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
+    digest = hashlib.sha256()
     with Path(path).open("rb") as handle:
         for line_no, raw_line in enumerate(handle, 1):
+            digest.update(raw_line)
             try:
                 line = raw_line.decode("utf-8")
             except UnicodeDecodeError as exc:
@@ -413,7 +418,11 @@ def read_jsonl(path):
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_no}: invalid JSON") from exc
-    return rows
+    return rows, digest.hexdigest()
+
+
+def read_jsonl(path):
+    return read_jsonl_with_sha256(path)[0]
 
 
 def _reject_path_aliases(parser, named_paths):
@@ -453,9 +462,11 @@ def main():
         )
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
-    prepared_manifest = verify_prepared_manifest(args.prepared)
+    prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
+    prepared_manifest = verify_prepared_manifest(
+        args.prepared, prepared_digest=prepared_digest
+    )
     validate_dataset_revision(prepared_manifest, args.dataset_revision)
-    prepared = read_jsonl(args.prepared)
     context_count, question_count = _prepared_manifest_counts(prepared)
     for field, value in (
         ("prepared_contexts", context_count),
