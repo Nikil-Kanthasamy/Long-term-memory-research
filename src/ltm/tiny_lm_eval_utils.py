@@ -1,6 +1,7 @@
 """Pure helpers for TinyLM text-evaluation windowing and metric validity."""
 
 import hashlib
+import math
 from pathlib import Path
 
 
@@ -30,7 +31,15 @@ def byte_cross_entropy_metric(mean_loss, token_count, byte_count, tokenizer_meta
     is_byte_tokenizer = tokenizer_metadata in (None, "utf8-byte-v1")
     if not is_byte_tokenizer:
         return None
-    if byte_count < 1 or token_count != byte_count:
+    if (
+        isinstance(byte_count, bool) or not isinstance(byte_count, int)
+        or byte_count < 1
+        or isinstance(token_count, bool) or not isinstance(token_count, int)
+        or token_count != byte_count
+        or isinstance(mean_loss, bool)
+        or not isinstance(mean_loss, (int, float))
+        or not math.isfinite(mean_loss)
+    ):
         return None
     return float(mean_loss)
 
