@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from evaluate_memoryagentbench_lexical_coverage import evaluate, normalize_answer, retrieval_query, main
+from evaluate_memoryagentbench_lexical_coverage import evaluate, flatten_aliases, normalize_answer, retrieval_query, main
 
 
 class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
@@ -140,6 +140,12 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
             with self.subTest(ks=ks):
                 with self.assertRaisesRegex(ValueError, "distinct positive integers"):
                     evaluate(rows, ks=ks)
+
+    def test_nested_alias_flattening_preserves_order(self):
+        self.assertEqual(
+            flatten_aliases([["London"], ["New York", "NYC"], "Paris"]),
+            ["london", "new york", "nyc", "paris"],
+        )
 
     def test_deeply_nested_answer_aliases_do_not_use_python_recursion(self):
         aliases = "Eiffel Tower"
