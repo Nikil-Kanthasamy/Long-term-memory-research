@@ -34,8 +34,8 @@ def _number(value, field, row_number):
         raise ValueError(f"Row {row_number}: {field} must be finite")
     if field in SCALES and (not 1 <= number <= 5 or not number.is_integer()):
         raise ValueError(f"Row {row_number}: {field} must be an integer from 1 to 5")
-    if field in COUNT_FIELDS and (number < 0 or not number.is_integer()):
-        raise ValueError(f"Row {row_number}: {field} must be a non-negative integer")
+    if field in COUNT_FIELDS and (not 1 <= number <= 5 or not number.is_integer()):
+        raise ValueError(f"Row {row_number}: {field} must be an integer from 1 to 5")
     return number
 
 
@@ -87,11 +87,12 @@ def analyze_ratings(ratings_path, manifest_path):
             if not any(value is not None for value in values.values()):
                 continue
             reviewer = (row.get("reviewer_id") or "").strip()
-            if reviewer:
-                key = (reviewer, blind_id)
-                if key in seen_reviewer_draft:
-                    raise ValueError(f"Row {row_number}: duplicate rating by reviewer {reviewer} for {blind_id}")
-                seen_reviewer_draft.add(key)
+            if not reviewer:
+                raise ValueError(f"Row {row_number}: reviewer_id is required")
+            key = (reviewer, blind_id)
+            if key in seen_reviewer_draft:
+                raise ValueError(f"Row {row_number}: duplicate rating by reviewer {reviewer} for {blind_id}")
+            seen_reviewer_draft.add(key)
             rows.append({
                 "blind_draft_id": blind_id,
                 "reviewer_id": reviewer or None,
