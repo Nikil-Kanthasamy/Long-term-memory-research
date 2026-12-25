@@ -675,8 +675,8 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
         invalid_cases = [
             ({"question": " ", "expected_answer": "A"}, "question must be a non-empty string"),
             ({"question": "Q", "expected_answer": ""}, "expected_answer must be a non-empty string"),
-            ({"question": "Q", "expected_answer": "A", "id": ""}, "id must be a non-empty string"),
-            ({"question": "Q", "expected_answer": "A", "fact_cluster_id": ""}, "fact_cluster_id must be a non-empty string"),
+            ({"question": "Q", "expected_answer": "A", "id": ""}, "id must be a trimmed, non-empty string when provided"),
+            ({"question": "Q", "expected_answer": "A", "fact_cluster_id": ""}, "fact_cluster_id must be a trimmed, non-empty string when provided"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "cases.jsonl"
