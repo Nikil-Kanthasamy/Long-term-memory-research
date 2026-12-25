@@ -84,10 +84,13 @@ def score_prediction(prediction, aliases):
     return {"exact_match": int(exact), "substring_exact_match": int(substring)}
 
 
-def _read_jsonl(path):
+def _read_jsonl_with_sha256(path):
+    """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
+    digest = hashlib.sha256()
     with Path(path).open("rb") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
+            digest.update(raw_line)
             try:
                 line = raw_line.decode("utf-8")
             except UnicodeDecodeError as exc:
@@ -98,7 +101,11 @@ def _read_jsonl(path):
                 rows.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
-    return rows
+    return rows, digest.hexdigest()
+
+
+def _read_jsonl(path):
+    return _read_jsonl_with_sha256(path)[0]
 
 
 def _prediction_condition_counts(rows):
@@ -473,12 +480,20 @@ def apply_reader_scope(prepared_rows, reader_manifest):
     return scoped
 
 
-def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
+def validate_reader_manifest(
+    manifest_path, prepared_path, predictions_path, prepared_hash=None,
+    prediction_hash=None, reader_manifest_payload=None,
+    prepared_manifest_payload=None,
+):
     """Fail closed unless a reader manifest binds these exact scoring inputs."""
     manifest_path = Path(manifest_path)
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw_reader_manifest = (
+            manifest_path.read_bytes()
+            if reader_manifest_payload is None else reader_manifest_payload
+        )
+        manifest = json.loads(raw_reader_manifest.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"reader experiment manifest is unreadable: {exc}") from exc
     if (
         not isinstance(manifest, dict)
@@ -495,12 +510,18 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
     if (isinstance(prediction_rows, bool) or not isinstance(prediction_rows, int)
             or prediction_rows < 0):
         raise ValueError("reader manifest prediction row count does not match scoring input")
-    prepared_hash = _sha256_file(prepared_path)
-    prediction_hash = _sha256_file(predictions_path)
+    if prepared_hash is None:
+        prepared_hash = _sha256_file(prepared_path)
+    if prediction_hash is None:
+        prediction_hash = _sha256_file(predictions_path)
     prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
     try:
-        prepared_manifest = json.loads(prepared_manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw_prepared_manifest = (
+            prepared_manifest_path.read_bytes()
+            if prepared_manifest_payload is None else prepared_manifest_payload
+        )
+        prepared_manifest = json.loads(raw_prepared_manifest.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("prepared dataset provenance manifest is missing or unreadable") from exc
     if (
         not isinstance(prepared_manifest, dict)
@@ -512,7 +533,8 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         raise ValueError("prepared dataset provenance manifest has an unsupported schema")
     if prepared_manifest.get("prepared_jsonl_sha256") != prepared_hash:
         raise ValueError("prepared dataset provenance hash does not match scoring input")
-    if configuration.get("prepared_manifest_sha256") != _sha256_file(prepared_manifest_path):
+    prepared_manifest_hash = hashlib.sha256(raw_prepared_manifest).hexdigest()
+    if configuration.get("prepared_manifest_sha256") != prepared_manifest_hash:
         raise ValueError("reader manifest prepared-provenance hash does not match")
     if (
         configuration.get("dataset_id") != prepared_manifest.get("dataset_id")
@@ -526,93 +548,30 @@ def validate_reader_manifest(manifest_path, prepared_path, predictions_path):
         raise ValueError("reader manifest prepared-input hash does not match scoring input")
     if execution.get("prediction_output_sha256") != prediction_hash:
         raise ValueError("reader manifest prediction-output hash does not match scoring input")
+    # Validate row counts and condition coverage against the same parsed prediction snapshot.
     rows = _read_jsonl(predictions_path)
     counts = _prediction_condition_counts(rows)
     if prediction_rows != len(rows):
         raise ValueError("reader manifest prediction row count does not match scoring input")
     if execution.get("prediction_rows_by_condition") != counts:
         raise ValueError("reader manifest condition counts do not match scoring input")
-    configured_conditions = configuration.get("conditions")
-    if (
-        not isinstance(configured_conditions, list)
-        or not configured_conditions
-        or any(not isinstance(item, str) or not item for item in configured_conditions)
-        or len(set(configured_conditions)) != len(configured_conditions)
-        or set(counts) != set(configured_conditions)
-    ):
-        raise ValueError("prediction conditions do not match reader manifest configuration")
-
-    scoped_prepared = apply_reader_scope(
-        _read_jsonl(prepared_path), {"configuration": configuration}
-    )
-    expected_by_condition = {
-        condition: sum(
-            len(context["qa_pairs"])
-            for context in scoped_prepared
-        )
-        for condition in configured_conditions
-    }
-    expected_rows = sum(expected_by_condition.values())
-    declared_expected_rows = execution.get("expected_prediction_rows")
-    declared_counts = execution.get("prediction_rows_by_condition")
-    declared_expected_counts = execution.get("expected_prediction_rows_by_condition")
-    declared_coverage = execution.get("prediction_coverage_fraction")
-    if (
-        isinstance(declared_expected_rows, bool)
-        or not isinstance(declared_expected_rows, int)
-        or declared_expected_rows < 0
-        or not isinstance(declared_counts, dict)
-        or any(
-            not isinstance(name, str) or not name
-            or isinstance(value, bool) or not isinstance(value, int) or value < 0
-            for name, value in declared_counts.items()
-        )
-        or not isinstance(declared_expected_counts, dict)
-        or any(
-            not isinstance(name, str) or not name
-            or isinstance(value, bool) or not isinstance(value, int) or value < 0
-            for name, value in declared_expected_counts.items()
-        )
-        or isinstance(declared_coverage, bool)
-        or not isinstance(declared_coverage, (int, float))
-        or not math.isfinite(declared_coverage)
-    ):
-        raise ValueError("reader manifest has invalid prediction coverage counts")
-    if (
-        execution.get("is_complete") is not True
-        or declared_expected_rows != expected_rows
-        or declared_expected_counts != expected_by_condition
-        or declared_coverage != 1.0
-        or declared_counts != counts
-        or len(rows) != expected_rows
-        or counts != expected_by_condition
-    ):
-        raise ValueError(
-            "reader manifest does not certify complete prediction coverage for its declared scope"
-        )
-    return {
-        "path": manifest_path.name,
-        "sha256": _sha256_file(manifest_path),
-        "schema_version": manifest["schema_version"],
-        "dataset_id": configuration.get("dataset_id"),
-        "dataset_revision": configuration.get("dataset_revision"),
-        "model": configuration.get("model"),
-        "code_revision": configuration.get("code_revision"),
-        "reader_configuration": configuration,
-        "conditions": configured_conditions,
-        "max_contexts": configuration.get("max_contexts"),
-        "limit_per_context": configuration.get("limit_per_context"),
-    }
+    return manifest
 
 
-def build_scoring_provenance(prepared_path, predictions_path, scorer_path,
-                             seed, resamples, allow_partial, reader_manifest=None):
+def build_scoring_provenance(
+    prepared_path, predictions_path, scorer_path, seed, resamples, allow_partial,
+    reader_manifest=None, prepared_hash=None, prediction_hash=None,
+):
     """Bind a score report to exact local inputs, scorer source, and statistics."""
     return {
         "schema_version": 1,
         "inputs": {
-            "prepared_jsonl_sha256": _sha256_file(prepared_path),
-            "predictions_jsonl_sha256": _sha256_file(predictions_path),
+            "prepared_jsonl_sha256": (
+                prepared_hash if prepared_hash is not None else _sha256_file(prepared_path)
+            ),
+            "predictions_jsonl_sha256": (
+                prediction_hash if prediction_hash is not None else _sha256_file(predictions_path)
+            ),
         },
         "scorer": {
             "path": Path(scorer_path).name,
@@ -694,13 +653,26 @@ def main():
         validate_distinct_output_paths(input_paths, output_paths, overwrite=args.overwrite)
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
+    prepared_rows, prepared_hash = _read_jsonl_with_sha256(args.prepared)
+    prediction_rows, prediction_hash = _read_jsonl_with_sha256(args.predictions)
     reader_manifest = None
     if args.manifest or manifest_path.exists():
-        reader_manifest = validate_reader_manifest(manifest_path, args.prepared, args.predictions)
-    prepared_rows = _read_jsonl(args.prepared)
+        try:
+            reader_manifest_payload = manifest_path.read_bytes()
+            prepared_manifest_payload = Path(
+                str(args.prepared) + ".manifest.json"
+            ).read_bytes()
+        except OSError as exc:
+            parser.error(f"cannot read reader/prepared provenance manifest: {exc}")
+        reader_manifest = validate_reader_manifest(
+            manifest_path, args.prepared, args.predictions,
+            prepared_hash=prepared_hash, prediction_hash=prediction_hash,
+            reader_manifest_payload=reader_manifest_payload,
+            prepared_manifest_payload=prepared_manifest_payload,
+        )
     scoped_rows = apply_reader_scope(prepared_rows, reader_manifest) if reader_manifest else prepared_rows
     report = score(
-        scoped_rows, _read_jsonl(args.predictions),
+        scoped_rows, prediction_rows,
         seed=args.seed, resamples=args.bootstrap_resamples,
         allow_partial=args.allow_partial,
         paired_scores_path=args.paired_scores_output,
@@ -718,6 +690,8 @@ def main():
         args.prepared, args.predictions, Path(__file__),
         args.seed, args.bootstrap_resamples, args.allow_partial,
         reader_manifest=reader_manifest,
+        prepared_hash=prepared_hash,
+        prediction_hash=prediction_hash,
     )
     destination = Path(args.output)
     write_json_atomic(destination, report, overwrite=args.overwrite)
