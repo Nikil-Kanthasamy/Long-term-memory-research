@@ -198,10 +198,10 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
     def test_prepared_manifest_verification_and_parsing_share_one_byte_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "prepared.jsonl"
-            original = b'{"source":"eventqa_original"}\\n'
+            original = b'{"source":"eventqa_original"}\n'
             path.write_bytes(original)
             payload = path.read_bytes()
-            path.write_bytes(b'{"source":"eventqa_replaced"}\\n')
+            path.write_bytes(b'{"source":"eventqa_replaced"}\n')
 
             chunking = {
                 "algorithm": "memoryagentbench-sentence-boundary-v1",
