@@ -24,8 +24,27 @@ DATASET_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
 
 def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False):
     """Write text splits and immutable source/output fingerprints."""
+    # Validate and render every split before creating the output directory or
+    # publishing any artifact. A malformed later split must not leave a partial
+    # training dataset behind.
+    split_contents = {}
+    for split in ("train", "validation", "test"):
+        try:
+            rows = dataset[split]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"dataset is missing the {split!r} split") from exc
+        lines = []
+        for row_number, row in enumerate(rows, start=1):
+            if not isinstance(row, dict):
+                raise ValueError(f"{split} row {row_number} must be an object")
+            value = row.get("text")
+            if not isinstance(value, str):
+                raise ValueError(f"{split} row {row_number} text must be a string")
+            if value.strip():
+                lines.append(value)
+        split_contents[split] = "\n".join(lines) + "\n"
+
     output = Path(output_dir)
-    output.mkdir(parents=True, exist_ok=True)
     output_paths = [output / name for name in (
         "train.txt", "validation.txt", "test.txt", "PROVENANCE.json", "PROVENANCE.txt"
     )]
@@ -35,10 +54,9 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
             "WikiText output artifacts already exist; choose a fresh output directory "
             "or pass overwrite=True"
         )
+    output.mkdir(parents=True, exist_ok=True)
     split_files = {}
-    for split in ("train", "validation", "test"):
-        lines = [row["text"] for row in dataset[split] if row["text"].strip()]
-        content = "\n".join(lines) + "\n"
+    for split, content in split_contents.items():
         path = output / f"{split}.txt"
         write_private_text(path, content, overwrite=overwrite)
         raw = content.encode("utf-8")
@@ -46,10 +64,9 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
             "file": path.name,
             "sha256": hashlib.sha256(raw).hexdigest(),
             "bytes": len(raw),
-            "non_empty_lines": len(lines),
+            "non_empty_lines": len([line for line in content.splitlines() if line.strip()]),
         }
-        print(f"{split}: {len(lines)} non-empty lines -> {path}")
-
+        print(f"{split}: {split_files[split]['non_empty_lines']} non-empty lines -> {path}")
     provenance = {
         "schema_version": 1,
         "dataset_id": DATASET_ID,
