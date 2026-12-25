@@ -75,7 +75,7 @@ class ContentRatingAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "manifest.jsonl").write_text(
-                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\\n",
+                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\n",
                 encoding="utf-8",
             )
             fields = [
@@ -96,7 +96,7 @@ class ContentRatingAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "manifest.jsonl").write_text(
-                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\\n",
+                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\n",
                 encoding="utf-8",
             )
             fields = [
