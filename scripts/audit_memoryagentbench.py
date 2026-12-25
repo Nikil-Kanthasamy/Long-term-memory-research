@@ -20,7 +20,20 @@ PRIMARY_SOURCE_PREFIXES = ("eventqa_", "factconsolidation_")
 
 
 def _is_string_list(value):
-    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+    return isinstance(value, list) and all(
+        isinstance(item, str) and bool(item.strip()) for item in value
+    )
+
+
+def _is_qa_id_list(value):
+    return isinstance(value, list) and all(
+        not isinstance(item, bool)
+        and (
+            (isinstance(item, str) and bool(item.strip()))
+            or isinstance(item, int)
+        )
+        for item in value
+    )
 
 
 def audit_rows(rows):
@@ -90,17 +103,18 @@ def audit_rows(rows):
 
         pair_ids = metadata.get("qa_pair_ids")
         if pair_ids is not None:
-            if not _is_string_list(pair_ids) or len(pair_ids) != len(questions):
+            if not _is_qa_id_list(pair_ids) or len(pair_ids) != len(questions):
                 errors.append(f"{prefix}: qa_pair_ids must align with questions")
             else:
                 row_pair_ids = set()
                 report["qa_pair_ids"] += len(pair_ids)
                 for pair_id in pair_ids:
-                    if not pair_id:
-                        errors.append(f"{prefix}: empty qa_pair_id")
-                    elif pair_id in row_pair_ids:
+                    normalized_id = str(pair_id)
+                    if isinstance(pair_id, str) and pair_id != pair_id.strip():
+                        errors.append(f"{prefix}: padded qa_pair_id")
+                    elif normalized_id in row_pair_ids:
                         errors.append(f"{prefix}: duplicate qa_pair_id within row")
-                    row_pair_ids.add(pair_id)
+                    row_pair_ids.add(normalized_id)
                 report["qa_pair_ids_unique_within_rows"] += len(row_pair_ids)
 
         for field in ("question_dates", "question_types"):
