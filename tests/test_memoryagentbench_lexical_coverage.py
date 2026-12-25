@@ -22,6 +22,51 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
             self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\\n")
 
 
+    def test_cli_verifies_prepared_manifest_and_records_exact_input_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            output = Path(directory) / "report.json"
+            payload = (json.dumps({
+                "split": "Accurate_Retrieval",
+                "source": "factconsolidation_test",
+                "context_index": 0,
+                "chunks": ["A meeting happened in Paris."],
+                "qa_pairs": [{
+                    "qa_pair_id": "q1",
+                    "question": "Where did the meeting happen?",
+                    "answers": ["Paris"],
+                }],
+            }) + "\n").encode("utf-8")
+            prepared.write_bytes(payload)
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned",
+                "split": "Accurate_Retrieval",
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+            }
+            manifest_payload = json.dumps(manifest).encode("utf-8")
+            Path(str(prepared) + ".manifest.json").write_bytes(manifest_payload)
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_lexical_coverage",
+                "--prepared", str(prepared), "--output", str(output),
+            ]):
+                main()
+            report = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(
+                report["reproducibility"]["prepared_jsonl_sha256"],
+                hashlib.sha256(payload).hexdigest(),
+            )
+            self.assertEqual(
+                report["reproducibility"]["prepared_manifest_sha256"],
+                hashlib.sha256(manifest_payload).hexdigest(),
+            )
+            self.assertEqual(report["reproducibility"]["dataset_revision"], "pinned")
+
     def test_normalization_matches_article_and_punctuation_rules(self):
         self.assertEqual(normalize_answer("The Eiffel Tower!"), "eiffel tower")
 
