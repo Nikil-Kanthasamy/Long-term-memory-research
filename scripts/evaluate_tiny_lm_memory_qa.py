@@ -66,7 +66,11 @@ def accepted_answer_references(case):
         raise ValueError("accepted_answers must be a non-empty list of strings")
     if not all(isinstance(value, str) and value.strip() for value in aliases):
         raise ValueError("accepted_answers must contain only non-empty strings")
-    if normalize(canonical) not in {normalize(value) for value in aliases}:
+    canonical_normalized = normalize(canonical)
+    normalized_aliases = [normalize(value) for value in aliases]
+    if not canonical_normalized or any(not value for value in normalized_aliases):
+        raise ValueError("expected_answer and accepted_answers must contain alphanumeric tokens")
+    if canonical_normalized not in set(normalized_aliases):
         raise ValueError("accepted_answers must include expected_answer")
     return aliases
 
@@ -156,16 +160,18 @@ def load_cases(path):
         accepted_answer_references(item)
         case_id = item.get("id")
         if case_id is not None:
-            if not isinstance(case_id, str) or not case_id.strip():
-                raise ValueError(f"line {number}: id must be a non-empty string when provided")
+            if (not isinstance(case_id, str) or not case_id.strip()
+                    or case_id != case_id.strip()):
+                raise ValueError(f"line {number}: id must be a trimmed, non-empty string when provided")
             if case_id in seen_case_ids:
                 raise ValueError(f"line {number}: duplicate evaluation case id {case_id!r}")
             seen_case_ids.add(case_id)
         cluster_id = item.get("fact_cluster_id")
         if cluster_id is not None and (
             not isinstance(cluster_id, str) or not cluster_id.strip()
+            or cluster_id != cluster_id.strip()
         ):
-            raise ValueError(f"line {number}: fact_cluster_id must be a non-empty string when provided")
+            raise ValueError(f"line {number}: fact_cluster_id must be a trimmed, non-empty string when provided")
         memories = item.get("memories", [])
         if not isinstance(memories, list) or not all(isinstance(x, str) and x.strip() for x in memories):
             raise ValueError(f"line {number}: memories must be a list of non-empty strings")
