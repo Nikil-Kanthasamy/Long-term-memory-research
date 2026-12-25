@@ -142,6 +142,57 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             manifest = json.loads(Path(str(destination) + ".manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["chunking"]["algorithm"], "memoryagentbench-sentence-boundary-v1")
 
+    def test_manifest_hash_matches_exact_source_bytes_used_for_preparation(self):
+        from unittest.mock import patch
+        from prepare_memoryagentbench import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            destination = Path(directory) / "prepared.jsonl"
+            original = b'{}\\n'
+            source.write_bytes(original)
+            source_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-export",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned-revision",
+                "split": "Accurate_Retrieval",
+                "exported_rows": 1,
+                "export_jsonl_sha256": hashlib.sha256(original).hexdigest(),
+            }
+            Path(str(source) + ".manifest.json").write_text(
+                json.dumps(source_manifest), encoding="utf-8"
+            )
+
+            def mutate_source_after_read(rows, split, chunk_size):
+                source.write_bytes(b'{"changed":true}\\n')
+                return [{
+                    "source": "eventqa_demo", "chunks": ["prepared"],
+                    "qa_pairs": [{"question": "Q"}],
+                }]
+
+            with patch("prepare_memoryagentbench.prepare_rows", side_effect=mutate_source_after_read), patch(
+                "prepare_memoryagentbench.chunking_provenance",
+                return_value={"algorithm": "test"},
+            ), patch("sys.argv", [
+                "prepare_memoryagentbench.py", str(source),
+                "--split", "Accurate_Retrieval", "--output", str(destination),
+            ]):
+                main()
+
+            prepared_manifest = json.loads(
+                Path(str(destination) + ".manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                prepared_manifest["source_export_jsonl_sha256"],
+                hashlib.sha256(original).hexdigest(),
+            )
+            self.assertNotEqual(
+                prepared_manifest["source_export_jsonl_sha256"],
+                hashlib.sha256(source.read_bytes()).hexdigest(),
+            )
+
+
     def test_chunking_provenance_failure_does_not_publish_partial_output(self):
         from unittest.mock import patch
         from prepare_memoryagentbench import main
