@@ -149,7 +149,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             destination = Path(directory) / "prepared.jsonl"
-            original = b'{}\\n'
+            original = b'{}\n'
             source.write_bytes(original)
             source_manifest = {
                 "schema_version": 1,
@@ -165,7 +165,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             )
 
             def mutate_source_after_read(rows, split, chunk_size):
-                source.write_bytes(b'{"changed":true}\\n')
+                source.write_bytes(b'{"changed":true}\n')
                 return [{
                     "source": "eventqa_demo", "chunks": ["prepared"],
                     "qa_pairs": [{"question": "Q"}],
