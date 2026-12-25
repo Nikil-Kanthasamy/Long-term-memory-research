@@ -605,6 +605,7 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 reader_manifest_payload=reader_manifest_payload,
                 prepared_manifest_payload=prepared_manifest_payload,
                 prediction_rows=prediction_rows,
+                prepared_rows=prepared_rows,
             )
             self.assertEqual(validated, reader_manifest)
             scorer = root / "scorer.py"
