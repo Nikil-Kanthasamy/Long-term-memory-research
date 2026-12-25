@@ -579,6 +579,9 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                     "dataset_revision": "pinned", "prepared_split": "A",
                     "prepared_chunking": chunking,
                     "prepared_input_sha256": prepared_hash,
+                    "conditions": ["oracle"],
+                    "max_contexts": 1,
+                    "limit_per_context": 1,
                 },
                 "execution": {
                     "prediction_rows": 1,
