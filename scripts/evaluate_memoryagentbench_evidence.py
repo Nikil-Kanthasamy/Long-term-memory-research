@@ -89,10 +89,17 @@ def _qa_id(pair):
     if not isinstance(pair, dict):
         raise ValueError("prepared QA pair must be a JSON object")
     value = pair.get("qa_pair_id", pair.get("qa_pair_ids"))
-    if (not isinstance(value, str) or not value.strip()
-            or value != value.strip()):
-        raise ValueError("prepared QA pair qa_pair_id must be a trimmed, non-empty string")
-    return value
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (str, int))
+        or (isinstance(value, str) and (
+            not value.strip() or value != value.strip()
+        ))
+    ):
+        raise ValueError(
+            "prepared QA pair qa_pair_id must be a trimmed, non-empty string or integer"
+        )
+    return str(value)
 
 
 def _identity(record):
