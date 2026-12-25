@@ -38,7 +38,7 @@ def byte_cross_entropy_metric(mean_loss, token_count, byte_count, tokenizer_meta
         or token_count != byte_count
         or isinstance(mean_loss, bool)
         or not isinstance(mean_loss, (int, float))
-        or not math.isfinite(mean_loss)
+        or not math.isfinite(mean_loss) or mean_loss < 0
     ):
         return None
     return float(mean_loss)
