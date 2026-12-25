@@ -25,12 +25,16 @@ VALID_TEMPORAL_ROLES = {"current", "superseded", "context_only"}
 
 
 
-def verify_prepared_manifest(prepared_path, prepared_digest=None):
+def verify_prepared_manifest(prepared_path, prepared_digest=None, manifest_payload=None):
     """Fail closed unless prepared benchmark JSONL matches its provenance manifest."""
     path = Path(prepared_path)
     manifest_path = Path(str(path) + ".manifest.json")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw_manifest = (
+            manifest_path.read_bytes()
+            if manifest_payload is None else manifest_payload
+        )
+        manifest = json.loads(raw_manifest.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
     if (
