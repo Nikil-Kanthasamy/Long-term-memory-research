@@ -287,6 +287,46 @@ class EvidenceAnnotationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 verify_prepared_manifest(path)
 
+    def test_prepared_rows_and_manifest_hash_share_one_read(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from evaluate_memoryagentbench_evidence import (
+            read_jsonl_with_sha256, verify_prepared_manifest,
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared.jsonl"
+            payload = (json.dumps({
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 0, "chunks": ["original"],
+                "qa_pairs": [{"qa_pair_id": "q1"}],
+            }) + "\\n").encode()
+            path.write_bytes(payload)
+            rows, digest = read_jsonl_with_sha256(path)
+            path.write_bytes(b'{"source":"replacement"}\\n')
+            manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": PINNED_DATASET_REVISION,
+                "split": "Accurate_Retrieval",
+                "source_export_manifest_sha256": "a" * 64,
+                "source_export_jsonl_sha256": "b" * 64,
+                "preparation_script_sha256": "c" * 64,
+                "prepared_jsonl_sha256": hashlib.sha256(payload).hexdigest(),
+            }
+            Path(str(path) + ".manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            self.assertEqual(digest, manifest["prepared_jsonl_sha256"])
+            self.assertEqual(rows[0]["chunks"], ["original"])
+            self.assertEqual(
+                verify_prepared_manifest(path, prepared_digest=digest),
+                manifest,
+            )
+
     def test_prepared_manifest_counts_reject_malformed_rows(self):
         from evaluate_memoryagentbench_evidence import _prepared_manifest_counts
 
