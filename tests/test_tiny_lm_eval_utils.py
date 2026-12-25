@@ -69,6 +69,16 @@ class TinyLMEvaluationUtilityTests(unittest.TestCase):
         self.assertIsNone(
             byte_cross_entropy_metric(1.25, 99, 100, "utf8-byte-v1")
         )
+        for mean_loss in (float("nan"), float("inf"), float("-inf"), True, "1.25"):
+            with self.subTest(mean_loss=mean_loss):
+                self.assertIsNone(
+                    byte_cross_entropy_metric(mean_loss, 100, 100, "utf8-byte-v1")
+                )
+        for token_count, byte_count in ((True, 1), (100, True), (100.0, 100), (100, 100.0)):
+            with self.subTest(token_count=token_count, byte_count=byte_count):
+                self.assertIsNone(
+                    byte_cross_entropy_metric(1.25, token_count, byte_count, "utf8-byte-v1")
+                )
 
 
 if __name__ == "__main__":
