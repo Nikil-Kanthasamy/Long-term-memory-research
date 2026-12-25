@@ -198,6 +198,22 @@ class EvidenceAnnotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "qa_pair_id must be a trimmed, non-empty string"):
             validate_annotations(prepared, [])
 
+    def test_accepts_integer_prepared_qa_id_and_normalizes_identity(self):
+        prepared, annotation = fixture()
+        prepared[0]["qa_pairs"][0]["qa_pair_ids"] = 7
+        annotation["qa_pair_id"] = "7"
+        result = validate_annotations(prepared, [annotation])
+        self.assertEqual(result["annotations"], 1)
+
+    def test_rejects_integer_and_string_prepared_qa_id_collision(self):
+        prepared, _ = fixture()
+        prepared[0]["qa_pairs"].append({
+            "qa_pair_id": "7", "question": "another question",
+        })
+        prepared[0]["qa_pairs"][0]["qa_pair_ids"] = 7
+        with self.assertRaisesRegex(ValueError, "duplicate prepared QA identity"):
+            validate_annotations(prepared, [])
+
     def test_rejects_malformed_prepared_context_identity(self):
         prepared, _ = fixture()
         prepared[0]["context_index"] = True
