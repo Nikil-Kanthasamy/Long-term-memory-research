@@ -6,6 +6,7 @@ This is a lexical proxy, not semantic evidence recall or answer accuracy.
 Input/output files contain benchmark text locally; the report contains counts only.
 """
 import argparse
+import hashlib
 import json
 import sys
 import re
@@ -18,6 +19,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from evaluate_memoryagentbench_evidence import (
+    read_jsonl_with_sha256, verify_prepared_manifest,
+)
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -246,20 +250,24 @@ def main():
         )
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
-    rows = []
-    with Path(args.prepared).open("rb") as handle:
-        for line_no, raw_line in enumerate(handle, start=1):
-            try:
-                line = raw_line.decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise ValueError(f"{args.prepared}:{line_no}: invalid UTF-8") from exc
-            if not line.strip():
-                continue
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{args.prepared}:{line_no}: invalid JSON") from exc
+    manifest_path = Path(str(args.prepared) + ".manifest.json")
+    try:
+        rows, prepared_digest = read_jsonl_with_sha256(args.prepared)
+        manifest_payload = manifest_path.read_bytes()
+        prepared_manifest = verify_prepared_manifest(
+            args.prepared, prepared_digest=prepared_digest,
+            manifest_payload=manifest_payload,
+        )
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     report = evaluate(rows, eventqa_query_mode=args.eventqa_query_mode)
+    report["reproducibility"] = {
+        "dataset_id": prepared_manifest["dataset_id"],
+        "dataset_revision": prepared_manifest["dataset_revision"],
+        "prepared_split": prepared_manifest["split"],
+        "prepared_jsonl_sha256": prepared_digest,
+        "prepared_manifest_sha256": hashlib.sha256(manifest_payload).hexdigest(),
+    }
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_private_json(destination, report, overwrite=args.overwrite)
