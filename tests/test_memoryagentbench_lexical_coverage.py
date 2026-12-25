@@ -114,12 +114,22 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
             ([{"source": "s", "chunks": ["x"], "qa_pairs": [None]}], "QA pair 0:0 must be"),
             ([{"source": "s", "chunks": ["x"], "qa_pairs": [{"question": "Q", "answers": "bad"}]}], "answers must be a list"),
             ([{"source": "s", "chunks": ["x"], "qa_pairs": [{"question": "Q", "answers": [["ok", 3]]}]}], "answer aliases must contain"),
-            ([{"source": "s", "chunks": [1], "qa_pairs": []}], "string chunks list"),
+            ([{"source": "s", "chunks": [1], "qa_pairs": []}], "non-empty list of non-empty string chunks"),
         ]
         for rows, message in malformed:
             with self.subTest(message=message):
                 with self.assertRaisesRegex(ValueError, message):
                     evaluate(rows)
+
+    def test_rejects_blank_prepared_chunks(self):
+        for chunks in ([], [""], ["   "], ["valid", None]):
+            with self.subTest(chunks=chunks):
+                with self.assertRaisesRegex(ValueError, "non-empty list of non-empty string chunks"):
+                    evaluate([{
+                        "source": "factconsolidation_test",
+                        "chunks": chunks,
+                        "qa_pairs": [],
+                    }])
 
     def test_eventqa_previous_event_list_rejects_non_string_entries(self):
         pair = {"previous_event": ["known event", None]}
