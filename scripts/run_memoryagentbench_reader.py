@@ -1932,6 +1932,9 @@ def main():
         manifest = build_experiment_manifest(
             args.prepared, destination, manifest_path, args, plan,
             resumed=args.resume, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+            prepared_rows=prepared, prepared_manifest=prepared_manifest,
+            prepared_digest=prepared_digest,
+            prepared_manifest_digest=prepared_manifest_digest,
         )
         write_experiment_manifest(
             manifest_path, manifest,
