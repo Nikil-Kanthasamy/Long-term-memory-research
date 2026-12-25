@@ -46,9 +46,16 @@ def load_manifest(path):
             if not line.strip():
                 continue
             record = json.loads(line)
+            if not isinstance(record, dict):
+                raise ValueError(f"Manifest line {line_number}: record must be a JSON object")
             blind_id = record.get("blind_draft_id")
-            if not blind_id or blind_id in records:
-                raise ValueError(f"Manifest line {line_number}: missing or duplicate blind_draft_id")
+            if (not isinstance(blind_id, str) or not blind_id.strip()
+                    or blind_id != blind_id.strip() or blind_id in records):
+                raise ValueError(f"Manifest line {line_number}: blind_draft_id must be a unique, trimmed, non-empty string")
+            case_id = record.get("case_id")
+            if (not isinstance(case_id, str) or not case_id.strip()
+                    or case_id != case_id.strip()):
+                raise ValueError(f"Manifest line {line_number}: case_id must be a trimmed, non-empty string")
             if record.get("condition") not in CONDITIONS:
                 raise ValueError(f"Manifest line {line_number}: unknown condition")
             records[blind_id] = record
