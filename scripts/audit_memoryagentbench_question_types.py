@@ -102,8 +102,9 @@ def audit_question_types(prepared_rows):
 def load_and_audit(prepared_path, manifest_path):
     prepared_path, manifest_path = Path(prepared_path), Path(manifest_path)
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        manifest_payload = manifest_path.read_bytes()
+        manifest = json.loads(manifest_payload.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("prepared manifest is unreadable") from exc
     if not isinstance(manifest, dict) or manifest.get("artifact_type") != "memoryagentbench-prepared":
         raise ValueError("prepared manifest has an invalid artifact type")
@@ -115,7 +116,9 @@ def load_and_audit(prepared_path, manifest_path):
     report = audit_question_types(prepared_rows)
     report["dataset_revision"] = manifest["dataset_revision"]
     report["prepared_jsonl_sha256"] = actual_hash
-    report["prepared_manifest_sha256"] = sha256_file(manifest_path)
+    report["prepared_manifest_sha256"] = hashlib.sha256(
+        manifest_payload
+    ).hexdigest()
     return report
 
 
