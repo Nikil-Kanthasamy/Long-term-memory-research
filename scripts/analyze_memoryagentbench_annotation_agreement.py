@@ -20,6 +20,9 @@ from evaluate_memoryagentbench_evidence import (  # noqa: E402
     PINNED_DATASET_REVISION,
     _identity,
     read_jsonl,
+    read_jsonl_with_sha256,
+    verify_prepared_manifest,
+    validate_dataset_revision,
     validate_annotations,
     build_prepared_index,
 )
@@ -314,14 +317,21 @@ def main():
     except (FileExistsError, ValueError) as exc:
         parser.error(str(exc))
 
-    prepared = read_jsonl(args.prepared)
+    prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
+    prepared_manifest = verify_prepared_manifest(
+        args.prepared, prepared_digest=prepared_digest
+    )
+    dataset_revision = validate_dataset_revision(
+        prepared_manifest, args.dataset_revision
+    )
     annotations_a = read_jsonl(args.annotator_a)
     annotations_b = read_jsonl(args.annotator_b)
     report = analyze_agreement(
         prepared, annotations_a, annotations_b,
-        dataset_revision=args.dataset_revision,
+        dataset_revision=dataset_revision,
         allow_partial_coverage=args.allow_partial_coverage,
     )
+    report["prepared_jsonl_sha256"] = prepared_digest
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_private_json(destination, report, overwrite=args.overwrite)
