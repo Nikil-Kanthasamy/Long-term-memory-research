@@ -87,6 +87,27 @@ class ContentCreationTests(unittest.TestCase):
                                    retriever=retriever, generator=Mock())
         retriever.assert_not_called()
 
+    def test_create_content_rejects_invalid_user_id_and_memory_flag_before_retrieval(self):
+        retriever = Mock(side_effect=AssertionError("retrieval must not run"))
+        for kwargs, message in (
+            ({"user_id": None}, "user_id must be"),
+            ({"user_id": "  "}, "user_id must be"),
+            ({"use_memory": "false"}, "use_memory must be"),
+            ({"use_memory": 1}, "use_memory must be"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                user_id = kwargs.pop("user_id", "alice")
+                with self.assertRaisesRegex(ValueError, message):
+                    create_content(
+                        object(), user_id, "topic", retriever=retriever,
+                        generator=Mock(), **kwargs,
+                    )
+        retriever.assert_not_called()
+
+    def test_prompt_rejects_unsupported_length(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported length"):
+            build_content_prompt("topic", length="unbounded")
+
     def test_create_content_rejects_invalid_top_k_before_retrieval(self):
         retriever = Mock(side_effect=AssertionError("retrieval must not run"))
         for value in (0, -1, True, 1.5, "2", None):
