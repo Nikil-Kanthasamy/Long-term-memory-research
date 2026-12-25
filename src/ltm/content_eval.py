@@ -501,7 +501,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
             raise ValueError(
                 "Manifest draft, case, and condition IDs must be trimmed, non-empty strings"
             )
-        if condition not in {"no_memory", "memory", "memory_plus_review"}:
+        if condition not in ("no_memory", "memory", "memory_plus_review"):
             raise ValueError(f"Unknown content evaluation condition: {condition}")
         if blind_id in mapping:
             raise ValueError(f"Duplicate draft ID in manifest: {blind_id}")
