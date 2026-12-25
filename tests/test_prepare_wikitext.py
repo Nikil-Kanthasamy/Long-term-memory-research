@@ -26,6 +26,26 @@ class WikiTextPreparationTests(unittest.TestCase):
             write_dataset_outputs(dataset, directory, "3.3.2", overwrite=True)
             self.assertEqual(existing.read_text(encoding="utf-8"), "replacement\n")
 
+    def test_malformed_later_split_does_not_publish_partial_outputs(self):
+        dataset = {
+            "train": [{"text": "valid training row"}],
+            "validation": [{"text": 123}],
+            "test": [{"text": "valid test row"}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "not-created"
+            with self.assertRaisesRegex(ValueError, "validation row 1 text must be a string"):
+                write_dataset_outputs(dataset, output, "3.3.2")
+            self.assertFalse(output.exists())
+
+    def test_missing_split_does_not_create_output_directory(self):
+        dataset = {"train": [{"text": "train"}], "validation": [{"text": "validation"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "not-created"
+            with self.assertRaisesRegex(ValueError, "missing the 'test' split"):
+                write_dataset_outputs(dataset, output, "3.3.2")
+            self.assertFalse(output.exists())
+
     def test_pins_dataset_revision_and_fingerprints_each_output_split(self):
         dataset = {
             "train": [{"text": "train one"}, {"text": " "}, {"text": "train two"}],
