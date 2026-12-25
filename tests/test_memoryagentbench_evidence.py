@@ -302,10 +302,10 @@ class EvidenceAnnotationTests(unittest.TestCase):
                 "split": "Accurate_Retrieval", "source": "eventqa_demo",
                 "context_index": 0, "chunks": ["original"],
                 "qa_pairs": [{"qa_pair_id": "q1"}],
-            }) + "\\n").encode()
+            }) + "\n").encode()
             path.write_bytes(payload)
             rows, digest = read_jsonl_with_sha256(path)
-            path.write_bytes(b'{"source":"replacement"}\\n')
+            path.write_bytes(b'{"source":"replacement"}\n')
             manifest = {
                 "schema_version": 1,
                 "artifact_type": "memoryagentbench-prepared",
