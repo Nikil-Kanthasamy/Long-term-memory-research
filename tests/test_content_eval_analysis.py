@@ -71,6 +71,46 @@ class ContentRatingAnalysisTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         analyze_ratings(ratings, manifest)
 
+    def test_unsupported_claims_uses_the_defined_one_to_five_scale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "manifest.jsonl").write_text(
+                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\\n",
+                encoding="utf-8",
+            )
+            fields = [
+                "reviewer_id", "blind_draft_id", "relevance", "personalization",
+                "factual_consistency", "style_consistency", "completeness",
+                "readability", "unsupported_claims",
+            ]
+            for score in (0, 6, 100, -1):
+                with self.subTest(unsupported_claims=score):
+                    with (root / "ratings.csv").open("w", newline="", encoding="utf-8") as handle:
+                        writer = csv.writer(handle)
+                        writer.writerow(fields)
+                        writer.writerow(["r1", "D1", *([4] * 6), score])
+                    with self.assertRaisesRegex(ValueError, "integer from 1 to 5"):
+                        analyze_ratings(root / "ratings.csv", root / "manifest.jsonl")
+
+    def test_reviewer_id_is_required_for_each_rating_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "manifest.jsonl").write_text(
+                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\\n",
+                encoding="utf-8",
+            )
+            fields = [
+                "reviewer_id", "blind_draft_id", "relevance", "personalization",
+                "factual_consistency", "style_consistency", "completeness",
+                "readability", "unsupported_claims",
+            ]
+            with (root / "ratings.csv").open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(fields)
+                writer.writerow(["", "D1", *([4] * 7)])
+            with self.assertRaisesRegex(ValueError, "reviewer_id is required"):
+                analyze_ratings(root / "ratings.csv", root / "manifest.jsonl")
+
     def test_invalid_scale_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
