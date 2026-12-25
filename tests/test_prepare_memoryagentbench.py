@@ -149,6 +149,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             destination = Path(directory) / "prepared.jsonl"
+            manifest_path = Path(str(source) + ".manifest.json")
             original = b'{}\n'
             source.write_bytes(original)
             source_manifest = {
@@ -160,12 +161,12 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 "exported_rows": 1,
                 "export_jsonl_sha256": hashlib.sha256(original).hexdigest(),
             }
-            Path(str(source) + ".manifest.json").write_text(
-                json.dumps(source_manifest), encoding="utf-8"
-            )
+            manifest_payload = json.dumps(source_manifest).encode("utf-8")
+            manifest_path.write_bytes(manifest_payload)
 
             def mutate_source_after_read(rows, split, chunk_size):
                 source.write_bytes(b'{"changed":true}\n')
+                manifest_path.write_text('{"artifact_type":"replaced"}', encoding="utf-8")
                 return [{
                     "source": "eventqa_demo", "chunks": ["prepared"],
                     "qa_pairs": [{"question": "Q"}],
@@ -191,7 +192,14 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 prepared_manifest["source_export_jsonl_sha256"],
                 hashlib.sha256(source.read_bytes()).hexdigest(),
             )
-
+            self.assertEqual(
+                prepared_manifest["source_export_manifest_sha256"],
+                hashlib.sha256(manifest_payload).hexdigest(),
+            )
+            self.assertNotEqual(
+                prepared_manifest["source_export_manifest_sha256"],
+                hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+            )
 
     def test_chunking_provenance_failure_does_not_publish_partial_output(self):
         from unittest.mock import patch
