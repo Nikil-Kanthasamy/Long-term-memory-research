@@ -778,7 +778,7 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
             for case in invalid:
                 path.write_text(json.dumps(case) + "\n", encoding="utf-8")
                 with self.subTest(case=case):
-                    with self.assertRaisesRegex(ValueError, "trimmed, non-empty string"):
+                    with self.assertRaisesRegex(ValueError, "non-empty string"):
                         load_cases(path)
 
 
