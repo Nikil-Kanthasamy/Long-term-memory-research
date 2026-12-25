@@ -31,9 +31,11 @@ def normalize_answer(text):
 
 def flatten_aliases(values):
     result = []
-    for value in values:
+    pending = list(reversed(values))
+    while pending:
+        value = pending.pop()
         if isinstance(value, list):
-            result.extend(flatten_aliases(value))
+            pending.extend(reversed(value))
         elif isinstance(value, str):
             normalized = normalize_answer(value)
             if normalized:
@@ -151,15 +153,15 @@ def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_on
             answers = pair.get("answers")
             if not isinstance(answers, list):
                 raise ValueError(f"prepared QA pair {row_index}:{pair_index} answers must be a list")
-            def validate_alias_shape(values):
-                for value in values:
-                    if isinstance(value, list):
-                        validate_alias_shape(value)
-                    elif not isinstance(value, str):
-                        raise ValueError(
-                            f"prepared QA pair {row_index}:{pair_index} answer aliases must contain only strings or lists"
-                        )
-            validate_alias_shape(answers)
+            pending_aliases = list(reversed(answers))
+            while pending_aliases:
+                value = pending_aliases.pop()
+                if isinstance(value, list):
+                    pending_aliases.extend(reversed(value))
+                elif not isinstance(value, str):
+                    raise ValueError(
+                        f"prepared QA pair {row_index}:{pair_index} answer aliases must contain only strings or lists"
+                    )
             aliases = flatten_aliases(answers)
             if not aliases:
                 raise ValueError("question has no non-empty normalized answer aliases")
