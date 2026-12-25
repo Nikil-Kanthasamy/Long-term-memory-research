@@ -494,9 +494,15 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         blind_id = record.get("blind_draft_id")
         case_id = record.get("case_id")
         condition = record.get("condition")
-        if not all(isinstance(value, str) and value.strip()
-                   for value in (blind_id, case_id, condition)):
-            raise ValueError("Manifest records require draft, case, and condition IDs")
+        if not all(
+            isinstance(value, str) and value.strip() and value == value.strip()
+            for value in (blind_id, case_id, condition)
+        ):
+            raise ValueError(
+                "Manifest draft, case, and condition IDs must be trimmed, non-empty strings"
+            )
+        if condition not in {"no_memory", "memory", "memory_plus_review"}:
+            raise ValueError(f"Unknown content evaluation condition: {condition}")
         if blind_id in mapping:
             raise ValueError(f"Duplicate draft ID in manifest: {blind_id}")
         if condition in case_conditions.setdefault(case_id, {}):
