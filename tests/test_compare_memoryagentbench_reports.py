@@ -140,6 +140,38 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                             main()
                     self.assertEqual(output.read_text(encoding="utf-8"), before)
 
+    def test_coverage_denominators_must_be_positive_integers_and_sum(self):
+        mutations = (
+            lambda report: report["conditions"]["oracle"].update(questions=True),
+            lambda report: report["conditions"]["oracle"].update(contexts=0),
+            lambda report: report["conditions"]["oracle"]["by_source"]["eventqa_full"].update(questions=1.5),
+            lambda report: report["conditions"]["oracle"]["by_split"]["Accurate_Retrieval"].update(contexts=-1),
+            lambda report: report["conditions"]["oracle"]["by_source"]["eventqa_full"].update(questions=1),
+        )
+        for mutate in mutations:
+            report = make_report()
+            mutate(report)
+            with self.subTest(report=report):
+                with self.assertRaises(IncompatibleReportsError):
+                    compatibility_signature(report)
+
+    def test_scope_denominators_must_be_positive_integers(self):
+        for field, value in (
+            ("prepared_contexts_in_scope", True),
+            ("prepared_questions_in_scope", 0),
+            ("contexts_prepared", 1.5),
+            ("questions_prepared", -1),
+        ):
+            report = make_report()
+            if field in ("contexts_prepared", "questions_prepared"):
+                report[field] = value
+            else:
+                report["reader_evaluation_scope"][field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(IncompatibleReportsError):
+                    compatibility_signature(report)
+
+
     def test_malformed_condition_coverage_metadata_raises_domain_error(self):
         malformed_reports = []
 
