@@ -753,6 +753,34 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
                         load_cases(path)
 
 
+    def test_answer_aliases_must_have_nonempty_normalized_tokens(self):
+        from scripts.evaluate_tiny_lm_memory_qa import accepted_answer_references
+        for case in (
+            {"expected_answer": "!!!"},
+            {"expected_answer": "42", "accepted_answers": ["42", "!!!"]},
+        ):
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, "alphanumeric tokens"):
+                    accepted_answer_references(case)
+
+    def test_case_and_cluster_ids_must_be_trimmed(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from scripts.evaluate_tiny_lm_memory_qa import load_cases
+        invalid = (
+            {"question": "Q", "expected_answer": "A", "id": " case-1"},
+            {"question": "Q", "expected_answer": "A", "fact_cluster_id": "cluster-1 "},
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cases.jsonl"
+            for case in invalid:
+                path.write_text(json.dumps(case) + "\n", encoding="utf-8")
+                with self.subTest(case=case):
+                    with self.assertRaisesRegex(ValueError, "trimmed, non-empty string"):
+                        load_cases(path)
+
+
     def test_paraphrase_alias_fixture_has_balanced_fact_clusters_and_curated_rubrics(self):
         from scripts.evaluate_tiny_lm_memory_qa import load_cases, accepted_answer_references
         cases = load_cases("examples/tiny_lm_memory_qa_paraphrase_alias_eval.jsonl")
