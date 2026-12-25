@@ -58,13 +58,16 @@ def _aliases(values):
     if not isinstance(values, list):
         raise ValueError("Answer aliases must be a string or a list of strings")
     flattened = []
-    for value in values:
-        if isinstance(value, list):
-            flattened.extend(_aliases(value))
-        elif isinstance(value, str):
-            flattened.append(value)
-        else:
-            raise ValueError("Answer aliases must contain only strings or nested lists")
+    pending = [values]
+    while pending:
+        current = pending.pop()
+        for value in reversed(current):
+            if isinstance(value, list):
+                pending.append(value)
+            elif isinstance(value, str):
+                flattened.append(value)
+            else:
+                raise ValueError("Answer aliases must contain only strings or nested lists")
     return flattened
 
 
