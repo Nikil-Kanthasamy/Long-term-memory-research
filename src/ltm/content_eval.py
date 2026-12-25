@@ -89,8 +89,9 @@ def _validate_content_cases(cases):
     for index, case in enumerate(cases):
         _validate_content_case(case, index)
         case_id = case.get("id", f"case-{index + 1:03d}")
-        if not isinstance(case_id, str) or not case_id.strip():
-            raise ValueError(f"Case {index} id must be a non-empty string")
+        if (not isinstance(case_id, str) or not case_id.strip()
+                or case_id != case_id.strip()):
+            raise ValueError(f"Case {index} id must be a trimmed, non-empty string")
         if case_id in seen_ids:
             raise ValueError(f"Duplicate content evaluation case id: {case_id}")
         seen_ids.add(case_id)
