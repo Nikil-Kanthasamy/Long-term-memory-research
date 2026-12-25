@@ -538,6 +538,86 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unsupported schema"):
                 validate_reader_manifest(manifest, root / "prepared.jsonl", root / "predictions.jsonl")
 
+    def test_jsonl_snapshot_returns_rows_and_hash_from_same_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.jsonl"
+            original = json.dumps({"condition": "oracle", "value": "original"}).encode() + b"\\n"
+            path.write_bytes(original)
+            rows, digest = score_module._read_jsonl_with_sha256(path)
+            path.write_bytes(json.dumps({"condition": "replacement"}).encode() + b"\\n")
+            self.assertEqual(rows, [{"condition": "oracle", "value": "original"}])
+            self.assertEqual(digest, hashlib.sha256(original).hexdigest())
+
+    def test_reader_manifest_validation_uses_exact_parsed_input_snapshots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            predictions = root / "predictions.jsonl"
+            reader_path = root / "reader-manifest.json"
+            prepared_payload = json.dumps({
+                "split": "A", "source": "source-a", "context_index": 0,
+                "chunks": ["support"], "qa_pairs": [],
+            }).encode() + b"\\n"
+            prediction_payload = json.dumps({"condition": "oracle"}).encode() + b"\\n"
+            prepared_hash = hashlib.sha256(prepared_payload).hexdigest()
+            prediction_hash = hashlib.sha256(prediction_payload).hexdigest()
+            chunking = {"algorithm": "test"}
+            prepared_manifest = {
+                "schema_version": 1, "artifact_type": "memoryagentbench-prepared",
+                "prepared_jsonl_sha256": prepared_hash,
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "pinned", "split": "A",
+                "chunking": chunking,
+            }
+            prepared_manifest_payload = json.dumps(prepared_manifest).encode()
+            reader_manifest = {
+                "schema_version": 1,
+                "configuration": {
+                    "prepared_manifest_sha256": hashlib.sha256(prepared_manifest_payload).hexdigest(),
+                    "dataset_id": "ai-hyz/MemoryAgentBench",
+                    "dataset_revision": "pinned", "prepared_split": "A",
+                    "prepared_chunking": chunking,
+                    "prepared_input_sha256": prepared_hash,
+                },
+                "execution": {
+                    "prediction_rows": 1,
+                    "prediction_output_sha256": prediction_hash,
+                    "prediction_rows_by_condition": {"oracle": 1},
+                },
+            }
+            reader_manifest_payload = json.dumps(reader_manifest).encode()
+            prepared.write_bytes(prepared_payload)
+            predictions.write_bytes(prediction_payload)
+            Path(str(prepared) + ".manifest.json").write_bytes(prepared_manifest_payload)
+            reader_path.write_bytes(reader_manifest_payload)
+
+            prepared_rows, actual_prepared_hash = score_module._read_jsonl_with_sha256(prepared)
+            prediction_rows, actual_prediction_hash = score_module._read_jsonl_with_sha256(predictions)
+            prepared.write_text('{"changed":true}', encoding="utf-8")
+            predictions.write_text('{"condition":"changed"}', encoding="utf-8")
+            Path(str(prepared) + ".manifest.json").write_text("{}", encoding="utf-8")
+            reader_path.write_text("{}", encoding="utf-8")
+
+            validated = validate_reader_manifest(
+                reader_path, prepared, predictions,
+                prepared_hash=actual_prepared_hash,
+                prediction_hash=actual_prediction_hash,
+                reader_manifest_payload=reader_manifest_payload,
+                prepared_manifest_payload=prepared_manifest_payload,
+                prediction_rows=prediction_rows,
+            )
+            self.assertEqual(validated, reader_manifest)
+            scorer = root / "scorer.py"
+            scorer.write_text("pass", encoding="utf-8")
+            provenance = build_scoring_provenance(
+                prepared, predictions, scorer, 7, 100, False,
+                reader_manifest=validated,
+                prepared_hash=actual_prepared_hash,
+                prediction_hash=actual_prediction_hash,
+            )
+            self.assertEqual(provenance["inputs"]["prepared_jsonl_sha256"], prepared_hash)
+            self.assertEqual(provenance["inputs"]["predictions_jsonl_sha256"], prediction_hash)
+
     def test_reader_manifest_rejects_boolean_prediction_row_count(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
