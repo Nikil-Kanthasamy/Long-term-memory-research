@@ -556,7 +556,8 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             reader_path = root / "reader-manifest.json"
             prepared_payload = json.dumps({
                 "split": "A", "source": "source-a", "context_index": 0,
-                "chunks": ["support"], "qa_pairs": [],
+                "chunks": ["support"],
+                "qa_pairs": [{"qa_pair_id": "q1", "question": "Q", "answers": ["A"]}],
             }).encode() + b"\n"
             prediction_payload = json.dumps({"condition": "oracle"}).encode() + b"\n"
             prepared_hash = hashlib.sha256(prepared_payload).hexdigest()
@@ -583,6 +584,10 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                     "prediction_rows": 1,
                     "prediction_output_sha256": prediction_hash,
                     "prediction_rows_by_condition": {"oracle": 1},
+                    "expected_prediction_rows": 1,
+                    "expected_prediction_rows_by_condition": {"oracle": 1},
+                    "prediction_coverage_fraction": 1.0,
+                    "is_complete": True,
                 },
             }
             reader_manifest_payload = json.dumps(reader_manifest).encode()
@@ -607,7 +612,10 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
                 prediction_rows=prediction_rows,
                 prepared_rows=prepared_rows,
             )
-            self.assertEqual(validated, reader_manifest)
+            self.assertEqual(validated["conditions"], ["oracle"])
+            self.assertEqual(
+                validated["sha256"], hashlib.sha256(reader_manifest_payload).hexdigest()
+            )
             scorer = root / "scorer.py"
             scorer.write_text("pass", encoding="utf-8")
             provenance = build_scoring_provenance(
