@@ -121,7 +121,7 @@ class AnnotationAgreementTests(unittest.TestCase):
                 "analyze_memoryagentbench_annotation_agreement.write_private_json"
             ) as writer:
                 main()
-            verify.assert_called_once_with(paths[0], prepared_digest="a" * 64)
+            verify.assert_called_once_with(str(paths[0]), prepared_digest="a" * 64)
             validate.assert_called_once()
             self.assertTrue(analyze.call_args.kwargs["allow_partial_coverage"])
             self.assertEqual(writer.call_args.args[1]["prepared_jsonl_sha256"], "a" * 64)
