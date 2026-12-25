@@ -384,14 +384,14 @@ class TinyLMEvaluationPreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cases = root / "cases.jsonl"
-            cases.write_text('{"question": "", "expected_answer": "x"}\\n', encoding="utf-8")
+            cases.write_text('{"question": "", "expected_answer": "x"}\n', encoding="utf-8")
             argv = [
                 "evaluate_tiny_lm_memory_qa.py", "--checkpoint", str(root / "model.pt"),
                 "--cases", str(cases), "--database", str(root / "memory.sqlite3"),
                 "--output", str(root / "report.json"),
             ]
-            with patch.object(sys, "argv", argv), \\
-                 patch.object(evaluation, "load_checkpoint", side_effect=AssertionError("checkpoint loaded")), \\
+            with patch.object(sys, "argv", argv), \
+                 patch.object(evaluation, "load_checkpoint", side_effect=AssertionError("checkpoint loaded")), \
                  patch.object(evaluation, "MemoryStore", side_effect=AssertionError("database initialized")):
                 with self.assertRaisesRegex(ValueError, "question must be a non-empty string"):
                     evaluation.main()
