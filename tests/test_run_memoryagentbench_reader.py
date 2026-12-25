@@ -878,6 +878,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "context_index": 0, "chunks": ["supporting text"],
                 "qa_pairs": [{
                     "qa_pair_id": "q1", "question": "What happened?",
+                    "previous_event": "A supporting event happened.",
                     "answers": ["an event"],
                 }],
             }]
