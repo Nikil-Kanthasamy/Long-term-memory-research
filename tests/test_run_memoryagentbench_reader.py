@@ -867,6 +867,64 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 self.assertNotIn(private_text, serialized)
             self.assertFalse(saved["privacy"]["contains_credentials"])
 
+    def test_reader_manifest_and_resume_lock_use_loaded_input_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared_path = Path(directory) / "prepared.jsonl"
+            prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
+            predictions = Path(directory) / "predictions.jsonl"
+            experiment_manifest_path = Path(directory) / "experiment.json"
+            prepared_rows = [{
+                "split": "Accurate_Retrieval", "source": "eventqa_demo",
+                "context_index": 0, "chunks": ["supporting text"],
+                "qa_pairs": [{
+                    "qa_pair_id": "q1", "question": "What happened?",
+                    "answers": ["an event"],
+                }],
+            }]
+            prepared_path.write_text(json.dumps(prepared_rows[0]) + "\n", encoding="utf-8")
+            prepared_manifest = {
+                "schema_version": 1,
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_id": "ai-hyz/MemoryAgentBench",
+                "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
+                "split": "Accurate_Retrieval",
+                "chunking": {"algorithm": "test"},
+            }
+            prepared_manifest_path.write_text(json.dumps(prepared_manifest), encoding="utf-8")
+            predictions.write_text(json.dumps({"condition": "bm25"}) + "\n", encoding="utf-8")
+            args = SimpleNamespace(
+                conditions=["bm25"], top_k=1, max_contexts=1,
+                limit_per_context=1, max_input_tokens=1000,
+                max_total_requests=10, code_revision=None,
+            )
+            plan = {"remaining_requests": 1, "estimated_input_tokens_gpt4o": 12}
+            prepared_digest = "a" * 64
+            manifest_digest = "b" * 64
+            prepared_path.write_text('{"replaced":true}\\n', encoding="utf-8")
+            prepared_manifest_path.write_text('{"artifact_type":"replaced"}', encoding="utf-8")
+
+            with patch.object(reader, "load_encoding", return_value=SimpleNamespace(name="o200k_base")), patch.object(
+                reader.importlib.metadata, "version", return_value="0.9.0"
+            ):
+                experiment = build_experiment_manifest(
+                    prepared_path, predictions, experiment_manifest_path, args,
+                    plan, False, "test-model",
+                    prepared_rows=prepared_rows, prepared_manifest=prepared_manifest,
+                    prepared_digest=prepared_digest,
+                    prepared_manifest_digest=manifest_digest,
+                )
+            lock = reader.build_resume_lock_configuration(
+                prepared_path, args, "test-model",
+                prepared_manifest=prepared_manifest,
+                prepared_digest=prepared_digest,
+                prepared_manifest_digest=manifest_digest,
+            )
+            self.assertEqual(experiment["configuration"]["prepared_input_sha256"], prepared_digest)
+            self.assertEqual(experiment["configuration"]["prepared_manifest_sha256"], manifest_digest)
+            self.assertEqual(experiment["execution"]["expected_prediction_rows"], 1)
+            self.assertEqual(lock["prepared_input_sha256"], prepared_digest)
+            self.assertEqual(lock["prepared_manifest_sha256"], manifest_digest)
+
     def test_resume_manifest_rejects_changed_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "manifest.json"
