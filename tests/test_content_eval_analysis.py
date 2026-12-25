@@ -56,7 +56,7 @@ class ContentRatingAnalysisTests(unittest.TestCase):
             ratings = root / "ratings.csv"
             ratings.write_text(
                 "reviewer_id,blind_draft_id,relevance,personalization,"
-                "factual_consistency,style_consistency,completeness,readability,unsupported_claims\\n",
+                "factual_consistency,style_consistency,completeness,readability,unsupported_claims\n",
                 encoding="utf-8",
             )
             manifest = root / "manifest.jsonl"
@@ -67,7 +67,7 @@ class ContentRatingAnalysisTests(unittest.TestCase):
                 json.dumps({"blind_draft_id": " D1 ", "case_id": "case-a", "condition": "memory"}),
             ):
                 with self.subTest(invalid=invalid):
-                    manifest.write_text(invalid + "\\n", encoding="utf-8")
+                    manifest.write_text(invalid + "\n", encoding="utf-8")
                     with self.assertRaises(ValueError):
                         analyze_ratings(ratings, manifest)
 
