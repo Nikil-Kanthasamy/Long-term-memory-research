@@ -33,6 +33,12 @@ def _required(mapping, key, label):
     return value
 
 
+def _positive_count(value, label):
+    if type(value) is not int or value < 1:
+        raise IncompatibleReportsError(f"{label} must be a positive integer")
+    return value
+
+
 def _coverage_signature(report):
     conditions = report.get("conditions")
     if not isinstance(conditions, dict) or not conditions:
@@ -69,23 +75,37 @@ def _coverage_signature(report):
             raise IncompatibleReportsError(
                 f"condition {name!r} per-split coverage keys must be non-empty strings"
             )
+        questions = _positive_count(metrics.get("questions"), f"condition {name!r} questions")
+        contexts = _positive_count(metrics.get("contexts"), f"condition {name!r} contexts")
+
+        def validate_groups(groups, label):
+            result = {}
+            for group, values in sorted(groups.items()):
+                group_questions = _positive_count(
+                    values.get("questions"), f"condition {name!r} {label} {group!r} questions"
+                )
+                group_contexts = _positive_count(
+                    values.get("contexts"), f"condition {name!r} {label} {group!r} contexts"
+                )
+                result[group] = {
+                    "questions": group_questions,
+                    "contexts": group_contexts,
+                }
+            if sum(value["questions"] for value in result.values()) != questions:
+                raise IncompatibleReportsError(
+                    f"condition {name!r} {label} question counts do not sum to the total"
+                )
+            if sum(value["contexts"] for value in result.values()) != contexts:
+                raise IncompatibleReportsError(
+                    f"condition {name!r} {label} context counts do not sum to the total"
+                )
+            return result
+
         signatures[name] = {
-            "questions": metrics.get("questions"),
-            "contexts": metrics.get("contexts"),
-            "by_source": {
-                source: {
-                    "questions": values.get("questions"),
-                    "contexts": values.get("contexts"),
-                }
-                for source, values in sorted(by_source.items())
-            },
-            "by_split": {
-                split: {
-                    "questions": values.get("questions"),
-                    "contexts": values.get("contexts"),
-                }
-                for split, values in sorted(metrics.get("by_split", {}).items())
-            },
+            "questions": questions,
+            "contexts": contexts,
+            "by_source": validate_groups(by_source, "per-source"),
+            "by_split": validate_groups(by_split, "per-split"),
         }
     first = next(iter(signatures.values()))
     if not first["by_split"]:
@@ -187,6 +207,10 @@ def compatibility_signature(report, compare_bootstrap=True):
         raise IncompatibleReportsError("reader code revision provenance is invalid")
     for field in ("max_contexts", "limit_per_context", "prepared_contexts_in_scope", "prepared_questions_in_scope"):
         _required(scope, field, "reader evaluation scope")
+    _positive_count(scope["prepared_contexts_in_scope"], "prepared_contexts_in_scope")
+    _positive_count(scope["prepared_questions_in_scope"], "prepared_questions_in_scope")
+    _positive_count(report.get("contexts_prepared"), "contexts_prepared")
+    _positive_count(report.get("questions_prepared"), "questions_prepared")
     if scope["max_contexts"] != manifest["max_contexts"] or scope["limit_per_context"] != manifest["limit_per_context"]:
         raise IncompatibleReportsError("reader scope disagrees with manifest configuration")
     if sorted(report["conditions"]) != sorted(manifest["conditions"]):
