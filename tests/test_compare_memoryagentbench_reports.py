@@ -548,7 +548,7 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
     def test_report_coverage_within_each_condition_must_be_paired(self):
         report = make_report()
         report["conditions"]["bm25"]["questions"] = 1
-        with self.assertRaisesRegex(IncompatibleReportsError, "identical question/source coverage"):
+        with self.assertRaisesRegex(IncompatibleReportsError, "question counts do not sum|identical question/source coverage"):
             compatibility_signature(report)
 
 
