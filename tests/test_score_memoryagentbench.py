@@ -194,6 +194,15 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contain only strings"):
             score_prediction("Answer: Paris", [["Paris", None]])
 
+    def test_deeply_nested_answer_aliases_do_not_use_python_recursion(self):
+        aliases = "Paris"
+        for _ in range(1500):
+            aliases = [aliases]
+        self.assertEqual(
+            score_prediction("Answer: Paris", aliases),
+            {"exact_match": 1, "substring_exact_match": 1},
+        )
+
     def test_rejects_empty_answer_aliases(self):
         with self.assertRaisesRegex(ValueError, "non-empty normalized"):
             score_prediction("Answer: anything", ["", "!!!"])
