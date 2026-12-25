@@ -1793,10 +1793,15 @@ def main():
            args.max_total_requests) < 1:
         parser.error("top-k, limits, token budget, and request cap must be positive")
 
-    prepared_payload = Path(args.prepared).read_bytes()
-    prepared_digest = hashlib.sha256(prepared_payload).hexdigest()
     prepared_manifest_path = Path(str(args.prepared) + ".manifest.json")
-    prepared_manifest_payload = prepared_manifest_path.read_bytes()
+    try:
+        prepared_payload = Path(args.prepared).read_bytes()
+        prepared_manifest_payload = prepared_manifest_path.read_bytes()
+    except OSError as exc:
+        raise ValueError(
+            f"cannot read prepared dataset or its manifest: {args.prepared}"
+        ) from exc
+    prepared_digest = hashlib.sha256(prepared_payload).hexdigest()
     prepared_manifest_digest = hashlib.sha256(prepared_manifest_payload).hexdigest()
     prepared_manifest, _prepared_manifest_path = load_prepared_manifest(
         args.prepared, prepared_payload=prepared_payload,
