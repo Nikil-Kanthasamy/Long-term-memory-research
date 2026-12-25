@@ -415,9 +415,11 @@ def _validate_adjudications(path, mapping):
             if not adjudicator or not rationale:
                 raise ValueError(f"Adjudicator and rationale are required on row {line_number}")
             try:
-                datetime.date.fromisoformat(decision_date)
+                parsed_date = datetime.date.fromisoformat(decision_date)
             except ValueError as exc:
                 raise ValueError(f"decision_date must be YYYY-MM-DD on row {line_number}") from exc
+            if parsed_date.isoformat() != decision_date:
+                raise ValueError(f"decision_date must be YYYY-MM-DD on row {line_number}")
             raw_score = (row.get("final_score") or "").strip()
             try:
                 score = int(raw_score)
