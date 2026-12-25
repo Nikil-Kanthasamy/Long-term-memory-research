@@ -1211,12 +1211,16 @@ def resolve_code_revision(explicit=None):
     return revision if re.fullmatch(r"[0-9a-fA-F]{40}", revision) else "not-recorded"
 
 
-def load_prepared_manifest(prepared_path, prepared_payload=None):
+def load_prepared_manifest(prepared_path, prepared_payload=None, manifest_payload=None):
     """Verify the prepared JSONL against its text-free source provenance manifest."""
     prepared_path = Path(prepared_path)
     manifest_path = Path(str(prepared_path) + ".manifest.json")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw_manifest = (
+            manifest_path.read_bytes()
+            if manifest_payload is None else manifest_payload
+        )
+        manifest = json.loads(raw_manifest.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"prepared dataset manifest is unreadable: {manifest_path}") from exc
     if (
@@ -1402,10 +1406,22 @@ def validate_prepared_manifest_counts(manifest, prepared_rows):
         raise ValueError("prepared question count does not match its provenance manifest")
 
 
-def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
-                              args, plan, resumed, model):
+def build_experiment_manifest(
+    prepared_path, prediction_path, manifest_path, args, plan, resumed, model,
+    prepared_rows=None, prepared_manifest=None, prepared_digest=None,
+    prepared_manifest_digest=None,
+):
     """Build a text-free, secret-free record of the completed experiment."""
-    prepared_manifest, prepared_manifest_path = load_prepared_manifest(prepared_path)
+    if prepared_manifest is None:
+        prepared_manifest, prepared_manifest_path = load_prepared_manifest(prepared_path)
+    else:
+        prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
+    if prepared_digest is None:
+        prepared_digest = sha256_file(prepared_path)
+    if prepared_manifest_digest is None:
+        prepared_manifest_digest = sha256_file(prepared_manifest_path)
+    if prepared_rows is None:
+        prepared_rows = load_jsonl(prepared_path)
 
     predictions = load_jsonl(prediction_path)
     counts = {}
@@ -1416,8 +1432,8 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
     configuration = {
         "dataset_id": prepared_manifest["dataset_id"],
         "dataset_revision": prepared_manifest["dataset_revision"],
-        "prepared_input_sha256": sha256_file(prepared_path),
-        "prepared_manifest_sha256": sha256_file(prepared_manifest_path),
+        "prepared_input_sha256": prepared_digest,
+        "prepared_manifest_sha256": prepared_manifest_digest,
         "prepared_split": prepared_manifest["split"],
         "prepared_chunking": prepared_manifest["chunking"],
         "model": model,
@@ -1462,7 +1478,7 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
         condition: 0 for condition in args.conditions
     }
     for _identity, metadata, _prompt in iter_requests(
-        load_jsonl(prepared_path), args.conditions, args.top_k,
+        prepared_rows, args.conditions, args.top_k,
         args.max_contexts, args.limit_per_context,
     ):
         expected_rows_by_condition[metadata["condition"]] += 1
@@ -1479,7 +1495,6 @@ def build_experiment_manifest(prepared_path, prediction_path, manifest_path,
 
     extraction_summary = None
     if "ltm_extracted_memory" in args.conditions:
-        prepared_rows = load_jsonl(prepared_path)
         extraction_summary = build_extraction_checkpoint_summary(
             prepared_rows, Path(str(prediction_path) + ".extraction"),
             args.max_contexts,
@@ -1645,13 +1660,23 @@ def validate_experiment_paths(prepared_path, destination, manifest_path, pending
                 )
 
 
-def build_resume_lock_configuration(prepared_path, args, model):
+def build_resume_lock_configuration(
+    prepared_path, args, model, prepared_manifest=None, prepared_digest=None,
+    prepared_manifest_digest=None,
+):
     """Freeze all material run settings before the first provider request."""
-    _prepared_manifest, prepared_manifest_path = load_prepared_manifest(prepared_path)
+    if prepared_manifest is None:
+        prepared_manifest, prepared_manifest_path = load_prepared_manifest(prepared_path)
+    else:
+        prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
+    if prepared_digest is None:
+        prepared_digest = sha256_file(prepared_path)
+    if prepared_manifest_digest is None:
+        prepared_manifest_digest = sha256_file(prepared_manifest_path)
     return {
         "schema_version": 1,
-        "prepared_input_sha256": sha256_file(prepared_path),
-        "prepared_manifest_sha256": sha256_file(prepared_manifest_path),
+        "prepared_input_sha256": prepared_digest,
+        "prepared_manifest_sha256": prepared_manifest_digest,
         "model": model,
         "conditions": list(args.conditions),
         "top_k": args.top_k,
@@ -1769,8 +1794,13 @@ def main():
         parser.error("top-k, limits, token budget, and request cap must be positive")
 
     prepared_payload = Path(args.prepared).read_bytes()
+    prepared_digest = hashlib.sha256(prepared_payload).hexdigest()
+    prepared_manifest_path = Path(str(args.prepared) + ".manifest.json")
+    prepared_manifest_payload = prepared_manifest_path.read_bytes()
+    prepared_manifest_digest = hashlib.sha256(prepared_manifest_payload).hexdigest()
     prepared_manifest, _prepared_manifest_path = load_prepared_manifest(
-        args.prepared, prepared_payload=prepared_payload
+        args.prepared, prepared_payload=prepared_payload,
+        manifest_payload=prepared_manifest_payload,
     )
     prepared = load_jsonl(args.prepared, payload=prepared_payload)
     validate_prepared_manifest_counts(prepared_manifest, prepared)
@@ -1843,7 +1873,10 @@ def main():
         load_env_file()
         model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
         resume_configuration = build_resume_lock_configuration(
-            args.prepared, args, model_name
+            args.prepared, args, model_name,
+            prepared_manifest=prepared_manifest,
+            prepared_digest=prepared_digest,
+            prepared_manifest_digest=prepared_manifest_digest,
         )
         validate_or_write_resume_lock(
             resume_lock_path, resume_configuration, args.resume,
@@ -1853,6 +1886,9 @@ def main():
             candidate = build_experiment_manifest(
                 args.prepared, destination, manifest_path, args, plan,
                 resumed=True, model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                prepared_rows=prepared, prepared_manifest=prepared_manifest,
+                prepared_digest=prepared_digest,
+                prepared_manifest_digest=prepared_manifest_digest,
             )
             validate_resume_manifest(
                 manifest_path, candidate["configuration"],
