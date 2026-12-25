@@ -162,7 +162,7 @@ def load_cases(path):
         if case_id is not None:
             if (not isinstance(case_id, str) or not case_id.strip()
                     or case_id != case_id.strip()):
-                raise ValueError(f"line {number}: id must be a trimmed, non-empty string when provided")
+                raise ValueError(f"line {number}: id must be a non-empty string without surrounding whitespace")
             if case_id in seen_case_ids:
                 raise ValueError(f"line {number}: duplicate evaluation case id {case_id!r}")
             seen_case_ids.add(case_id)
@@ -171,7 +171,7 @@ def load_cases(path):
             not isinstance(cluster_id, str) or not cluster_id.strip()
             or cluster_id != cluster_id.strip()
         ):
-            raise ValueError(f"line {number}: fact_cluster_id must be a trimmed, non-empty string when provided")
+            raise ValueError(f"line {number}: fact_cluster_id must be a non-empty string without surrounding whitespace")
         memories = item.get("memories", [])
         if not isinstance(memories, list) or not all(isinstance(x, str) and x.strip() for x in memories):
             raise ValueError(f"line {number}: memories must be a list of non-empty strings")
