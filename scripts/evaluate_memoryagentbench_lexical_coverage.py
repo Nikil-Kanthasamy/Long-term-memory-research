@@ -136,8 +136,8 @@ def evaluate(prepared_rows, ks=(1, 5, 10), eventqa_query_mode="previous_event_on
             raise ValueError(f"prepared context row {row_index} must be a JSON object")
         chunks = context.get("chunks")
         if (not isinstance(chunks, list) or not chunks
-                or any(not isinstance(chunk, str) for chunk in chunks)):
-            raise ValueError(f"prepared context row {row_index} must contain a non-empty string chunks list")
+                or any(not isinstance(chunk, str) or not chunk.strip() for chunk in chunks)):
+            raise ValueError(f"prepared context row {row_index} must contain a non-empty list of non-empty string chunks")
         source = context.get("source")
         if (not isinstance(source, str) or not source.strip()
                 or source != source.strip()):
