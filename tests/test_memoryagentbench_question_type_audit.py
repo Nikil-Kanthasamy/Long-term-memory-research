@@ -94,6 +94,37 @@ class QuestionTypeAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 load_and_audit(prepared, manifest_path)
 
+    def test_question_type_audit_uses_rows_from_hashed_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            manifest_path = Path(str(prepared) + ".manifest.json")
+            original = json.dumps({
+                "split": "Conflict_Resolution",
+                "source": "factconsolidation_demo",
+                "qa_pairs": [{"question_type": "multi-hop"}],
+            }).encode("utf-8") + b"\\n"
+            prepared.write_bytes(original)
+            manifest_path.write_text(json.dumps({
+                "artifact_type": "memoryagentbench-prepared",
+                "dataset_revision": PINNED_DATASET_REVISION,
+                "prepared_jsonl_sha256": hashlib.sha256(original).hexdigest(),
+            }), encoding="utf-8")
+            rows, digest = __import__(
+                "scripts.audit_memoryagentbench_question_types",
+                fromlist=["read_jsonl_with_sha256"],
+            ).read_jsonl_with_sha256(prepared)
+            prepared.write_text(
+                json.dumps({
+                    "split": "Conflict_Resolution", "source": "replacement",
+                    "qa_pairs": [{"question_type": "replacement"}],
+                }) + "\\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(digest, hashlib.sha256(original).hexdigest())
+            self.assertEqual(rows[0]["source"], "factconsolidation_demo")
+            # The audited rows are a snapshot; later path replacement cannot alter them.
+            self.assertEqual(audit_question_types(rows)["groups"][0]["question_type_counts"], {"multi-hop": 1})
+
     def test_rejects_unpinned_dataset_revision(self):
         with tempfile.TemporaryDirectory() as directory:
             prepared = Path(directory) / "prepared.jsonl"
