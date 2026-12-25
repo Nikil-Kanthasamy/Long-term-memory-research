@@ -541,10 +541,10 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
     def test_jsonl_snapshot_returns_rows_and_hash_from_same_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.jsonl"
-            original = json.dumps({"condition": "oracle", "value": "original"}).encode() + b"\\n"
+            original = json.dumps({"condition": "oracle", "value": "original"}).encode() + b"\n"
             path.write_bytes(original)
             rows, digest = score_module._read_jsonl_with_sha256(path)
-            path.write_bytes(json.dumps({"condition": "replacement"}).encode() + b"\\n")
+            path.write_bytes(json.dumps({"condition": "replacement"}).encode() + b"\n")
             self.assertEqual(rows, [{"condition": "oracle", "value": "original"}])
             self.assertEqual(digest, hashlib.sha256(original).hexdigest())
 
@@ -557,8 +557,8 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
             prepared_payload = json.dumps({
                 "split": "A", "source": "source-a", "context_index": 0,
                 "chunks": ["support"], "qa_pairs": [],
-            }).encode() + b"\\n"
-            prediction_payload = json.dumps({"condition": "oracle"}).encode() + b"\\n"
+            }).encode() + b"\n"
+            prediction_payload = json.dumps({"condition": "oracle"}).encode() + b"\n"
             prepared_hash = hashlib.sha256(prepared_payload).hexdigest()
             prediction_hash = hashlib.sha256(prediction_payload).hexdigest()
             chunking = {"algorithm": "test"}
