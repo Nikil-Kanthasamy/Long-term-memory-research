@@ -132,8 +132,8 @@ def build_prepared_index(prepared_rows):
         seen_contexts.add(context_key)
         chunks = context.get("chunks")
         if (not isinstance(chunks, list) or not chunks
-                or not all(isinstance(chunk, str) for chunk in chunks)):
-            raise ValueError("prepared context must contain a non-empty string chunks list")
+                or any(not isinstance(chunk, str) or not chunk.strip() for chunk in chunks)):
+            raise ValueError("prepared context must contain a non-empty list of non-empty string chunks")
         qa_pairs = context.get("qa_pairs", [])
         if not isinstance(qa_pairs, list):
             raise ValueError("prepared context qa_pairs must be a list")
