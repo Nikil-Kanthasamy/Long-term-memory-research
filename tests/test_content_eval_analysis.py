@@ -92,6 +92,25 @@ class ContentRatingAnalysisTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "integer from 1 to 5"):
                         analyze_ratings(root / "ratings.csv", root / "manifest.jsonl")
 
+    def test_reviewer_id_column_is_required(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "manifest.jsonl").write_text(
+                json.dumps({"blind_draft_id": "D1", "case_id": "a", "condition": "memory"}) + "\n",
+                encoding="utf-8",
+            )
+            fields = [
+                "blind_draft_id", "relevance", "personalization",
+                "factual_consistency", "style_consistency", "completeness",
+                "readability", "unsupported_claims",
+            ]
+            with (root / "ratings.csv").open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(fields)
+                writer.writerow(["D1", *([4] * 7)])
+            with self.assertRaisesRegex(ValueError, "reviewer_id"):
+                analyze_ratings(root / "ratings.csv", root / "manifest.jsonl")
+
     def test_reviewer_id_is_required_for_each_rating_row(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
