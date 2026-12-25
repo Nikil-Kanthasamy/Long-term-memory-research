@@ -483,7 +483,7 @@ def apply_reader_scope(prepared_rows, reader_manifest):
 def validate_reader_manifest(
     manifest_path, prepared_path, predictions_path, prepared_hash=None,
     prediction_hash=None, reader_manifest_payload=None,
-    prepared_manifest_payload=None,
+    prepared_manifest_payload=None, prediction_rows=None,
 ):
     """Fail closed unless a reader manifest binds these exact scoring inputs."""
     manifest_path = Path(manifest_path)
@@ -549,7 +549,7 @@ def validate_reader_manifest(
     if execution.get("prediction_output_sha256") != prediction_hash:
         raise ValueError("reader manifest prediction-output hash does not match scoring input")
     # Validate row counts and condition coverage against the same parsed prediction snapshot.
-    rows = _read_jsonl(predictions_path)
+    rows = _read_jsonl(predictions_path) if prediction_rows is None else prediction_rows
     counts = _prediction_condition_counts(rows)
     if prediction_rows != len(rows):
         raise ValueError("reader manifest prediction row count does not match scoring input")
@@ -669,6 +669,7 @@ def main():
             prepared_hash=prepared_hash, prediction_hash=prediction_hash,
             reader_manifest_payload=reader_manifest_payload,
             prepared_manifest_payload=prepared_manifest_payload,
+            prediction_rows=prediction_rows,
         )
     scoped_rows = apply_reader_scope(prepared_rows, reader_manifest) if reader_manifest else prepared_rows
     report = score(
