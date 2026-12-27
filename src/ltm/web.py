@@ -224,11 +224,14 @@ def _handler_for(store, user_id):
             if not path.startswith(prefix):
                 return self._json(404, {"error": "Not found"})
             raw_id = path[len(prefix):]
-            if not raw_id.isdigit() or int(raw_id) < 1:
+            if not raw_id.isdigit() or len(raw_id) > 19:
+                return self._json(400, {"error": "Invalid memory ID"})
+            memory_id = int(raw_id)
+            if not 1 <= memory_id <= 9_223_372_036_854_775_807:
                 return self._json(400, {"error": "Invalid memory ID"})
             try:
-                deleted = store.delete_memory(user_id, int(raw_id))
-            except (ValueError, OSError):
+                deleted = store.delete_memory(user_id, memory_id)
+            except (ValueError, OSError, OverflowError):
                 return self._json(400, {"error": "The memory could not be deleted"})
             self._json(200, {"deleted": bool(deleted)})
 
