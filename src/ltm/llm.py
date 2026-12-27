@@ -20,8 +20,12 @@ def _post(url, payload, api_key):
             return json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
         # Provider error bodies may echo submitted prompts or other private data.
+        # Close the response without reading it so repeated failures do not
+        # retain the underlying connection/file resources.
+        status = exc.code
+        exc.close()
         raise GeminiError(
-            f"Gemini API request failed (HTTP {exc.code}); check model access and quota."
+            f"Gemini API request failed (HTTP {status}); check model access and quota."
         ) from None
     except urllib.error.URLError:
         raise GeminiError("Could not reach the Gemini API; check network connectivity.") from None
