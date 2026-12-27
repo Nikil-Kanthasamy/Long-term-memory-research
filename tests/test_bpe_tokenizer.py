@@ -4,6 +4,27 @@ from src.ltm.bpe_tokenizer import ByteBPETokenizer
 
 
 class ByteBPETokenizerValidationTests(unittest.TestCase):
+    def test_train_rejects_invalid_text_and_hyperparameters(self):
+        invalid = (
+            (None, 300, 2, "training text must be a string"),
+            ("text", True, 2, "vocab_size must be an integer"),
+            ("text", 255, 2, "vocab_size must be an integer"),
+            ("text", 256.5, 2, "vocab_size must be an integer"),
+            ("text", 300, True, "min_pair_frequency must be a positive integer"),
+            ("text", 300, 0, "min_pair_frequency must be a positive integer"),
+            ("text", 300, 1.5, "min_pair_frequency must be a positive integer"),
+        )
+        for text, vocab_size, min_pair_frequency, message in invalid:
+            with self.subTest(
+                text=text, vocab_size=vocab_size,
+                min_pair_frequency=min_pair_frequency,
+            ):
+                with self.assertRaisesRegex(ValueError, message):
+                    ByteBPETokenizer.train(
+                        text, vocab_size=vocab_size,
+                        min_pair_frequency=min_pair_frequency,
+                    )
+
     def test_valid_metadata_round_trips(self):
         tokenizer = ByteBPETokenizer.train("banana bandana", vocab_size=270, min_pair_frequency=1)
         restored = ByteBPETokenizer.from_dict(tokenizer.to_dict())
