@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.memoryagentbench_artifacts import count_prepared_contexts_and_questions
 from evaluate_memoryagentbench_evidence import (
     read_jsonl_with_sha256, verify_prepared_manifest,
 )
@@ -231,6 +232,23 @@ def _reject_path_aliases(parser, named_paths):
         resolved.append((label, original, path))
 
 
+def validate_prepared_manifest_counts(manifest, prepared_rows):
+    """Require prepared context/question counts to match the verified JSONL."""
+    if not isinstance(manifest, dict):
+        raise ValueError("prepared manifest must be a JSON object")
+    for field in ("prepared_contexts", "prepared_questions"):
+        value = manifest.get(field)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"prepared manifest {field} is invalid")
+    context_count, question_count = count_prepared_contexts_and_questions(
+        prepared_rows
+    )
+    if manifest["prepared_contexts"] != context_count:
+        raise ValueError("prepared context count does not match its provenance manifest")
+    if manifest["prepared_questions"] != question_count:
+        raise ValueError("prepared question count does not match its provenance manifest")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared", required=True)
@@ -262,6 +280,7 @@ def main():
             args.prepared, prepared_digest=prepared_digest,
             manifest_payload=manifest_payload,
         )
+        validate_prepared_manifest_counts(prepared_manifest, rows)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     report = evaluate(rows, eventqa_query_mode=args.eventqa_query_mode)
