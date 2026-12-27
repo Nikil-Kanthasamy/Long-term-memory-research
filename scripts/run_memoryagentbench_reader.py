@@ -1409,7 +1409,7 @@ def validate_prepared_manifest_counts(manifest, prepared_rows):
 def build_experiment_manifest(
     prepared_path, prediction_path, manifest_path, args, plan, resumed, model,
     prepared_rows=None, prepared_manifest=None, prepared_digest=None,
-    prepared_manifest_digest=None,
+    prepared_manifest_digest=None, prediction_rows=None, prediction_digest=None,
 ):
     """Build a text-free, secret-free record of the completed experiment."""
     if prepared_manifest is None:
@@ -1423,7 +1423,13 @@ def build_experiment_manifest(
     if prepared_rows is None:
         prepared_rows = load_jsonl(prepared_path)
 
-    predictions = load_jsonl(prediction_path)
+    if prediction_rows is None or prediction_digest is None:
+        prediction_payload = Path(prediction_path).read_bytes()
+        if prediction_rows is None:
+            prediction_rows = load_jsonl(prediction_path, payload=prediction_payload)
+        if prediction_digest is None:
+            prediction_digest = hashlib.sha256(prediction_payload).hexdigest()
+    predictions = prediction_rows
     counts = {}
     for row in predictions:
         condition = row.get("condition", "unknown")
@@ -1512,7 +1518,7 @@ def build_experiment_manifest(
             "prediction_coverage_fraction": 1.0,
             "prediction_rows_by_condition": counts,
             "expected_prediction_rows_by_condition": expected_rows_by_condition,
-            "prediction_output_sha256": sha256_file(prediction_path),
+            "prediction_output_sha256": prediction_digest,
             "preflight_plan": plan,
             "manifest_path": str(manifest_path),
             "extraction_checkpoint": extraction_summary,
