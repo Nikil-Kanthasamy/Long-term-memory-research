@@ -1,9 +1,11 @@
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from audit_memoryagentbench import audit_rows
+from audit_memoryagentbench import audit_rows, main
 
 
 def make_row(source="eventqa_full", pair_id="qa-1"):
@@ -26,6 +28,22 @@ def make_row(source="eventqa_full", pair_id="qa-1"):
 
 
 class MemoryAgentBenchAuditTests(unittest.TestCase):
+
+    def test_cli_report_cannot_overwrite_adjacent_export_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "export.jsonl"
+            manifest = Path(str(source) + ".manifest.json")
+            source.write_text("not-read-because-preflight-fails\\n", encoding="utf-8")
+            manifest.write_text('{"preserve": true}', encoding="utf-8")
+            before = manifest.read_text(encoding="utf-8")
+            with patch("sys.argv", [
+                "audit_memoryagentbench", str(source),
+                "--output", str(manifest), "--overwrite",
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), before)
+
     def test_counts_primary_sources_without_emitting_text(self):
         rows = [make_row(), make_row("factconsolidation_mh_32k", "qa-2"), make_row("longmemeval_s*", "qa-3")]
         result = audit_rows(rows)
