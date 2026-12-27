@@ -169,6 +169,49 @@ class MemoryStoreTests(unittest.TestCase):
                              created, created, valid_from, valid_until, supersedes_id),
                         )
 
+    def test_sqlite_rejects_equal_instant_supersession_with_different_offsets(self):
+        predecessor = self.store.add_memory(
+            "alice", "Predecessor at UTC midnight",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        with self.store.connect() as db:
+            db.execute(
+                "UPDATE memories SET status='superseded' WHERE id=?",
+                (predecessor,),
+            )
+        created = "2026-01-01T00:00:00+00:00"
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memories(user_id,content,category,importance,"
+                    "confidence,status,created_at,updated_at,valid_from,supersedes_id) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    ("alice", "Equal-instant replacement", "fact", 0.5, 0.7,
+                     "active", created, created, "2020-01-01T01:00:00+01:00",
+                     predecessor),
+                )
+
+    def test_sqlite_rejects_predecessor_start_equal_to_successor_instant_with_offset(self):
+        predecessor = self.store.add_memory(
+            "alice", "Dated predecessor",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        successor = self.store.add_memory(
+            "alice", "Dated successor",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=predecessor,
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET valid_from=? WHERE id=?",
+                    ("2021-01-01T01:00:00+01:00", predecessor),
+                )
+        history = self.store.memory_history("alice", predecessor)
+        by_id = {row["id"]: row for row in history}
+        self.assertEqual(by_id[predecessor]["valid_from"], "2020-01-01T00:00:00+00:00")
+        self.assertEqual(by_id[successor]["valid_from"], "2021-01-01T00:00:00+00:00")
+
     def test_sqlite_rejects_direct_supersession_before_predecessor_start(self):
         old = self.store.add_memory(
             "alice", "Dated predecessor",
@@ -266,6 +309,7 @@ class MemoryStoreTests(unittest.TestCase):
                 "AND name='memories_validate_temporal_update'"
             ).fetchone()["sql"]
         self.assertIn("successor", trigger_sql)
+        self.assertIn("temporal_trigger_version_3", trigger_sql)
         self.assertNotIn("stale trigger definition", trigger_sql)
 
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
