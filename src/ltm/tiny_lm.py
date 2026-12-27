@@ -53,9 +53,19 @@ class ByteTokenizer:
 
     @staticmethod
     def decode(token_ids):
-        return bytes(max(0, min(255, int(token))) for token in token_ids).decode(
-            "utf-8", errors="replace"
-        )
+        output = bytearray()
+        for index, token in enumerate(token_ids):
+            if (
+                isinstance(token, bool)
+                or not isinstance(token, int)
+                or token < 0
+                or token >= ByteTokenizer.vocab_size
+            ):
+                raise ValueError(
+                    f"token ID at index {index} is outside the tokenizer vocabulary"
+                )
+            output.append(token)
+        return output.decode("utf-8", errors="replace")
 
 
 def build_memory_prompt(question, memories, block_size, include_memory=True, reserve_new_tokens=32, tokenizer=None):
