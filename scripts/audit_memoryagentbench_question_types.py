@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
-PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
+PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"\nDATASET_ID = "ai-hyz/MemoryAgentBench"
 
 
 def sha256_file(path):
@@ -48,8 +48,10 @@ def read_jsonl(path):
     return read_jsonl_with_sha256(path)[0]
 
 
-def audit_question_types(prepared_rows):
+def audit_question_types(prepared_rows, expected_split=None):
     """Return aggregate question_type counts, including missing/invalid values."""
+    if not isinstance(prepared_rows, (list, tuple)):
+        raise ValueError("prepared_rows must be a list or tuple")
     counts = defaultdict(Counter)
     totals = Counter()
     for row_number, context in enumerate(prepared_rows, start=1):
@@ -60,6 +62,8 @@ def audit_question_types(prepared_rows):
             raise ValueError(f"prepared row {row_number} has invalid split")
         if not isinstance(source, str) or not source.strip() or source != source.strip():
             raise ValueError(f"prepared row {row_number} has invalid source")
+        if expected_split is not None and split != expected_split:
+            raise ValueError(f"prepared row {row_number} split does not match its manifest")
         qa_pairs = context.get("qa_pairs")
         if not isinstance(qa_pairs, list):
             raise ValueError(f"prepared row {row_number} qa_pairs must be a list")
@@ -106,14 +110,37 @@ def load_and_audit(prepared_path, manifest_path):
         manifest = json.loads(manifest_payload.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("prepared manifest is unreadable") from exc
-    if not isinstance(manifest, dict) or manifest.get("artifact_type") != "memoryagentbench-prepared":
-        raise ValueError("prepared manifest has an invalid artifact type")
+    if (
+        not isinstance(manifest, dict)
+        or isinstance(manifest.get("schema_version"), bool)
+        or not isinstance(manifest.get("schema_version"), int)
+        or manifest.get("schema_version") != 1
+        or manifest.get("artifact_type") != "memoryagentbench-prepared"
+    ):
+        raise ValueError("prepared manifest has an unsupported schema or artifact type")
+    if manifest.get("dataset_id") != DATASET_ID:
+        raise ValueError("prepared manifest dataset ID is unsupported")
     if manifest.get("dataset_revision") != PINNED_DATASET_REVISION:
         raise ValueError("prepared manifest dataset revision is not the pinned revision")
+    split = manifest.get("split")
+    if not isinstance(split, str) or not split.strip() or split != split.strip():
+        raise ValueError("prepared manifest split is invalid")
+    for field in ("prepared_contexts", "prepared_questions"):
+        value = manifest.get(field)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"prepared manifest {field} is invalid")
+    expected_hash = manifest.get("prepared_jsonl_sha256")
+    if (not isinstance(expected_hash, str) or len(expected_hash) != 64
+            or any(char not in "0123456789abcdef" for char in expected_hash)):
+        raise ValueError("prepared manifest JSONL hash is invalid")
     prepared_rows, actual_hash = read_jsonl_with_sha256(prepared_path)
-    if manifest.get("prepared_jsonl_sha256") != actual_hash:
+    if expected_hash != actual_hash:
         raise ValueError("prepared JSONL hash does not match prepared manifest")
-    report = audit_question_types(prepared_rows)
+    report = audit_question_types(prepared_rows, expected_split=split)
+    if manifest["prepared_contexts"] != len(prepared_rows):
+        raise ValueError("prepared context count does not match its provenance manifest")
+    if manifest["prepared_questions"] != report["total_questions"]:
+        raise ValueError("prepared question count does not match its provenance manifest")
     report["dataset_revision"] = manifest["dataset_revision"]
     report["prepared_jsonl_sha256"] = actual_hash
     report["prepared_manifest_sha256"] = hashlib.sha256(
