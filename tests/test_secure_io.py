@@ -16,6 +16,32 @@ from src.ltm.secure_io import (
 
 
 class PrivateOutputTests(unittest.TestCase):
+    def test_overwrite_flags_must_be_booleans_before_filesystem_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "output.txt"
+            for operation in (
+                lambda: validate_distinct_output_paths({}, {"output": output}, overwrite=1),
+                lambda: write_private_text(output, "data", overwrite=1),
+                lambda: write_private_text_chunks(output, ["data"], overwrite="yes"),
+                lambda: write_private_json(output, {"data": 1}, overwrite=1),
+                lambda: open_private_log(output, overwrite=1),
+                lambda: write_private_torch_checkpoint({}, output, overwrite=1),
+            ):
+                with self.subTest(operation=operation):
+                    with self.assertRaisesRegex(ValueError, "overwrite must be a boolean"):
+                        operation()
+                    self.assertFalse(output.exists())
+                    self.assertEqual(list(root.iterdir()), [])
+
+    def test_text_writer_rejects_non_string_payload_before_creating_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output.txt"
+            with self.assertRaisesRegex(ValueError, "text must be a string"):
+                write_private_text(output, {"not": "text"})
+            self.assertFalse(output.exists())
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_output_path_validator_rejects_input_aliases(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.json"
