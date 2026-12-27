@@ -148,7 +148,7 @@ class AnnotationAgreementTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             prepared = root / "prepared.jsonl"
-            prepared.write_bytes(b"\\xff")
+            prepared.write_bytes(b"\xff")
             annotator_a = root / "a.jsonl"
             annotator_b = root / "b.jsonl"
             annotator_a.write_text("{}\\n", encoding="utf-8")
