@@ -7,6 +7,7 @@ accepted from browser requests. Bind only to a numeric loopback address.
 import ipaddress
 import json
 import os
+import socket
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -249,8 +250,14 @@ def main():
         raise SystemExit(str(exc)) from None
 
     store = MemoryStore(db_path())
-    server = HTTPServer((host, port), _handler_for(store, user_id))
-    print("Local memory interface: http://" + host + ":" + str(port))
+    server_class = HTTPServer
+    if ":" in host:
+        class IPv6LoopbackHTTPServer(HTTPServer):
+            address_family = socket.AF_INET6
+        server_class = IPv6LoopbackHTTPServer
+    server = server_class((host, port), _handler_for(store, user_id))
+    display_host = "[" + host + "]" if ":" in host else host
+    print("Local memory interface: http://" + display_host + ":" + str(port))
     print("Loopback-only mode. Do not expose this development server to a network.")
     print("AI provider use is disabled unless LTM_WEB_ENABLE_GEMINI=1 and each request is consented to.")
     try:
