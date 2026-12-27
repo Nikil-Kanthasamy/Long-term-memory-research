@@ -11,6 +11,33 @@ from scripts.prepare_wikitext import (
 
 
 class WikiTextPreparationTests(unittest.TestCase):
+    def test_invalid_later_split_rows_fail_before_any_output_is_published(self):
+        dataset = {
+            "train": [{"text": "valid train"}],
+            "validation": [{"text": "valid validation"}],
+            "test": [{"text": None}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "test row 1 text must be a string"):
+                write_dataset_outputs(dataset, directory, "3.3.2")
+            self.assertFalse(Path(directory).exists())
+
+    def test_output_writer_validates_overwrite_and_runtime_version_before_writing(self):
+        dataset = {
+            "train": [{"text": "train"}],
+            "validation": [{"text": "validation"}],
+            "test": [{"text": "test"}],
+        }
+        for version, overwrite, message in (
+            ("3.3.2", 1, "overwrite must be a boolean"),
+            (" ", False, "datasets_version must be non-empty text"),
+        ):
+            with tempfile.TemporaryDirectory() as directory:
+                with self.subTest(version=version, overwrite=overwrite):
+                    with self.assertRaisesRegex(ValueError, message):
+                        write_dataset_outputs(dataset, directory, version, overwrite)
+                    self.assertFalse(Path(directory).exists())
+
     def test_existing_outputs_require_explicit_overwrite(self):
         dataset = {
             "train": [{"text": "replacement"}],
