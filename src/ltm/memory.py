@@ -187,6 +187,10 @@ def is_historical_question(question):
 def retrieve(store, user_id, query, limit=5, include_superseded=False):
     user_id = _validate_user_id(user_id)
     _validate_limit(limit)
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("query must be a non-empty string")
+    if type(include_superseded) is not bool:
+        raise ValueError("include_superseded must be a boolean")
     try:
         vector = embed(query)
     except Exception as exc:
