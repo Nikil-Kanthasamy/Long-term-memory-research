@@ -9,6 +9,7 @@ treat the conversation/question/answer text as benchmark data.
 import argparse
 import hashlib
 import importlib.metadata
+import io
 import json
 from pathlib import Path
 import sys
@@ -125,16 +126,16 @@ def verify_export_manifest(destination, manifest_path=None):
     ):
         raise ValueError("export manifest has an unsupported or malformed schema")
     try:
-        export_digest = sha256_file(path)
-    except OSError as exc:
+        # Hash and count the exact same byte snapshot. Separate reads would
+        # allow a concurrent replacement to mix two different file versions.
+        export_bytes = path.read_bytes()
+        export_digest = hashlib.sha256(export_bytes).hexdigest()
+        export_text = export_bytes.decode("utf-8")
+        row_count = sum(1 for _ in io.StringIO(export_text))
+    except (OSError, UnicodeError) as exc:
         raise ValueError(f"cannot read exported JSONL: {path}") from exc
     if export_digest != payload["export_jsonl_sha256"]:
         raise ValueError("export JSONL does not match its provenance manifest")
-    try:
-        with path.open("r", encoding="utf-8") as stream:
-            row_count = sum(1 for _ in stream)
-    except (OSError, UnicodeError) as exc:
-        raise ValueError(f"cannot read exported JSONL: {path}") from exc
     if payload.get("exported_rows") != row_count:
         raise ValueError("export row count does not match its provenance manifest")
     return payload
