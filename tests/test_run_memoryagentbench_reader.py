@@ -31,6 +31,28 @@ from src.ltm.store import MemoryStore
 
 
 class MemoryAgentBenchReaderTests(unittest.TestCase):
+    def test_resume_lock_freezes_token_estimator_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            Path(str(prepared) + ".manifest.json").write_text("{}\\n", encoding="utf-8")
+            args = SimpleNamespace(
+                conditions=["oracle"], top_k=5, max_contexts=1,
+                limit_per_context=1, max_input_tokens=900000,
+                max_total_requests=10, code_revision="a" * 40,
+            )
+            with patch.object(reader, "load_encoding", return_value=SimpleNamespace(name="fixture-encoding")), \\
+                 patch.object(reader.importlib.metadata, "version", return_value="9.8.7"):
+                configuration = reader.build_resume_lock_configuration(
+                    prepared, args, "test-model", prepared_manifest={},
+                )
+            self.assertEqual(configuration["token_estimator"], {
+                "implementation": "tiktoken.encoding_for_model",
+                "model_alias": "gpt-4o-mini",
+                "encoding_name": "fixture-encoding",
+                "tiktoken_version": "9.8.7",
+            })
+
     def test_in_progress_resume_lock_freezes_settings_before_provider_work(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
