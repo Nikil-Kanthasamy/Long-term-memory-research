@@ -505,6 +505,8 @@ END;
 
     def backup(self, destination, overwrite=False):
         """Create a consistent SQLite snapshot without overwriting by default."""
+        if type(overwrite) is not bool:
+            raise ValueError("overwrite must be a boolean")
         source = Path(self.path).expanduser().resolve()
         requested_destination = Path(destination).expanduser()
         # Resolve the parent, not the final component: overwrite should replace
@@ -530,6 +532,8 @@ END;
     @classmethod
     def restore_from_backup(cls, source, destination, overwrite=False):
         """Restore a validated snapshot atomically; require explicit overwrite."""
+        if type(overwrite) is not bool:
+            raise ValueError("overwrite must be a boolean")
         source = Path(source).expanduser().resolve()
         requested_destination = Path(destination).expanduser()
         # Preserve the final path component so atomic replace replaces a
