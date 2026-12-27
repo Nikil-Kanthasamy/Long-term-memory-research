@@ -213,14 +213,14 @@ class MemoryStore:
 
             CREATE TRIGGER IF NOT EXISTS memories_validate_category_insert
             BEFORE INSERT ON memories
-            WHEN typeof(NEW.category) <> 'text' OR length(trim(NEW.category)) = 0
+            WHEN typeof(NEW.category) <> 'text' OR length(trim(NEW.category, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) = 0
             BEGIN
                 SELECT RAISE(ABORT, 'memory category must be non-empty text');
             END;
 
             CREATE TRIGGER IF NOT EXISTS memories_validate_category_update
             BEFORE UPDATE OF category ON memories
-            WHEN typeof(NEW.category) <> 'text' OR length(trim(NEW.category)) = 0
+            WHEN typeof(NEW.category) <> 'text' OR length(trim(NEW.category, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) = 0
             BEGIN
                 SELECT RAISE(ABORT, 'memory category must be non-empty text');
             END;
