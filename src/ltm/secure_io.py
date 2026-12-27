@@ -6,6 +6,11 @@ import tempfile
 from pathlib import Path
 
 
+def _validate_overwrite(overwrite):
+    if not isinstance(overwrite, bool):
+        raise ValueError("overwrite must be a boolean")
+
+
 def fsync_directory(path):
     """Persist directory-entry changes after atomic artifact publication on POSIX."""
     if os.name != "posix":
@@ -20,6 +25,7 @@ def fsync_directory(path):
 
 def validate_distinct_output_paths(inputs, outputs, overwrite=False):
     """Reject output aliases to inputs/each other and implicit replacement."""
+    _validate_overwrite(overwrite)
     normalized_inputs = {
         label: Path(path).expanduser() for label, path in inputs.items()
     }
@@ -54,6 +60,10 @@ def validate_distinct_output_paths(inputs, outputs, overwrite=False):
 
 def write_private_text(path, text, overwrite=True):
     """Atomically write UTF-8 text; use overwrite=False for race-safe no-clobber."""
+    _validate_overwrite(overwrite)
+    if not isinstance(text, str):
+        raise ValueError("text must be a string")
+    _validate_overwrite(overwrite)
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
@@ -122,6 +132,7 @@ def write_private_text_chunks(path, chunks, overwrite=True):
 
 def write_private_torch_checkpoint(value, path, overwrite=True):
     """Atomically save a checkpoint; use overwrite=False for race-safe no-clobber."""
+    _validate_overwrite(overwrite)
     import torch
 
     destination = Path(path)
@@ -168,6 +179,7 @@ def write_private_json(path, value, overwrite=True):
 
 def open_private_log(path, overwrite=False):
     """Open a private log without following symlinks or truncating hard links."""
+    _validate_overwrite(overwrite)
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     existed = os.path.lexists(destination)
