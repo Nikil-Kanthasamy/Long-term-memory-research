@@ -9,6 +9,22 @@ from .store import MemoryStore
 from .secure_io import validate_distinct_output_paths, write_private_text
 
 
+def _non_empty_text(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError("must be a non-empty string")
+    return value
+
+
+def _positive_int(value):
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a positive integer") from None
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
 def _reject_path_aliases(parser, named_paths):
     """Reject output paths that alias any input or other output path."""
     resolved = []
@@ -35,15 +51,15 @@ def main():
     load_env_file()
     parser = argparse.ArgumentParser(description="Long-term memory research baseline")
     sub = parser.add_subparsers(dest="command", required=True)
-    add = sub.add_parser("add"); add.add_argument("--user", required=True); add.add_argument("--text", required=True)
+    add = sub.add_parser("add"); add.add_argument("--user", required=True, type=_non_empty_text); add.add_argument("--text", required=True)
     search = sub.add_parser("search"); search.add_argument("--user", required=True); search.add_argument("--query", required=True)
     ask = sub.add_parser("ask"); ask.add_argument("--user", required=True); ask.add_argument("--question", required=True)
     gen = sub.add_parser("generate"); gen.add_argument("--user", required=True); gen.add_argument("--prompt", required=True)
     gen.add_argument("--no-memory", action="store_true",
                      help="Skip memory retrieval and send only the task to Gemini")
-    forget = sub.add_parser("forget"); forget.add_argument("--user", required=True); forget.add_argument("--memory-id", required=True, type=int)
+    forget = sub.add_parser("forget"); forget.add_argument("--user", required=True); forget.add_argument("--memory-id", required=True, type=_positive_int)
     forget_turn = sub.add_parser("forget-turn", help="Erase a raw conversation turn and its derived memory lineage")
-    forget_turn.add_argument("--user", required=True); forget_turn.add_argument("--turn-id", required=True, type=int)
+    forget_turn.add_argument("--user", required=True); forget_turn.add_argument("--turn-id", required=True, type=_positive_int)
     forget_user = sub.add_parser("forget-user", help="Erase all local turns and memories for one user")
     forget_user.add_argument("--user", required=True)
     forget_user.add_argument("--confirm-user", required=True,
@@ -56,8 +72,8 @@ def main():
     restore = sub.add_parser("restore", help="Restore a validated SQLite database backup")
     restore.add_argument("--input", required=True, help="Existing backup file")
     restore.add_argument("--force", action="store_true", help="Replace the configured live database")
-    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
-    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
+    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=_positive_int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
+    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=_positive_int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
     content = sub.add_parser("content", help="Create or revise multi-format content using long-term memory")
     content_sub = content.add_subparsers(dest="content_action", required=True)
     create = content_sub.add_parser(
