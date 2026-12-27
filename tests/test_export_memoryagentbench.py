@@ -108,6 +108,40 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
                         verify_export_manifest(output)
 
+    def test_export_manifest_rejects_malformed_runtime_and_exporter_provenance(self):
+        dataset = {"Accurate_Retrieval": [{"context": "verified"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "Accurate_Retrieval.jsonl"
+            export_split(dataset, "Accurate_Retrieval", output)
+            manifest_path = Path(str(output) + ".manifest.json")
+            original = json.loads(manifest_path.read_text(encoding="utf-8"))
+            mutations = (
+                ("exporter_script_sha256", True),
+                ("exporter_script_sha256", "z" * 64),
+                ("runtime_versions", []),
+            )
+            for field, value in mutations:
+                payload = dict(original)
+                payload[field] = value
+                manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
+                        verify_export_manifest(output)
+
+            for key, value in (
+                ("python", ""),
+                ("python_implementation", None),
+                ("datasets", 7),
+                ("huggingface_hub", []),
+            ):
+                payload = dict(original)
+                payload["runtime_versions"] = dict(original["runtime_versions"])
+                payload["runtime_versions"][key] = value
+                manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(runtime_key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, "unsupported or malformed"):
+                        verify_export_manifest(output)
+
     def test_export_refuses_existing_artifacts_without_overwrite(self):
         dataset = {"Accurate_Retrieval": [{"context": "replacement"}]}
         with tempfile.TemporaryDirectory() as directory:
