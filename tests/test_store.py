@@ -1533,3 +1533,21 @@ if __name__ == "__main__":
             by_id[first]["valid_until"], by_id[final]["valid_from"]
         )
 
+    def test_delete_latest_memory_version_reopens_predecessor(self):
+        predecessor = self.store.add_memory(
+            "alice", "Original dated fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        successor = self.store.add_memory(
+            "alice", "Latest dated correction",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=predecessor,
+        )
+
+        self.assertTrue(self.store.delete_memory("alice", successor))
+        history = self.store.memory_history("alice", predecessor)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["id"], predecessor)
+        self.assertIsNone(history[0]["valid_until"])
+        self.assertEqual(history[0]["status"], "active")
+
