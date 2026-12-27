@@ -26,7 +26,7 @@ def make_rows():
 
 def write_artifacts(root, **overrides):
     prepared = root / "prepared.jsonl"
-    raw = (json.dumps(make_rows()[0]) + "\\n").encode("utf-8")
+    raw = (json.dumps(make_rows()[0]) + "\n").encode("utf-8")
     prepared.write_bytes(raw)
     manifest = {
         "schema_version": 1,
