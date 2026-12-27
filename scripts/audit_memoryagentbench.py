@@ -207,7 +207,8 @@ def main():
     if args.output:
         try:
             validate_distinct_output_paths(
-                {"input": args.jsonl}, {"report": args.output},
+                {"input": args.jsonl, "input manifest": str(args.jsonl) + ".manifest.json"},
+                {"report": args.output},
                 overwrite=args.overwrite,
             )
         except (FileExistsError, ValueError) as exc:
