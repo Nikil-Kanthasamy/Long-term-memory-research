@@ -81,6 +81,13 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(body["memories"]), 100)
 
+    def test_search_rejects_excessive_query_parameters(self):
+        query = "&".join("x" + str(index) + "=1" for index in range(11))
+        status, body = self.request("/api/search?" + query)
+        self.assertEqual(status, 400)
+        self.assertIn("parameters", body["error"])
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
     def test_search_is_partition_scoped(self):
         self.store.add_memory("account-a", "Likes quiet coffee shops")
         self.store.add_memory("account-b", "Likes quiet coffee shops and private travel")
