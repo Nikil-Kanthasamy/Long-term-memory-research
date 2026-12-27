@@ -94,6 +94,14 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+
+    def test_cross_site_fetch_metadata_is_rejected(self):
+        status, _ = self.request(
+            "/api/memories",
+            extra_headers={"Sec-Fetch-Site": "cross-site"},
+        )
+        self.assertEqual(status, 403)
+
     def test_foreign_origin_is_rejected(self):
         status, _ = self.request(
             "/api/memories", method="POST",
