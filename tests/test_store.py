@@ -169,6 +169,48 @@ class MemoryStoreTests(unittest.TestCase):
                              created, created, valid_from, valid_until, supersedes_id),
                         )
 
+    def test_sqlite_accepts_strict_microsecond_supersession_ordering(self):
+        predecessor = self.store.add_memory(
+            "alice", "Microsecond predecessor",
+            valid_from="2020-01-01T00:00:00.000000+00:00",
+        )
+        with self.store.connect() as db:
+            db.execute(
+                "UPDATE memories SET status='superseded' WHERE id=?",
+                (predecessor,),
+            )
+            db.execute(
+                "INSERT INTO memories(user_id,content,category,importance,"
+                "confidence,status,created_at,updated_at,valid_from,supersedes_id) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                ("alice", "One microsecond later", "fact", 0.5, 0.7, "active",
+                 "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00",
+                 "2020-01-01T00:00:00.000001+00:00", predecessor),
+            )
+        self.assertEqual(len(self.store.memory_history("alice", predecessor)), 2)
+
+    def test_sqlite_accepts_predecessor_update_one_microsecond_before_successor(self):
+        predecessor = self.store.add_memory(
+            "alice", "Microsecond predecessor",
+            valid_from="2020-01-01T00:00:00.000000+00:00",
+        )
+        successor = self.store.add_memory(
+            "alice", "Microsecond successor",
+            valid_from="2020-01-01T00:00:00.000002+00:00",
+            supersedes_id=predecessor,
+        )
+        with self.store.connect() as db:
+            db.execute(
+                "UPDATE memories SET valid_from=? WHERE id=?",
+                ("2020-01-01T00:00:00.000001+00:00", predecessor),
+            )
+        history = self.store.memory_history("alice", predecessor)
+        by_id = {row["id"]: row for row in history}
+        self.assertEqual(
+            by_id[predecessor]["valid_from"], "2020-01-01T00:00:00.000001+00:00"
+        )
+        self.assertEqual(by_id[successor]["supersedes_id"], predecessor)
+
     def test_sqlite_rejects_equal_instant_supersession_with_different_offsets(self):
         predecessor = self.store.add_memory(
             "alice", "Predecessor at UTC midnight",
