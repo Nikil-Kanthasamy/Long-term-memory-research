@@ -6,7 +6,7 @@ reverse proxy, tunnel, or hosting platform.
 
 ## What it provides
 
-- Browse the active memories in one configured local user partition.
+- Browse up to 100 active memories in one configured local user partition; the listing is bounded in SQLite before rows are loaded.
 - Search those memories lexically without calling an embedding provider.
 - Add a memory directly to SQLite without an AI call.
 - Delete an individual live memory.
