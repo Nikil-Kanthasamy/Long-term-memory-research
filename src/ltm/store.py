@@ -159,6 +159,11 @@ def _parse_aware_timestamp(value, field_name):
 
 class MemoryStore:
     def __init__(self, path):
+        if str(path) == ":memory:":
+            raise ValueError(
+                "MemoryStore requires a file-backed database because it opens "
+                "short-lived SQLite connections"
+            )
         self.path = path
         _prepare_private_database_path(path)
         with self.connect() as db:
