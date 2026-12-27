@@ -41,10 +41,11 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 limit_per_context=1, max_input_tokens=900000,
                 max_total_requests=10, code_revision="a" * 40,
             )
-            with patch.object(reader, "load_encoding", return_value=SimpleNamespace(name="fixture-encoding")), \\
-                 patch.object(reader.importlib.metadata, "version", return_value="9.8.7"):
-                configuration = reader.build_resume_lock_configuration(
-                    prepared, args, "test-model", prepared_manifest={},
+            with patch.object(reader, "load_encoding", return_value=SimpleNamespace(name="fixture-encoding")):
+                with patch.object(reader.importlib.metadata, "version", return_value="9.8.7"):
+                    configuration = reader.build_resume_lock_configuration(
+                        prepared, args, "test-model", prepared_manifest={},
+                    )
                 )
             self.assertEqual(configuration["token_estimator"], {
                 "implementation": "tiktoken.encoding_for_model",
