@@ -72,6 +72,26 @@ def load_export_manifest(path, source_path, split, source_digest=None, manifest_
     if (isinstance(row_count, bool) or not isinstance(row_count, int)
             or row_count < 0):
         raise ValueError("export manifest row count is invalid")
+    exporter_digest = manifest.get("exporter_script_sha256")
+    if (not isinstance(exporter_digest, str) or len(exporter_digest) != 64
+            or any(char not in "0123456789abcdef" for char in exporter_digest)):
+        raise ValueError("export manifest exporter script digest is invalid")
+    runtime = manifest.get("runtime_versions")
+    if (
+        not isinstance(runtime, dict)
+        or not isinstance(runtime.get("python"), str) or not runtime["python"].strip()
+        or not isinstance(runtime.get("python_implementation"), str)
+        or not runtime["python_implementation"].strip()
+        or any(
+            key not in runtime or (
+                runtime[key] is not None and (
+                    not isinstance(runtime[key], str) or not runtime[key].strip()
+                )
+            )
+            for key in ("datasets", "huggingface_hub", "pyarrow")
+        )
+    ):
+        raise ValueError("export manifest runtime provenance is invalid")
     return manifest
 
 
