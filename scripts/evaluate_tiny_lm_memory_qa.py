@@ -4,6 +4,7 @@ Cases are JSONL objects with question, memories (list), and expected_answer.
 The script reports generation accuracy separately from evidence retrieval hits.
 """
 import argparse
+import io
 import json
 import re
 import sys
@@ -17,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
 from src.ltm.store import MemoryStore
 from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
@@ -138,10 +140,11 @@ def retrieval_contains_expected(retrieved, expected_answer):
     )
 
 
-def load_cases(path):
+def load_cases_text(text):
+    """Validate evaluation cases from an already-read text snapshot."""
     cases = []
     seen_case_ids = set()
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         item = json.loads(line)
@@ -176,6 +179,10 @@ def load_cases(path):
     if not cases:
         raise ValueError("no evaluation cases found")
     return cases
+
+
+def load_cases(path):
+    return load_cases_text(Path(path).read_text(encoding="utf-8"))
 
 
 def build_condition_prompts(question, retrieved, block_size, tokenizer=None, distractor_memories=None):
@@ -289,13 +296,15 @@ def main():
         parser.error("max-new-tokens must be positive")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
+    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
+    cases_bytes = Path(args.cases).read_bytes()
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     temporary = tempfile.TemporaryDirectory() if not args.database else None
     database = args.database or str(Path(temporary.name) / "memory.sqlite3")
     store = MemoryStore(database)
-    cases = load_cases(args.cases)
+    cases = load_cases_text(cases_bytes.decode("utf-8"))
     results = []
     for index, case in enumerate(cases):
         user_id = f"tiny-lm-eval-{index}"
@@ -412,6 +421,10 @@ def main():
     )
     report = {
         "evaluation": "synthetic_memory_qa_with_retrieval_evidence",
+        "input_provenance": {
+            "checkpoint": bytes_fingerprint(checkpoint_bytes),
+            "evaluation_cases": bytes_fingerprint(cases_bytes),
+        },
         "checkpoint_stage": checkpoint.get("stage", "base_language_model"),
         "checkpoint_step": checkpoint.get("step"),
         "cases": len(results),
