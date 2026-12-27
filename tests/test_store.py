@@ -373,30 +373,43 @@ class MemoryStoreTests(unittest.TestCase):
         )
 
     def test_sqlite_rejects_direct_supersession_cycles_with_legacy_null_dates(self):
-        first = self.store.add_memory(
-            "alice", "First lineage row",
-            valid_from="2020-01-01T00:00:00+00:00",
-        )
-        second = self.store.add_memory(
-            "alice", "Second lineage row",
-            valid_from="2021-01-01T00:00:00+00:00",
-            supersedes_id=first,
-        )
-        third = self.store.add_memory(
-            "alice", "Third lineage row",
-            valid_from="2022-01-01T00:00:00+00:00",
-            supersedes_id=second,
-        )
         with self.store.connect() as db:
+            for trigger in (
+                "memories_validate_temporal_insert",
+                "memories_validate_temporal_update",
+                "memories_validate_temporal_order_insert",
+                "memories_validate_temporal_order_update",
+            ):
+                db.execute(f"DROP TRIGGER {trigger}")
+            created = "2026-01-01T00:00:00+00:00"
             db.execute(
-                "UPDATE memories SET valid_from=NULL, valid_until=NULL "
-                "WHERE id IN (?, ?, ?)",
-                (first, second, third),
+                "INSERT INTO memories(user_id,content,category,importance,confidence,"
+                "status,created_at,updated_at,valid_from,valid_until) "
+                "VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",
+                ("alice", "First lineage row", "fact", 0.5, 0.7, "superseded",
+                 created, created),
             )
+            first = db.execute("SELECT last_insert_rowid()").fetchone()[0]
             db.execute(
-                "UPDATE memories SET status='superseded' WHERE id=?",
-                (third,),
+                "INSERT INTO memories(user_id,content,category,importance,confidence,"
+                "status,created_at,updated_at,valid_from,valid_until,supersedes_id) "
+                "VALUES(?,?,?,?,?,?,?,?,NULL,NULL,?)",
+                ("alice", "Second lineage row", "fact", 0.5, 0.7, "superseded",
+                 created, created, first),
             )
+            second = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+            db.execute(
+                "INSERT INTO memories(user_id,content,category,importance,confidence,"
+                "status,created_at,updated_at,valid_from,valid_until,supersedes_id) "
+                "VALUES(?,?,?,?,?,?,?,?,NULL,NULL,?)",
+                ("alice", "Third lineage row", "fact", 0.5, 0.7, "superseded",
+                 created, created, second),
+            )
+            third = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        MemoryStore(self.store.path)
+        with self.store.connect() as db:
+            db.execute("DROP TRIGGER memories_validate_temporal_update")
+            db.execute("DROP TRIGGER memories_validate_temporal_order_update")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "must not contain a cycle"):
             with self.store.connect() as db:
                 db.execute(
@@ -404,9 +417,7 @@ class MemoryStoreTests(unittest.TestCase):
                     (third, first),
                 )
         history = self.store.memory_history("alice", first)
-        self.assertEqual(
-            [row["id"] for row in history], [first, second, third]
-        )
+        self.assertEqual([row["id"] for row in history], [first, second, third])
 
     def test_store_recreates_temporal_update_trigger_on_existing_database(self):
         with self.store.connect() as db:
