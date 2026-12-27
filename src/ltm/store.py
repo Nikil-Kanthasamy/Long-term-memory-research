@@ -393,7 +393,7 @@ class MemoryStore:
                     "SELECT sql FROM sqlite_master WHERE type='trigger' "
                     "AND name='memories_validate_temporal_update'"
                 ).fetchone()
-                if trigger is None or "temporal_trigger_version_2" not in trigger["sql"]:
+                if trigger is None or "temporal_trigger_version_3" not in trigger["sql"]:
                     db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_update")
                     db.execute("""CREATE TRIGGER memories_validate_temporal_update
 BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
@@ -414,8 +414,7 @@ WHEN
           AND previous.valid_from IS NOT NULL
           AND NEW.valid_from IS NOT NULL
           AND (
-              julianday(NEW.valid_from) < julianday(previous.valid_from)
-              OR NEW.valid_from = previous.valid_from
+              julianday(NEW.valid_from) <= julianday(previous.valid_from)
           )
     ))
     OR EXISTS (
@@ -425,8 +424,7 @@ WHEN
           AND successor.valid_from IS NOT NULL
           AND NEW.valid_from IS NOT NULL
           AND (
-              julianday(NEW.valid_from) > julianday(successor.valid_from)
-              OR NEW.valid_from = successor.valid_from
+              julianday(NEW.valid_from) >= julianday(successor.valid_from)
           )
     )
 BEGIN
