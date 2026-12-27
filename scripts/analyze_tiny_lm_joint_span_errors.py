@@ -30,16 +30,23 @@ def gold_span(case, block_size):
         raise ValueError("block_size must be a positive integer")
     if not isinstance(case, dict):
         raise ValueError("evaluation case must be a JSON object")
-    memory = (case.get("memories") or [None])[0]
-    if memory is None:
-        raise ValueError(f"{case.get('id')}: missing memory")
-    memory_bytes = memory.encode("utf-8")
-    question_suffix = f"\nQ:{case['question']}\nA:".encode("utf-8")
+    memories = case.get("memories")
+    if (not isinstance(memories, list) or not memories
+            or not isinstance(memories[0], str) or not memories[0]):
+        raise ValueError(f"{case.get('id')}: missing or invalid first memory")
+    question = case.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError(f"{case.get('id')}: question must be a non-empty string")
+    expected_answer = case.get("expected_answer")
+    if not isinstance(expected_answer, str):
+        raise ValueError(f"{case.get('id')}: expected_answer must be a string")
+    memory_bytes = memories[0].encode("utf-8")
+    question_suffix = f"\nQ:{question}\nA:".encode("utf-8")
     memory_budget = block_size - 2 - len(question_suffix)
     if memory_budget < 0:
         raise ValueError(f"{case.get('id')}: question exceeds context")
     retained = memory_bytes[:memory_budget]
-    answer = case["expected_answer"].encode("utf-8")
+    answer = expected_answer.encode("utf-8")
     if not answer:
         raise ValueError(f"{case.get('id')}: expected answer cannot be empty")
     start = retained.find(answer)
@@ -70,9 +77,19 @@ def summarize(rows):
 def analyze(cases, result_paths, block_size):
     if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1:
         raise ValueError("block_size must be a positive integer")
-    case_by_id = {case["id"]: case for case in cases}
-    if len(case_by_id) != len(cases):
-        raise ValueError("evaluation case IDs must be unique")
+    if not isinstance(cases, list):
+        raise ValueError("evaluation cases must be a list")
+    case_by_id = {}
+    for index, case in enumerate(cases):
+        if not isinstance(case, dict):
+            raise ValueError(f"evaluation case {index} must be a JSON object")
+        case_id = case.get("id")
+        if (not isinstance(case_id, str) or not case_id.strip()
+                or case_id != case_id.strip()):
+            raise ValueError(f"evaluation case {index} id must be a trimmed, non-empty string")
+        if case_id in case_by_id:
+            raise ValueError("evaluation case IDs must be unique")
+        case_by_id[case_id] = case
     output = {"block_size": block_size, "seeds": {}, "pooled_across_seeds": {}}
     pooled = []
     for path in result_paths:
