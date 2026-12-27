@@ -229,6 +229,17 @@ class PrivateOutputTests(unittest.TestCase):
                 open_private_log(hardlink_log, overwrite=True)
             self.assertEqual(target.read_text(encoding="utf-8"), "preserve")
 
+    @unittest.skipUnless(os.name == "posix", "ownership checks are POSIX-specific")
+    def test_private_log_overwrite_requires_current_user_ownership(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "run.log"
+            path.write_text("preserve", encoding="utf-8")
+            current_uid = os.getuid()
+            with patch("src.ltm.secure_io.os.getuid", return_value=current_uid + 1):
+                with self.assertRaisesRegex(PermissionError, "owned by the current user"):
+                    open_private_log(path, overwrite=True)
+            self.assertEqual(path.read_text(encoding="utf-8"), "preserve")
+
     def test_private_log_writer_creates_owner_only_and_supports_explicit_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "run.log"
