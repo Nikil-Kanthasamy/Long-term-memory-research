@@ -37,8 +37,12 @@ class ByteBPETokenizer:
 
     @classmethod
     def train(cls, text, vocab_size=512, min_pair_frequency=2):
-        if vocab_size < 256:
-            raise ValueError("vocab_size must be at least 256")
+        if not isinstance(text, str):
+            raise ValueError("training text must be a string")
+        if type(vocab_size) is not int or vocab_size < 256:
+            raise ValueError("vocab_size must be an integer of at least 256")
+        if type(min_pair_frequency) is not int or min_pair_frequency < 1:
+            raise ValueError("min_pair_frequency must be a positive integer")
         counts = Counter(cls._pattern.findall(text))
         sequences = {
             tuple(token.encode("utf-8")): frequency
