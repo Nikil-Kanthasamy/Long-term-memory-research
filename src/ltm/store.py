@@ -398,8 +398,8 @@ class MemoryStore:
             END;
 
             CREATE TRIGGER IF NOT EXISTS memories_prevent_referenced_identity_update
-            BEFORE UPDATE OF id ON memories
-            WHEN NEW.id<>OLD.id AND (
+            BEFORE UPDATE OF id, user_id ON memories
+            WHEN (NEW.id<>OLD.id OR NEW.user_id<>OLD.user_id) AND (
                 EXISTS (
                     SELECT 1 FROM memory_sources WHERE memory_id=OLD.id
                 )
