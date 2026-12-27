@@ -138,6 +138,18 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertIn('aria-label="Delete memory: ', script)
         self.assertIn("item.content.slice(0, 80)", script)
 
+    def test_navigation_exposes_current_page_and_view_relationship(self):
+        request = Request(self.base_url + "/index.html")
+        with urlopen(request, timeout=3) as response:
+            html = response.read().decode("utf-8")
+        self.assertIn('data-view="memories" aria-current="page" aria-controls="view-memories"', html)
+        self.assertIn('data-view="ask" aria-controls="view-ask"', html)
+        request = Request(self.base_url + "/app.js")
+        with urlopen(request, timeout=3) as response:
+            script = response.read().decode("utf-8")
+        self.assertIn('button.setAttribute("aria-current", "page")', script)
+        self.assertIn('button.removeAttribute("aria-current")', script)
+
     def test_memory_list_announces_dynamic_updates_to_assistive_technology(self):
         request = Request(self.base_url + "/index.html")
         with urlopen(request, timeout=3) as response:
