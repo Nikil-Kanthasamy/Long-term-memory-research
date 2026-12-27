@@ -132,6 +132,7 @@ class AnnotationAgreementTests(unittest.TestCase):
             paths = [Path(directory) / name for name in ("prepared.jsonl", "a.jsonl", "b.jsonl")]
             for path in paths:
                 path.write_text("{}\n", encoding="utf-8")
+            Path(str(paths[0]) + ".manifest.json").write_text('{"keep":true}', encoding="utf-8")
             with patch("sys.argv", [
                 "analyze_memoryagentbench_annotation_agreement",
                 "--prepared", str(paths[0]),
@@ -153,6 +154,27 @@ class AnnotationAgreementTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "manifest is missing"):
                     main()
                 analyze.assert_not_called()
+
+    def test_cli_prevents_report_overwriting_prepared_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            manifest = Path(str(prepared) + ".manifest.json")
+            annotator_a = Path(directory) / "a.jsonl"
+            annotator_b = Path(directory) / "b.jsonl"
+            prepared.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text('{"keep":true}', encoding="utf-8")
+            annotator_a.write_text("{}\\n", encoding="utf-8")
+            annotator_b.write_text("{}\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "analyze_memoryagentbench_annotation_agreement",
+                "--prepared", str(prepared),
+                "--annotator-a", str(annotator_a),
+                "--annotator-b", str(annotator_b),
+                "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"keep":true}')
 
     def test_partial_coverage_api_requires_boolean(self):
         prepared, a, b = fixture()
