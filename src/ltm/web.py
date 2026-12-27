@@ -187,7 +187,7 @@ def _handler_for(store, user_id):
                 return self._json(403, {"error": "Missing local request protection header"})
             try:
                 payload = self._read_json()
-            except (ValueError, UnicodeDecodeError):
+            except (ValueError, UnicodeDecodeError, RecursionError):
                 return self._json(400, {"error": "Invalid JSON request"})
             parsed = urlsplit(self.path)
             if parsed.path == "/api/memories":
