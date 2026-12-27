@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Long-term Memory · Local workspace</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Long-term Memory home">
+        <span class="brand-mark">M</span>
+        <span><strong>Long-term Memory</strong><small>Research workspace</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav-item active" data-view="memories"><span>▤</span> Memories</button>
+      <button class="nav-item" data-view="ask"><span>✳</span> Ask memory</button>
+      <div class="sidebar-note">
+        <span class="status-dot"></span>
+        <span><strong>Local mode</strong><small>Your browser connects to a loopback-only server.</small></span>
+      </div>
+      <div class="side-footer">LONG-TERM MEMORY RESEARCH<br>LOCAL DEVELOPMENT INTERFACE</div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">Workspace <span>/</span> <strong id="crumb-current">Memories</strong></div>
+        <div class="local-pill"><span class="status-dot"></span> Private on this device</div>
+      </header>
+      <section class="view active" id="view-memories">
+        <div class="page-heading">
+          <div><p class="eyebrow">YOUR KNOWLEDGE BASE</p><h1>Memories</h1><p class="subtitle">A private space for the facts, preferences, and context you choose to keep.</p></div>
+          <div class="count-card"><strong id="memory-count">—</strong><span>active memories</span></div>
+        </div>
+        <div class="toolbar">
+          <label class="searchbox"><span>⌕</span><input id="search-input" type="search" placeholder="Search your memories…" autocomplete="off"></label>
+          <button class="button secondary" id="refresh-button">Refresh</button>
+        </div>
+        <div class="content-grid">
+          <section class="panel memory-panel">
+            <div class="panel-head"><div><h2>Saved memories</h2><p>Only memories in your configured local user partition are shown.</p></div><span class="panel-tag">LOCAL DATABASE</span></div>
+            <div id="memory-list" class="memory-list"><div class="empty-state">Loading your memories…</div></div>
+          </section>
+          <aside class="panel add-panel">
+            <div class="panel-head"><div><h2>Add a memory</h2><p>Save a note directly, without an AI provider call.</p></div></div>
+            <form id="add-form">
+              <label for="memory-content">What should be remembered?</label>
+              <textarea id="memory-content" maxlength="10000" rows="5" required placeholder="For example: I prefer concise project updates with clear next steps."></textarea>
+              <label for="memory-category">Category</label>
+              <select id="memory-category">
+                <option value="fact">Fact</option><option value="preference">Preference</option><option value="goal">Goal</option><option value="relationship">Relationship</option><option value="event">Event</option><option value="other">Other</option>
+              </select>
+              <button class="button primary full" type="submit">＋ Save memory</button>
+              <p class="form-note">Saved to your local SQLite database. No external AI request is made.</p>
+              <p class="form-message" id="add-message" role="status"></p>
+            </form>
+          </aside>
+        </div>
+      </section>
+      <section class="view" id="view-ask">
+        <div class="page-heading"><div><p class="eyebrow">GROUNDED RETRIEVAL</p><h1>Ask memory</h1><p class="subtitle">Ask a question using your saved memories as context.</p></div></div>
+        <div class="panel ask-panel">
+          <div class="provider-warning"><span class="warning-icon">!</span><div><strong>External AI processing is optional</strong><p>When enabled, your question and retrieved memories are sent to the configured Gemini provider. Do not include sensitive information unless you have reviewed the provider's data-handling terms.</p></div></div>
+          <form id="ask-form">
+            <label for="question-input">Your question</label>
+            <textarea id="question-input" rows="4" maxlength="4000" required placeholder="What preferences have I saved?"></textarea>
+            <label class="consent-row"><input type="checkbox" id="provider-consent"><span>I understand this request sends my question and retrieved memories to the configured external AI provider.</span></label>
+            <button class="button primary" id="ask-button" type="submit">Ask with memory <span>→</span></button>
+            <p class="form-message" id="ask-message" role="status"></p>
+          </form>
+          <div class="answer-box" id="answer-box" hidden><div class="answer-label">RESPONSE</div><div id="answer-text"></div></div>
+        </div>
+      </section>
+      <footer class="page-footer">Research prototype · Not a production multi-user service · <a href="https://github.com/Nikil-Kanthasamy/Long-term-memory-research">View research repository</a></footer>
+    </main>
+  </div>
+</body>
+</html>
