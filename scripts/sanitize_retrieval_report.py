@@ -82,6 +82,16 @@ PRIVATE_KEYS = {
 }
 
 
+def _is_finite_number(value):
+    """Return False for non-finite floats and integers too large for float conversion."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def aggregate_only(value, key=None):
     """Keep only allowlisted aggregate structures and scalar metadata."""
     if isinstance(value, dict):
@@ -97,9 +107,7 @@ def aggregate_only(value, key=None):
                     metric_key: metric_value
                     for metric_key, metric_value in item.items()
                     if metric_key in AGGREGATE_MEMORY_METRIC_KEYS
-                    and isinstance(metric_value, (int, float))
-                    and not isinstance(metric_value, bool)
-                    and math.isfinite(metric_value)
+                    and _is_finite_number(metric_value)
                 }
                 if metrics:
                     safe["relevant_memory"] = metrics
@@ -134,7 +142,7 @@ def aggregate_only(value, key=None):
                 if (
                     (normalized_key in SAFE_NUMERIC_KEYS
                      or METRIC_KEY_PATTERN.fullmatch(normalized_key))
-                    and math.isfinite(item)
+                    and _is_finite_number(item)
                 ):
                     safe[raw_key] = item
                 continue
