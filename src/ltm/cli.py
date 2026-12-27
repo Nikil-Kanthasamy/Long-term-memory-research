@@ -65,7 +65,7 @@ def main():
     forget_user.add_argument("--confirm-user", required=True,
                              help="Must exactly match --user to confirm irreversible local deletion")
     history = sub.add_parser("history"); history.add_argument("--user", required=True, type=_non_empty_text); history.add_argument("--query", required=True)
-    timeline = sub.add_parser("timeline"); timeline.add_argument("--user", required=True, type=_non_empty_text); timeline.add_argument("--memory-id", required=True, type=int)
+    timeline = sub.add_parser("timeline"); timeline.add_argument("--user", required=True, type=_non_empty_text); timeline.add_argument("--memory-id", required=True, type=_positive_int)
     backup = sub.add_parser("backup", help="Create a consistent SQLite database backup")
     backup.add_argument("--output", required=True, help="Backup destination; must not exist unless --force is set")
     backup.add_argument("--force", action="store_true", help="Replace an existing backup file")
