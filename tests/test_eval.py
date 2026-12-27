@@ -29,6 +29,17 @@ class RetrievalEvaluationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "k must be a positive integer"):
                     evaluate_cases(self.store, [], user_id="alice", mode="lexical", k=value)
 
+    def test_evaluation_rejects_non_string_modes_before_callbacks(self):
+        embed = Mock()
+        for mode in (None, [], {}, 1):
+            with self.subTest(mode=mode):
+                with self.assertRaisesRegex(ValueError, "mode must be lexical"):
+                    evaluate_cases(
+                        self.store, [{"query": "query"}], user_id="alice",
+                        mode=mode, embed_fn=embed,
+                    )
+        embed.assert_not_called()
+
     def test_evaluation_rejects_malformed_cases_before_embedding_or_store_access(self):
         embed = Mock()
         invalid_cases = (
