@@ -9,6 +9,19 @@ except ImportError:
 
 
 class TinyLMCheckpointSecurityTests(unittest.TestCase):
+    def test_chat_cli_preflights_database_checkpoint_alias_before_loading(self):
+        from pathlib import Path
+        source = (
+            Path(__file__).resolve().parents[1] / "scripts" / "chat_tiny_lm.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("validate_distinct_output_paths(", source)
+        self.assertLess(
+            source.index("validate_distinct_output_paths("),
+            source.index("load_checkpoint(args.checkpoint"),
+        )
+        self.assertIn('if args.top_k < 1:', source)
+        self.assertIn('if not math.isfinite(args.temperature)', source)
+
     def test_tiny_lm_scripts_never_enable_unrestricted_checkpoint_loading(self):
         from pathlib import Path
         scripts = Path(__file__).resolve().parents[1] / "scripts"
