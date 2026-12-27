@@ -194,6 +194,26 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.store.active_memories("account-a")), 1)
         self.assertEqual(len(self.store.active_memories("account-b")), 0)
 
+    def test_manual_memory_creation_rejects_lone_unicode_surrogates(self):
+        status, body = self.request(
+            "/api/memories", method="POST",
+            payload={"content": "invalid \\ud800 text"},
+            extra_headers={"X-LTM-Request": "1"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("1–10,000", body["error"])
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
+    def test_ask_rejects_lone_unicode_surrogates_before_provider_use(self):
+        with patch.dict("os.environ", {"LTM_WEB_ENABLE_GEMINI": "1"}):
+            status, body = self.request(
+                "/api/ask", method="POST",
+                payload={"question": "invalid \\ud800 text", "allow_external_provider": True},
+                extra_headers={"X-LTM-Request": "1"},
+            )
+        self.assertEqual(status, 400)
+        self.assertIn("1–4,000", body["error"])
+
     def test_manual_memory_creation_rejects_unsupported_category(self):
         status, body = self.request(
             "/api/memories", method="POST",
