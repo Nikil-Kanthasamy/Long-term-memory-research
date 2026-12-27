@@ -26,6 +26,10 @@ def load_jsonl(path):
 
 def gold_span(case, block_size):
     """Return gold byte offsets in the same answer-independent retained memory."""
+    if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1:
+        raise ValueError("block_size must be a positive integer")
+    if not isinstance(case, dict):
+        raise ValueError("evaluation case must be a JSON object")
     memory = (case.get("memories") or [None])[0]
     if memory is None:
         raise ValueError(f"{case.get('id')}: missing memory")
@@ -64,6 +68,8 @@ def summarize(rows):
 
 
 def analyze(cases, result_paths, block_size):
+    if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1:
+        raise ValueError("block_size must be a positive integer")
     case_by_id = {case["id"]: case for case in cases}
     if len(case_by_id) != len(cases):
         raise ValueError("evaluation case IDs must be unique")
@@ -155,6 +161,8 @@ def main():
     parser.add_argument("--output", default="joint-span-error-analysis.json")
     parser.add_argument("--overwrite", action="store_true", help="explicitly replace the analysis report")
     args = parser.parse_args()
+    if args.block_size < 1:
+        parser.error("--block-size must be a positive integer")
     input_paths = {"evaluation cases": args.cases}
     input_paths.update({f"seed result {i}": path for i, path in enumerate(args.seed_results)})
     try:
