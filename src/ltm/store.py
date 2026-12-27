@@ -211,6 +211,7 @@ class MemoryStore:
             db.executescript("""
             CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_insert
             BEFORE INSERT ON memories
+            -- temporal_insert_trigger_version_4
             WHEN
                 (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
                 OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
@@ -509,6 +510,82 @@ BEGIN
     SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
 END;
 
+""")
+                insert_trigger = db.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='trigger' "
+                    "AND name='memories_validate_temporal_insert'"
+                ).fetchone()
+                if (
+                    insert_trigger is None
+                    or "temporal_insert_trigger_version_4" not in insert_trigger["sql"]
+                ):
+                    db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_insert")
+                    db.execute("""CREATE TRIGGER memories_validate_temporal_insert
+BEFORE INSERT ON memories
+-- temporal_insert_trigger_version_4
+WHEN
+    (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
+    OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
+    OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+    OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
+        AND (
+            julianday(NEW.valid_from) > julianday(NEW.valid_until)
+            OR NEW.valid_from = NEW.valid_until
+        ))
+    OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM memories AS previous
+        WHERE previous.id=NEW.supersedes_id
+          AND previous.user_id=NEW.user_id
+          AND previous.valid_from IS NOT NULL
+          AND NEW.valid_from IS NOT NULL
+          AND (
+              julianday(NEW.valid_from) < julianday(previous.valid_from)
+              OR NEW.valid_from = previous.valid_from
+          )
+    ))
+BEGIN
+    SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
+END;
+""")
+                new_us = _sqlite_timestamp_microseconds("NEW.valid_from")
+                previous_us = _sqlite_timestamp_microseconds("previous.valid_from")
+                successor_us = _sqlite_timestamp_microseconds("successor.valid_from")
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_order_insert
+BEFORE INSERT ON memories
+WHEN NEW.supersedes_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM memories AS previous
+    WHERE previous.id=NEW.supersedes_id
+      AND previous.user_id=NEW.user_id
+      AND previous.valid_from IS NOT NULL
+      AND NEW.valid_from IS NOT NULL
+      AND {new_us} <= {previous_us}
+)
+BEGIN
+    SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
+END;
+""")
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_order_update
+BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
+WHEN (
+    NEW.supersedes_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM memories AS previous
+        WHERE previous.id=NEW.supersedes_id
+          AND previous.user_id=NEW.user_id
+          AND previous.valid_from IS NOT NULL
+          AND NEW.valid_from IS NOT NULL
+          AND {new_us} <= {previous_us}
+    )
+) OR EXISTS (
+    SELECT 1 FROM memories AS successor
+    WHERE successor.supersedes_id=OLD.id
+      AND successor.user_id=NEW.user_id
+      AND successor.valid_from IS NOT NULL
+      AND NEW.valid_from IS NOT NULL
+      AND {new_us} >= {successor_us}
+)
+BEGIN
+    SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
+END;
 """)
                 db.execute("COMMIT")
             except BaseException:
