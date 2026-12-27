@@ -20,6 +20,31 @@ class TinyLMSweepFingerprintTests(unittest.TestCase):
                     __import__("hashlib").sha256(payload).hexdigest(),
                 )
 
+    def test_child_snapshot_provenance_must_match_sweep_inputs(self):
+        expected = {
+            "training_data": {"sha256": "a", "size_bytes": 1},
+            "base_checkpoint": {"sha256": "b", "size_bytes": 2},
+            "evaluation_cases": {"sha256": "c", "size_bytes": 3},
+        }
+        matching = {"training_metadata": dict(expected)}
+        mismatching = {
+            "training_metadata": {
+                **expected,
+                "base_checkpoint": {"sha256": "changed", "size_bytes": 2},
+            }
+        }
+        for module in (ablation, seeds):
+            with self.subTest(module=module.__name__):
+                self.assertEqual(module._verify_child_input_snapshots(matching, expected), [])
+                self.assertEqual(
+                    module._verify_child_input_snapshots(mismatching, expected),
+                    ["base_checkpoint"],
+                )
+                self.assertEqual(
+                    module._verify_child_input_snapshots({}, expected),
+                    ["training_metadata"],
+                )
+
     def test_sweep_treats_disappeared_inputs_as_changed(self):
         for module in (ablation, seeds):
             with self.subTest(module=module.__name__), tempfile.TemporaryDirectory() as directory:
