@@ -107,6 +107,11 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         )
 
     def test_api_responses_include_security_and_no_store_headers(self):
+    def test_search_input_enforces_server_query_length_limit(self):
+        status, body = self.request("/index.html")
+        self.assertEqual(status, 200)
+        self.assertIn('id="search-input" type="search" maxlength="4000"', body.get("html", ""))
+
         request = Request(self.base_url + "/api/status")
         with urlopen(request, timeout=3) as response:
             self.assertEqual(response.status, 200)
