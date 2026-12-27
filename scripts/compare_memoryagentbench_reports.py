@@ -109,13 +109,20 @@ def compatibility_signature(report, compare_bootstrap=True):
     if any(not isinstance(name, str) or not name.strip() for name in conditions):
         raise IncompatibleReportsError("report condition names must be non-empty strings")
     reproducibility = _required(report, "reproducibility", "report")
-    manifest = reproducibility.get("reader_manifest") if isinstance(reproducibility, dict) else None
+    if not isinstance(reproducibility, dict):
+        raise IncompatibleReportsError("reproducibility provenance must be a JSON object")
+    manifest = reproducibility.get("reader_manifest")
     if not isinstance(manifest, dict):
         raise IncompatibleReportsError("reader manifest provenance is required")
     inputs = _required(reproducibility, "inputs", "reproducibility")
     scorer = _required(reproducibility, "scorer", "reproducibility")
     statistics = _required(reproducibility, "statistics", "reproducibility")
+    for label, value in (("inputs", inputs), ("scorer", scorer), ("statistics", statistics)):
+        if not isinstance(value, dict):
+            raise IncompatibleReportsError(f"reproducibility {label} must be a JSON object")
     scope = _required(report, "reader_evaluation_scope", "report")
+    if not isinstance(scope, dict):
+        raise IncompatibleReportsError("reader evaluation scope must be a JSON object")
     for field in ("dataset_id", "dataset_revision", "conditions", "max_contexts", "limit_per_context"):
         _required(manifest, field, "reader manifest provenance")
     manifest_conditions = manifest["conditions"]
@@ -160,6 +167,8 @@ def compatibility_signature(report, compare_bootstrap=True):
     reader_configuration = _required(
         reproducibility, "reader_configuration", "reproducibility"
     )
+    if not isinstance(reader_configuration, dict):
+        raise IncompatibleReportsError("reader configuration provenance must be a JSON object")
     reader_fields = (
         "model", "code_revision", "reader_script_sha256", "top_k",
         "prepared_manifest_sha256", "prepared_split",
