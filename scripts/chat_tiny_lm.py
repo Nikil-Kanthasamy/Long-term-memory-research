@@ -1,5 +1,6 @@
 """Run the locally trained tiny LM with external SQLite long-term memory."""
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ if str(ROOT) not in sys.path:
 from src.ltm.config import db_path
 from src.ltm.store import MemoryStore
 from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
+from src.ltm.secure_io import validate_distinct_output_paths
 
 
 def main():
@@ -30,6 +32,26 @@ def main():
         help="Explicitly treat a checkpoint with missing tokenizer metadata as a legacy byte-tokenizer checkpoint",
     )
     args = parser.parse_args()
+
+    if not isinstance(args.user, str) or not args.user.strip():
+        parser.error("--user must be a non-empty string")
+    if not isinstance(args.question, str) or not args.question.strip():
+        parser.error("--question must be a non-empty string")
+    if args.top_k < 1:
+        parser.error("--top-k must be a positive integer")
+    if args.max_new_tokens < 0:
+        parser.error("--max-new-tokens must be a non-negative integer")
+    if not math.isfinite(args.temperature) or args.temperature <= 0:
+        parser.error("--temperature must be finite and positive")
+    try:
+        # The database is writable; never let SQLite initialize over the
+        # checkpoint if the two command-line paths alias (including symlinks).
+        validate_distinct_output_paths(
+            {"checkpoint": args.checkpoint}, {"database": args.database},
+            overwrite=True,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     checkpoint = load_checkpoint(args.checkpoint, map_location=device)
