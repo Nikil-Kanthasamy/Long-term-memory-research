@@ -12,10 +12,22 @@ from pathlib import Path
 def _input_fingerprint(path):
     source = Path(path).expanduser()
     digest = hashlib.sha256()
+    size_bytes = 0
     with source.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    return {"sha256": digest.hexdigest(), "size_bytes": source.stat().st_size}
+            size_bytes += len(chunk)
+    return {"sha256": digest.hexdigest(), "size_bytes": size_bytes}
+
+
+def _fingerprint_inputs(paths):
+    return {label: _input_fingerprint(path) for label, path in paths.items()}
+
+
+def _changed_inputs(paths, expected):
+    current = _fingerprint_inputs(paths)
+    return [label for label, fingerprint in current.items()
+            if fingerprint != expected[label]]
 
 
 def main():
@@ -50,6 +62,12 @@ def main():
             f"joint-span-seed-{seed}.log",
         )
     ] + ["joint-span-seed-summary.json"]
+    input_paths = {
+        "training_data": args.input,
+        "base_checkpoint": args.checkpoint,
+        "evaluation_cases": args.eval_cases,
+    }
+    input_fingerprints = _fingerprint_inputs(input_paths)
     inputs = [Path(args.input), Path(args.checkpoint), Path(args.eval_cases)]
     outputs = [output_dir / name for name in output_names]
     resolved_outputs = [path.resolve() for path in outputs]
@@ -87,9 +105,15 @@ def main():
         ]
         if args.overwrite:
             command.append("--overwrite")
+        changed = _changed_inputs(input_paths, input_fingerprints)
+        if changed:
+            parser.error("experiment inputs changed during sweep: " + ", ".join(changed))
         from src.ltm.secure_io import open_private_log
         with open_private_log(log, overwrite=args.overwrite) as stream:
             subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
+        changed = _changed_inputs(input_paths, input_fingerprints)
+        if changed:
+            parser.error("experiment inputs changed during sweep: " + ", ".join(changed))
         payload = json.loads(result.read_text(encoding="utf-8"))
         metrics = payload["after_joint_span_supervision"]
         rows.append({
@@ -114,9 +138,7 @@ def main():
         "learning_rate": args.learning_rate,
         "device": args.device,
         "inputs": {
-            "training_data": _input_fingerprint(args.input),
-            "base_checkpoint": _input_fingerprint(args.checkpoint),
-            "evaluation_cases": _input_fingerprint(args.eval_cases),
+            **input_fingerprints,
         },
         "source_revision": os.getenv("GITHUB_SHA"),
         "sweep_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
