@@ -1,5 +1,6 @@
 """Sweep fixed span-width penalties over a held-out development set; performs no training."""
 import argparse
+import io
 import json
 import math
 from pathlib import Path
@@ -13,9 +14,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
 
 from scripts.train_tiny_lm_joint_span import JointSpanHead, evaluate
-from scripts.train_tiny_lm_span_copy import load_jsonl
+from scripts.train_tiny_lm_span_copy import load_jsonl_text
 from src.ltm.tiny_lm import TinyLanguageModel, byte_tokenizer_from_checkpoint, load_checkpoint
 
 
@@ -40,7 +42,9 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
 
-    checkpoint = load_checkpoint(args.checkpoint, map_location=args.device)
+    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=args.device)
+    cases_bytes = Path(args.dev_cases).read_bytes()
     try:
         byte_tokenizer_from_checkpoint(checkpoint)
     except ValueError as error:
@@ -48,7 +52,7 @@ def main():
     model = TinyLanguageModel.from_checkpoint(checkpoint["model"], map_location=args.device)
     head = JointSpanHead(model.config.d_model).to(args.device)
     head.load_state_dict(checkpoint["joint_span_head"])
-    cases = load_jsonl(args.dev_cases)
+    cases = load_jsonl_text(cases_bytes.decode("utf-8"))
 
     results = []
     for penalty in args.penalties:
@@ -65,6 +69,10 @@ def main():
             "per_case": metrics["per_case"],
         })
     report = {
+        "input_provenance": {
+            "checkpoint": bytes_fingerprint(checkpoint_bytes),
+            "development_cases": bytes_fingerprint(cases_bytes),
+        },
         "checkpoint": args.checkpoint,
         "development_cases": args.dev_cases,
         "protocol": "post-hoc decoding sweep only; no model updates; all ordered spans start<=end; penalty is fixed per predicted byte; choose penalty on development facts only",
