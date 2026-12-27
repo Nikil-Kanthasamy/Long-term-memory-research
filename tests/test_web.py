@@ -125,7 +125,11 @@ class WebHandlerIntegrationTests(unittest.TestCase):
     def test_manual_memory_creation_does_not_need_provider(self):
         status, body = self.request(
             "/api/memories", method="POST",
-            payload={"content": "A manually saved preference", "category": "preference"},
+            payload={
+                "content": "A manually saved preference",
+                "category": "preference",
+                "user_id": "account-b",
+            },
             extra_headers={"X-LTM-Request": "1"},
         )
         self.assertEqual(status, 201)
