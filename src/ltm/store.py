@@ -227,7 +227,8 @@ class MemoryStore:
                       AND previous.valid_from IS NOT NULL
                       AND NEW.valid_from IS NOT NULL
                       AND (
-                          julianday(NEW.valid_from) < julianday(previous.valid_from)\n                          OR NEW.valid_from = previous.valid_from
+                          julianday(NEW.valid_from) < julianday(previous.valid_from)
+                          OR NEW.valid_from = previous.valid_from
                       )
                 ))
             BEGIN
@@ -472,7 +473,7 @@ class MemoryStore:
                     db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_update")
                     db.execute("""CREATE TRIGGER memories_validate_temporal_update
 BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
--- temporal_trigger_version_3
+-- temporal_trigger_version_4
 WHEN
     (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
     OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
@@ -489,7 +490,8 @@ WHEN
           AND previous.valid_from IS NOT NULL
           AND NEW.valid_from IS NOT NULL
           AND (
-              julianday(NEW.valid_from) < julianday(previous.valid_from)\n              OR NEW.valid_from = previous.valid_from
+              julianday(NEW.valid_from) < julianday(previous.valid_from)
+              OR NEW.valid_from = previous.valid_from
           )
     ))
     OR EXISTS (
@@ -499,7 +501,8 @@ WHEN
           AND successor.valid_from IS NOT NULL
           AND NEW.valid_from IS NOT NULL
           AND (
-              julianday(NEW.valid_from) > julianday(successor.valid_from)\n              OR NEW.valid_from = successor.valid_from
+              julianday(NEW.valid_from) > julianday(successor.valid_from)
+              OR NEW.valid_from = successor.valid_from
           )
     )
 BEGIN
