@@ -245,7 +245,11 @@ def main():
     args = parser.parse_args()
     try:
         validate_distinct_output_paths(
-            {"prepared input": args.prepared}, {"report output": args.output},
+            {
+                "prepared input": args.prepared,
+                "prepared provenance manifest": str(args.prepared) + ".manifest.json",
+            },
+            {"report output": args.output},
             overwrite=args.overwrite,
         )
     except (ValueError, FileExistsError) as exc:
