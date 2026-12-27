@@ -168,6 +168,26 @@ class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
                 with self.assertRaisesRegex(IncompatibleReportsError, "conditions must be"):
                     compatibility_signature(report)
 
+
+    def test_malformed_provenance_sections_raise_domain_errors(self):
+        mutations = (
+            (("reproducibility",), []),
+            (("reproducibility", "inputs"), []),
+            (("reproducibility", "scorer"), "scorer"),
+            (("reproducibility", "statistics"), None),
+            (("reproducibility", "reader_configuration"), []),
+            (("reader_evaluation_scope",), []),
+        )
+        for path, value in mutations:
+            report = make_report()
+            target = report
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path, value=value):
+                with self.assertRaises(IncompatibleReportsError):
+                    compatibility_signature(report)
+
     def test_manifest_conditions_must_be_distinct_nonempty_strings(self):
         for value in ([], ["oracle", "oracle"], ["oracle", ""], ["oracle", 2], "oracle"):
             report = make_report()
