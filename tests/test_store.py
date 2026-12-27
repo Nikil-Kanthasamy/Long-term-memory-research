@@ -809,6 +809,26 @@ class MemoryStoreTests(unittest.TestCase):
             [memory_id],
         )
 
+    def test_backup_and_restore_require_boolean_overwrite_values(self):
+        backup_path = Path(self.tmp.name) / "strict-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "strict-restored.sqlite3"
+        self.store.add_memory("alice", "Snapshot fact")
+        self.store.backup(backup_path)
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        backup_before = backup_path.read_bytes()
+        restored_before = restored_path.read_bytes()
+        for value in (None, 0, 1, "false", []):
+            with self.subTest(operation="backup", overwrite=value):
+                with self.assertRaisesRegex(ValueError, "overwrite must be a boolean"):
+                    self.store.backup(backup_path, overwrite=value)
+                self.assertEqual(backup_path.read_bytes(), backup_before)
+            with self.subTest(operation="restore", overwrite=value):
+                with self.assertRaisesRegex(ValueError, "overwrite must be a boolean"):
+                    MemoryStore.restore_from_backup(
+                        backup_path, restored_path, overwrite=value
+                    )
+                self.assertEqual(restored_path.read_bytes(), restored_before)
+
     def test_backup_and_restore_require_explicit_overwrite(self):
         backup_path = Path(self.tmp.name) / "backup.sqlite3"
         restored_path = Path(self.tmp.name) / "restored.sqlite3"
