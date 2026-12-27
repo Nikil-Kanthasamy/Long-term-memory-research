@@ -31,6 +31,46 @@ class TinyLMCheckpointSecurityTests(unittest.TestCase):
 
 @unittest.skipUnless(TORCH_AVAILABLE, "optional PyTorch dependency is not installed")
 class TinyLanguageModelTests(unittest.TestCase):
+    def test_chat_cli_rejects_database_aliasing_checkpoint_before_loading(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from scripts import chat_tiny_lm
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "checkpoint.pt"
+            checkpoint.write_bytes(b"checkpoint-bytes")
+            with patch.object(sys, "argv", [
+                "chat_tiny_lm", "--user", "alice", "--question", "hello",
+                "--checkpoint", str(checkpoint), "--database", str(checkpoint),
+            ]), patch.object(chat_tiny_lm, "load_checkpoint") as loader:
+                with self.assertRaises(SystemExit):
+                    chat_tiny_lm.main()
+            self.assertEqual(checkpoint.read_bytes(), b"checkpoint-bytes")
+            loader.assert_not_called()
+
+    def test_chat_cli_rejects_invalid_top_k_before_database_initialization(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from scripts import chat_tiny_lm
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "checkpoint.pt"
+            database = Path(directory) / "memory.sqlite3"
+            checkpoint.write_bytes(b"checkpoint-bytes")
+            with patch.object(sys, "argv", [
+                "chat_tiny_lm", "--user", "alice", "--question", "hello",
+                "--checkpoint", str(checkpoint), "--database", str(database),
+                "--top-k", "0",
+            ]), patch.object(chat_tiny_lm, "load_checkpoint") as loader:
+                with self.assertRaises(SystemExit):
+                    chat_tiny_lm.main()
+            self.assertFalse(database.exists())
+            loader.assert_not_called()
+
     def test_checkpoint_tokenizer_metadata_must_be_explicit_or_opted_into_legacy(self):
         from src.ltm.tiny_lm import ByteTokenizer, tokenizer_from_checkpoint
 
