@@ -1071,7 +1071,7 @@ END;
                     # leaving the deleted version's start as valid_until would
                     # make the surviving active fact appear already expired.
                     db.execute(
-                        "UPDATE memories SET valid_until=NULL, updated_at=? "
+                        "UPDATE memories SET status='active', valid_until=NULL, updated_at=? "
                         "WHERE user_id=? AND id=?",
                         (now(), user_id, parent["id"]),
                     )
