@@ -19,7 +19,11 @@ memoryagentbench = [
 
 [project.scripts]
 ltm = "src.ltm.cli:main"
+ltm-web = "src.ltm.web:main"
 
 [tool.setuptools]
 packages = ["src.ltm"]
 package-dir = { "src.ltm" = "src/ltm" }
+
+[tool.setuptools.package-data]
+"src.ltm" = ["web_static/*.html", "web_static/*.css", "web_static/*.js"]
