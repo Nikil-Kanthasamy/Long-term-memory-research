@@ -56,7 +56,12 @@ async function loadMemories() {
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((view) => view.classList.toggle("active", view.id === "view-" + name));
-  document.querySelectorAll(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
+  document.querySelectorAll(".nav-item").forEach((button) => {
+    const isCurrent = button.dataset.view === name;
+    button.classList.toggle("active", isCurrent);
+    if (isCurrent) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   $("#crumb-current").textContent = name === "ask" ? "Ask memory" : "Memories";
 }
 
