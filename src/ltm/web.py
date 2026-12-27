@@ -149,7 +149,9 @@ def _handler_for(store, user_id):
                     )
                 except ValueError:
                     return self._json(400, {"error": "The search request has too many parameters"})
-                query = params.get("q", [""])[0]
+                if set(params) != {"q"} or len(params["q"]) != 1:
+                    return self._json(400, {"error": "Provide exactly one search query"})
+                query = params["q"][0]
                 if not query.strip() or len(query) > MAX_QUESTION_CHARS:
                     return self._json(400, {"error": "Enter a search query of up to 4,000 characters"})
                 try:
