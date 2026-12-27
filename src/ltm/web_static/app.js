@@ -39,12 +39,17 @@ function renderMemories(items) {
   ).join("");
 }
 
+let viewRequest = 0;
+
 async function loadMemories() {
+  const requestId = ++viewRequest;
   memoryList.innerHTML = '<div class="empty-state">Loading memories…</div>';
   try {
     const data = await api("/api/memories");
+    if (requestId !== viewRequest) return;
     renderMemories(data.memories || []);
   } catch (error) {
+    if (requestId !== viewRequest) return;
     memoryList.innerHTML = '<div class="empty-state">' + escapeText(error.message) + '</div>';
   }
 }
@@ -64,14 +69,17 @@ $("#refresh-button").addEventListener("click", loadMemories);
 let searchTimer;
 $("#search-input").addEventListener("input", (event) => {
   clearTimeout(searchTimer);
+  const requestId = ++viewRequest;
   const query = event.target.value.trim();
   searchTimer = setTimeout(async () => {
     if (!query) return loadMemories();
     if (query.length > 4000) return;
     try {
       const data = await api("/api/search?q=" + encodeURIComponent(query));
+      if (requestId !== viewRequest) return;
       renderMemories(data.results || []);
     } catch (error) {
+      if (requestId !== viewRequest) return;
       memoryList.innerHTML = '<div class="empty-state">' + escapeText(error.message) + '</div>';
     }
   }, 180);
