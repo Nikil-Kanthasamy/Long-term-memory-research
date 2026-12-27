@@ -386,6 +386,19 @@ class MemoryStoreTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
                     self.store.search("alice", "anything", limit=limit)
 
+    def test_retrieval_rejects_blank_or_non_string_queries_and_non_boolean_history_flag(self):
+        for query in (None, 1, [], "", "   "):
+            with self.subTest(operation="search", query=query):
+                with self.assertRaisesRegex(ValueError, "query must be a non-empty string"):
+                    self.store.search("alice", query)
+            with self.subTest(operation="search_turns", query=query):
+                with self.assertRaisesRegex(ValueError, "query must be a non-empty string"):
+                    self.store.search_turns("alice", query)
+        for value in (None, 0, 1, "false", []):
+            with self.subTest(include_superseded=value):
+                with self.assertRaisesRegex(ValueError, "include_superseded must be a boolean"):
+                    self.store.search("alice", "query", include_superseded=value)
+
     def test_turn_retrieval_has_user_id_ordering_index(self):
         with self.store.connect() as db:
             indexes = {
