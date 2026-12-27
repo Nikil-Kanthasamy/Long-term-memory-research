@@ -1065,13 +1065,23 @@ END;
             # remains valid until the surviving child begins. Otherwise the
             # historical timeline would retain a gap at the deleted version's
             # former start. Legacy undated rows remain untouched.
-            if parent is not None and parent["valid_from"] is not None and len(children) == 1:
-                for child in children:
-                    if child["valid_from"] is not None:
+            if parent is not None:
+                if not children:
+                    # Removing the latest version reopens its predecessor;
+                    # leaving the deleted version's start as valid_until would
+                    # make the surviving active fact appear already expired.
+                    db.execute(
+                        "UPDATE memories SET valid_until=NULL, updated_at=? "
+                        "WHERE user_id=? AND id=?",
+                        (now(), user_id, parent["id"]),
+                    )
+                elif parent["valid_from"] is not None and len(children) == 1:
+                    child_start = children[0]["valid_from"]
+                    if child_start is not None:
                         db.execute(
                             "UPDATE memories SET valid_until=?, updated_at=? "
                             "WHERE user_id=? AND id=?",
-                            (child["valid_from"], now(), user_id, parent["id"]),
+                            (child_start, now(), user_id, parent["id"]),
                         )
             return True
 
