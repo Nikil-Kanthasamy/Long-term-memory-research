@@ -140,7 +140,7 @@ def _handler_for(store, user_id):
                     "provider_enabled": _provider_enabled(),
                 })
             if parsed.path == "/api/memories":
-                items = store.active_memories(user_id)[:100]
+                items = store.active_memories(user_id, limit=100)
                 return self._json(200, {"memories": [_public_memory(item) for item in items]})
             if parsed.path == "/api/search":
                 query = parse_qs(parsed.query, keep_blank_values=True).get("q", [""])[0]
