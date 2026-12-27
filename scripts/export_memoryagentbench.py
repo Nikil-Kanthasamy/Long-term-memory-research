@@ -123,6 +123,28 @@ def verify_export_manifest(destination, manifest_path=None):
         or not payload["dataset_revision"].strip()
         or not isinstance(payload.get("split"), str)
         or not payload["split"].strip()
+        or payload["dataset_id"] != payload["dataset_id"].strip()
+        or payload["dataset_revision"] != payload["dataset_revision"].strip()
+        or payload["split"] != payload["split"].strip()
+        or not isinstance(payload.get("exporter_script_sha256"), str)
+        or len(payload["exporter_script_sha256"]) != 64
+        or any(char not in "0123456789abcdef" for char in payload["exporter_script_sha256"])
+        or not isinstance(payload.get("runtime_versions"), dict)
+        or not isinstance(payload["runtime_versions"].get("python"), str)
+        or not payload["runtime_versions"]["python"].strip()
+        or not isinstance(payload["runtime_versions"].get("python_implementation"), str)
+        or not payload["runtime_versions"]["python_implementation"].strip()
+        or any(
+            value is not None and (
+                not isinstance(value, str) or not value.strip()
+            )
+            for key, value in payload["runtime_versions"].items()
+            if key in ("datasets", "huggingface_hub", "pyarrow")
+        )
+        or any(
+            key not in payload["runtime_versions"]
+            for key in ("datasets", "huggingface_hub", "pyarrow")
+        )
     ):
         raise ValueError("export manifest has an unsupported or malformed schema")
     try:
