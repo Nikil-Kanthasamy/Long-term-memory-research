@@ -144,6 +144,27 @@ class AnnotationAgreementTests(unittest.TestCase):
             self.assertEqual(reproducibility["annotator_a_jsonl_sha256"], "b" * 64)
             self.assertEqual(reproducibility["annotator_b_jsonl_sha256"], "c" * 64)
 
+    def test_cli_reports_invalid_utf8_inputs_without_traceback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepared = root / "prepared.jsonl"
+            prepared.write_bytes(b"\\xff")
+            annotator_a = root / "a.jsonl"
+            annotator_b = root / "b.jsonl"
+            annotator_a.write_text("{}\\n", encoding="utf-8")
+            annotator_b.write_text("{}\\n", encoding="utf-8")
+            output = root / "report.json"
+            with patch("sys.argv", [
+                "analyze_memoryagentbench_annotation_agreement",
+                "--prepared", str(prepared),
+                "--annotator-a", str(annotator_a),
+                "--annotator-b", str(annotator_b),
+                "--output", str(output),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertFalse(output.exists())
+
     def test_cli_rejects_prepared_data_without_valid_manifest(self):
         prepared, a, b = fixture()
         with tempfile.TemporaryDirectory() as directory:
