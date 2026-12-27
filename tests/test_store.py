@@ -169,6 +169,44 @@ class MemoryStoreTests(unittest.TestCase):
                              created, created, valid_from, valid_until, supersedes_id),
                         )
 
+    def test_sqlite_rejects_missing_temporal_start_on_supersession(self):
+        predecessor = self.store.add_memory(
+            "alice", "Dated predecessor",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        with self.store.connect() as db:
+            db.execute(
+                "UPDATE memories SET status='superseded' WHERE id=?",
+                (predecessor,),
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memories(user_id,content,category,importance,"
+                    "confidence,status,created_at,updated_at,supersedes_id) "
+                    "VALUES(?,?,?,?,?,?,?,?,?)",
+                    ("alice", "Missing start", "fact", 0.5, 0.7, "active",
+                     "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00",
+                     predecessor),
+                )
+
+    def test_sqlite_rejects_nulling_an_existing_temporal_start(self):
+        predecessor = self.store.add_memory(
+            "alice", "Dated predecessor",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        self.store.add_memory(
+            "alice", "Dated successor",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=predecessor,
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "temporal interval"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET valid_from=NULL, valid_until=NULL WHERE id=?",
+                    (predecessor,),
+                )
+
     def test_sqlite_accepts_strict_microsecond_supersession_ordering(self):
         predecessor = self.store.add_memory(
             "alice", "Microsecond predecessor",
