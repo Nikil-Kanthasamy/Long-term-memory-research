@@ -36,6 +36,22 @@ def _changed_inputs(paths, expected):
             if fingerprint != expected[label]]
 
 
+def _verify_child_input_snapshots(payload, expected):
+    """Require each child run to report the exact inputs fingerprinted by the sweep."""
+    metadata = payload.get("training_metadata")
+    if not isinstance(metadata, dict):
+        return ["training_metadata"]
+    mapping = {
+        "training_data": "training_data",
+        "base_checkpoint": "base_checkpoint",
+        "evaluation_cases": "evaluation_cases",
+    }
+    return [
+        label for label, metadata_key in mapping.items()
+        if metadata.get(metadata_key) != expected.get(label)
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True)
@@ -129,6 +145,12 @@ def main():
             if changed:
                 parser.error("experiment inputs changed during sweep: " + ", ".join(changed))
             payload = json.loads(result.read_text(encoding="utf-8"))
+            mismatched = _verify_child_input_snapshots(payload, input_fingerprints)
+            if mismatched:
+                parser.error(
+                    "child run consumed input snapshots different from the sweep: "
+                    + ", ".join(mismatched)
+                )
             metrics[mode] = payload["after_joint_span_supervision"]
         contextual = metrics["contextual"]
         raw = metrics["token_embedding"]
