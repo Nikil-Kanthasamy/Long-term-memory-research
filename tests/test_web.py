@@ -112,6 +112,26 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.store.active_memories("account-a")), 1)
         self.assertEqual(len(self.store.active_memories("account-b")), 0)
 
+    def test_manual_memory_creation_rejects_unsupported_category(self):
+        status, body = self.request(
+            "/api/memories", method="POST",
+            payload={"content": "A note with an invalid category", "category": "secret"},
+            extra_headers={"X-LTM-Request": "1"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("category", body["error"].lower())
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
+    def test_oversized_request_body_is_rejected_without_mutation(self):
+        status, body = self.request(
+            "/api/memories", method="POST",
+            payload={"content": "x" * 17_000},
+            extra_headers={"X-LTM-Request": "1"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "Invalid JSON request")
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
     def test_mutations_require_custom_request_header(self):
         status, _ = self.request(
             "/api/memories", method="POST",
