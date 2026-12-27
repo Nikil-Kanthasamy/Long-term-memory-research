@@ -311,6 +311,20 @@ class MemoryStoreTests(unittest.TestCase):
             "preference",
         )
 
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "memory category"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET category='   ' WHERE id=?", (memory_id,)
+                )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "memory category"):
+            with self.store.connect() as db:
+                db.execute(
+                    "INSERT INTO memories(user_id,content,category,importance,confidence,"
+                    "status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                    ("alice", "direct SQL invalid category", "", 0.5, 0.7, "active",
+                     "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+                )
+
     def test_sqlite_connection_context_closes_connection(self):
         db = self.store.connect()
         with db:
