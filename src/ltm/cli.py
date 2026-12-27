@@ -105,7 +105,7 @@ def main():
     content_rate = content_sub.add_parser("rate", help="Validate blinded ratings and create a redacted aggregate report")
     content_rate.add_argument("--ratings", required=True); content_rate.add_argument("--manifest", required=True)
     content_rate.add_argument("--output", default="results/content-ratings-summary.json")
-    content_rate.add_argument("--bootstrap-resamples", type=int, default=10000)
+    content_rate.add_argument("--bootstrap-resamples", type=_positive_int, default=10000)
     content_rate.add_argument("--bootstrap-seed", type=int, default=2026)
     content_rate.add_argument("--adjudications", help="Optional separate adjudication CSV; never overwrites original ratings")
     content_rate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing aggregate report")
@@ -166,9 +166,6 @@ def main():
             ("output", args.output), ("adjudications", args.adjudications),
         ])
 
-    # Load credentials only after command-line validation has succeeded.
-    load_env_file()
-
     commands_requiring_store = {
         "add", "search", "ask", "generate", "forget", "forget-turn",
         "forget-user", "history", "timeline", "evaluate",
@@ -176,6 +173,16 @@ def main():
     needs_store = args.command in commands_requiring_store or (
         args.command == "content" and args.content_action in {"create", "evaluate"}
     )
+    needs_provider_config = (
+        args.command in {"add", "search", "ask", "generate", "evaluate"}
+        or args.command in {"backup", "restore"}
+        or (args.command == "content" and args.content_action in {"create", "evaluate", "revise"})
+        or (args.command == "longmemeval" and args.generate_answers)
+    )
+    # Load credentials only after argument/path validation, and only for
+    # commands that actually need database or provider configuration.
+    if needs_provider_config:
+        load_env_file()
     store = MemoryStore(db_path()) if needs_store else None
     if args.command == "add":
         turn, count = remember(store, args.user, args.text); print(f"Saved turn {turn}; extracted {count} memory item(s).")
