@@ -37,6 +37,18 @@ class RememberFailureTests(unittest.TestCase):
                         retrieve(self.store, value, "A query")
         embed_mock.assert_not_called()
 
+    def test_retrieve_rejects_invalid_query_and_history_flag_before_embedding(self):
+        with patch("src.ltm.memory.embed") as embed_mock:
+            for query in (None, 1, [], "", "   "):
+                with self.subTest(query=query):
+                    with self.assertRaisesRegex(ValueError, "query must be a non-empty string"):
+                        retrieve(self.store, "alice", query)
+            for value in (None, 0, 1, "false", []):
+                with self.subTest(include_superseded=value):
+                    with self.assertRaisesRegex(ValueError, "include_superseded must be a boolean"):
+                        retrieve(self.store, "alice", "query", include_superseded=value)
+        embed_mock.assert_not_called()
+
     def test_remember_rejects_invalid_text_before_persisting_turn(self):
         with patch("src.ltm.memory.extract_memories") as extractor:
             for value in (None, 7, [], {}, "", "   "):
@@ -44,7 +56,7 @@ class RememberFailureTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "non-empty string"):
                         remember(self.store, "alice", value)
         extractor.assert_not_called()
-        self.assertEqual(self.store.search_turns("alice", "", limit=10), [])
+        self.assertEqual(self.store.search_turns("alice", "project", limit=10), [])
 
     def test_extract_memories_rejects_invalid_text_before_generation(self):
         with patch("src.ltm.memory.generate") as generator:
