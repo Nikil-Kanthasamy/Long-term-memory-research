@@ -239,6 +239,19 @@ class MemoryStore:
                 SELECT RAISE(ABORT, 'memory status must be active or superseded');
             END;
 
+            -- A predecessor with a successor must never become active again.
+            -- Keep this as a separate additive trigger so existing databases
+            -- receive the invariant without rebuilding their status trigger.
+            CREATE TRIGGER IF NOT EXISTS memories_validate_successor_status_update
+            BEFORE UPDATE OF status ON memories
+            WHEN NEW.status = 'active' AND EXISTS (
+                SELECT 1 FROM memories AS successor
+                WHERE successor.supersedes_id=OLD.id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'a superseded predecessor cannot become active');
+            END;
+
             CREATE TRIGGER IF NOT EXISTS memories_validate_relations_insert
             BEFORE INSERT ON memories
             WHEN
