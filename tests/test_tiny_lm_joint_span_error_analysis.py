@@ -30,6 +30,22 @@ class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "block_size must be a positive integer"):
                     gold_span(case, block_size)
 
+    def test_gold_span_rejects_malformed_memory_question_and_answer_types(self):
+        base = {
+            "id": "bad", "memories": ["memory"],
+            "question": "what?", "expected_answer": "memory",
+        }
+        invalid_cases = (
+            dict(base, memories="memory"),
+            dict(base, memories=[None]),
+            dict(base, question=[]),
+            dict(base, expected_answer=42),
+        )
+        for case in invalid_cases:
+            with self.subTest(case=case):
+                with self.assertRaises(ValueError):
+                    gold_span(case, 128)
+
     def test_empty_expected_answer_is_rejected(self):
         case = {
             "id": "empty",
