@@ -382,6 +382,12 @@ class TinyLanguageModelTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "optional PyTorch dependency is not installed")
 class TinyLMSupervisedTuningTests(unittest.TestCase):
+    def test_sft_loader_parses_a_stable_text_snapshot(self):
+        from scripts.train_tiny_lm_sft import load_examples_text
+
+        rows = load_examples_text('{"prompt":"Q:","response":"A"}\\n')
+        self.assertEqual(rows, [{"prompt": "Q:", "response": "A"}])
+
     def test_sft_loader_rejects_non_object_jsonl_rows(self):
         import tempfile
         from pathlib import Path
