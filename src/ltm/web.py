@@ -82,8 +82,12 @@ def _handler_for(store, user_id):
                 remote_is_local = ipaddress.ip_address(self.client_address[0]).is_loopback
             except ValueError:
                 return False
-            host = self.headers.get("Host", "").split(":", 1)[0].strip("[]").lower()
-            if not remote_is_local or host not in {"127.0.0.1", "localhost"}:
+            raw_host = self.headers.get("Host", "").strip().lower()
+            if raw_host.startswith("[") and "]" in raw_host:
+                host = raw_host[1:].split("]", 1)[0]
+            else:
+                host = raw_host.rsplit(":", 1)[0] if ":" in raw_host else raw_host
+            if not remote_is_local or host not in {"127.0.0.1", "localhost", "::1"}:
                 return False
             if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
                 return False
@@ -92,6 +96,7 @@ def _handler_for(store, user_id):
                 expected = {
                     "http://127.0.0.1:" + str(self.server.server_port),
                     "http://localhost:" + str(self.server.server_port),
+                    "http://[::1]:" + str(self.server.server_port),
                 }
                 if origin not in expected:
                     return False
