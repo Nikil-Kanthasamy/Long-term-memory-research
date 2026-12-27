@@ -892,7 +892,10 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                 "chunking": {"algorithm": "test"},
             }
             prepared_manifest_path.write_text(json.dumps(prepared_manifest), encoding="utf-8")
-            predictions.write_text(json.dumps({"condition": "bm25"}) + "\n", encoding="utf-8")
+            prediction_payload = (json.dumps({"condition": "bm25"}) + "\n").encode("utf-8")
+            predictions.write_bytes(prediction_payload)
+            prediction_rows = [{"condition": "bm25"}]
+            prediction_digest = hashlib.sha256(prediction_payload).hexdigest()
             args = SimpleNamespace(
                 conditions=["bm25"], top_k=1, max_contexts=1,
                 limit_per_context=1, max_input_tokens=1000,
@@ -903,6 +906,7 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             manifest_digest = "b" * 64
             prepared_path.write_text('{"replaced":true}\\n', encoding="utf-8")
             prepared_manifest_path.write_text('{"artifact_type":"replaced"}', encoding="utf-8")
+            predictions.write_text('{"condition":"replaced"}\n', encoding="utf-8")
 
             with patch.object(reader, "load_encoding", return_value=SimpleNamespace(name="o200k_base")), patch.object(
                 reader.importlib.metadata, "version", return_value="0.9.0"
@@ -913,6 +917,8 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     prepared_rows=prepared_rows, prepared_manifest=prepared_manifest,
                     prepared_digest=prepared_digest,
                     prepared_manifest_digest=manifest_digest,
+                    prediction_rows=prediction_rows,
+                    prediction_digest=prediction_digest,
                 )
             lock = reader.build_resume_lock_configuration(
                 prepared_path, args, "test-model",
@@ -923,6 +929,9 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
             self.assertEqual(experiment["configuration"]["prepared_input_sha256"], prepared_digest)
             self.assertEqual(experiment["configuration"]["prepared_manifest_sha256"], manifest_digest)
             self.assertEqual(experiment["execution"]["expected_prediction_rows"], 1)
+            self.assertEqual(
+                experiment["execution"]["prediction_output_sha256"], prediction_digest
+            )
             self.assertEqual(lock["prepared_input_sha256"], prepared_digest)
             self.assertEqual(lock["prepared_manifest_sha256"], manifest_digest)
 
