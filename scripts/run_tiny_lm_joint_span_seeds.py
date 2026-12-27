@@ -25,7 +25,10 @@ def _fingerprint_inputs(paths):
 
 
 def _changed_inputs(paths, expected):
-    current = _fingerprint_inputs(paths)
+    try:
+        current = _fingerprint_inputs(paths)
+    except OSError:
+        return list(paths)
     return [label for label, fingerprint in current.items()
             if fingerprint != expected[label]]
 
