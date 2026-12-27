@@ -323,7 +323,10 @@ def main():
         parser.error(str(exc))
 
     prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
-    manifest_payload = Path(str(args.prepared) + ".manifest.json").read_bytes()
+    try:
+        manifest_payload = Path(str(args.prepared) + ".manifest.json").read_bytes()
+    except OSError as exc:
+        parser.error(f"prepared dataset manifest is unreadable: {exc}")
     prepared_manifest = verify_prepared_manifest(
         args.prepared, prepared_digest=prepared_digest,
         manifest_payload=manifest_payload,
