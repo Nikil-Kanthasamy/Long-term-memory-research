@@ -39,7 +39,10 @@ def _public_memory(item):
         "id", "content", "category", "importance", "confidence", "status",
         "created_at", "updated_at", "valid_from", "valid_until",
     )
-    return {key: item[key] for key in allowed if key in item}
+    return {
+        key: (str(item[key]) if key == "id" else item[key])
+        for key in allowed if key in item
+    }
 
 
 def _provider_enabled():
@@ -192,7 +195,7 @@ def _handler_for(store, user_id):
                     memory_id = store.add_memory(user_id, content.strip(), category=category)
                 except (ValueError, OSError):
                     return self._json(400, {"error": "The memory could not be saved"})
-                return self._json(201, {"id": memory_id, "saved": True})
+                return self._json(201, {"id": str(memory_id), "saved": True})
             if parsed.path == "/api/ask":
                 question = payload.get("question")
                 if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION_CHARS:
