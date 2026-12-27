@@ -952,6 +952,8 @@ END;
 
     def search_turns(self, user_id, query, limit=5):
         user_id = _validate_user_id(user_id)
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string")
         _validate_limit(limit)
         query_terms = set(_terms(query))
         with self.connect() as db:
@@ -970,7 +972,11 @@ END;
     def search(self, user_id, query, query_embedding=None, limit=5, as_of=None,
                mode="hybrid", include_superseded=False, query_embedding_model=None):
         user_id = _validate_user_id(user_id)
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string")
         _validate_limit(limit)
+        if type(include_superseded) is not bool:
+            raise ValueError("include_superseded must be a boolean")
         if mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
         if mode == "semantic" and query_embedding is None:
