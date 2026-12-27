@@ -5,6 +5,13 @@ import math
 from pathlib import Path
 
 
+def bytes_fingerprint(payload):
+    """Fingerprint the exact in-memory byte snapshot consumed by a workflow."""
+    if not isinstance(payload, bytes):
+        raise ValueError("fingerprint payload must be bytes")
+    return {"sha256": hashlib.sha256(payload).hexdigest(), "size_bytes": len(payload)}
+
+
 def file_fingerprint(path):
     """Return a stable SHA-256 and byte count for a training/evaluation input."""
     digest = hashlib.sha256()
