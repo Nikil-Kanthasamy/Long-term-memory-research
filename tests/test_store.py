@@ -10,6 +10,10 @@ from pathlib import Path
 from src.ltm.store import MemoryStore, cosine
 
 class MemoryStoreTests(unittest.TestCase):
+    def test_in_memory_database_is_rejected_instead_of_silently_losing_state(self):
+        with self.assertRaisesRegex(ValueError, "file-backed database"):
+            MemoryStore(":memory:")
+
     def test_user_scoped_operations_reject_blank_and_non_string_ids(self):
         operations = (
             lambda value: self.store.add_turn(value, "A turn"),
