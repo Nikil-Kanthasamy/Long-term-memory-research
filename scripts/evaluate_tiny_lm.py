@@ -1,5 +1,6 @@
 """Evaluate next-byte cross-entropy and perplexity on a held-out text file."""
 import argparse
+import io
 import json
 import math
 import sys
@@ -13,7 +14,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.tiny_lm import TinyLanguageModel, tokenizer_from_checkpoint, load_checkpoint
-from src.ltm.tiny_lm_eval_utils import byte_cross_entropy_metric, iter_next_token_windows
+from src.ltm.tiny_lm_eval_utils import (
+    byte_cross_entropy_metric, bytes_fingerprint, iter_next_token_windows,
+)
 
 
 def main():
@@ -30,7 +33,8 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("--device cuda requested but CUDA is unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
+    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     raw = Path(args.input).read_bytes()
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
@@ -66,6 +70,10 @@ def main():
     )
     print(json.dumps({
         "checkpoint_step": checkpoint.get("step"),
+        "input_provenance": {
+            "checkpoint": bytes_fingerprint(checkpoint_bytes),
+            "evaluation_text": bytes_fingerprint(raw),
+        },
         "evaluation_bytes": len(raw),
         "evaluated_next_tokens": token_count,
         "tokenizer": tokenizer_name,
