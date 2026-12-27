@@ -122,6 +122,15 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             html = response.read().decode("utf-8")
         self.assertIn('id="search-input" type="search" maxlength="4000" aria-label="Search memories"', html)
 
+    def test_search_field_has_visible_keyboard_focus_style(self):
+        request = Request(self.base_url + "/styles.css")
+        with urlopen(request, timeout=3) as response:
+            css = response.read().decode("utf-8")
+        self.assertIn(
+            ".searchbox:focus-within{border-color:#7db398;box-shadow:0 0 0 3px #eaf4ee}",
+            css,
+        )
+
     def test_memory_list_announces_dynamic_updates_to_assistive_technology(self):
         request = Request(self.base_url + "/index.html")
         with urlopen(request, timeout=3) as response:
