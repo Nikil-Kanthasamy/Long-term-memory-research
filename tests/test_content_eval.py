@@ -551,7 +551,7 @@ class ContentEvaluationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "more than one draft"):
                 validate_content_ratings(ratings, manifest)
             manifest.write_text(json.dumps({"blind_draft_id": "D1", "case_id": "case", "condition": "memory"}) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "positive integer"):
+            with self.assertRaisesRegex(ValueError, "integer from 1 to 1000000"):
                 validate_content_ratings(ratings, manifest, bootstrap_resamples=0)
             with self.assertRaisesRegex(ValueError, "1 to 1000000"):
                 validate_content_ratings(ratings, manifest, bootstrap_resamples=1_000_001)
