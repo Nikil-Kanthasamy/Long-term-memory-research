@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts.export_memoryagentbench import (
@@ -67,6 +68,30 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             output.unlink()
             with self.assertRaisesRegex(ValueError, "cannot read export"):
                 verify_export_manifest(output)
+
+
+    def test_export_manifest_verifies_hash_and_row_count_from_one_snapshot(self):
+        dataset = {"Accurate_Retrieval": [{"context": "original"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "Accurate_Retrieval.jsonl"
+            export_split(dataset, "Accurate_Retrieval", output)
+            original = output.read_bytes()
+            real_read_bytes = Path.read_bytes
+            calls = []
+
+            def read_then_mutate(path):
+                result = real_read_bytes(path)
+                if path == output:
+                    calls.append(path)
+                    path.write_text('{"context":"replacement"}\\n', encoding="utf-8")
+                return result
+
+            with patch.object(Path, "read_bytes", read_then_mutate):
+                manifest = verify_export_manifest(output)
+
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(manifest["exported_rows"], 1)
+            self.assertNotEqual(output.read_bytes(), original)
 
     def test_export_manifest_rejects_boolean_schema_and_row_count(self):
         dataset = {"Accurate_Retrieval": [{"context": "verified"}]}
