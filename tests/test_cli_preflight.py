@@ -39,6 +39,30 @@ class CliPreflightValidationTests(unittest.TestCase):
         store.assert_not_called()
         load_env.assert_not_called()
 
+
+    def test_local_content_rating_does_not_load_environment_file(self):
+        with patch("src.ltm.cli.load_env_file") as load_env:
+            with patch.object(sys, "argv", [
+                "ltm", "content", "rate",
+                "--ratings", "missing-ratings.csv",
+                "--manifest", "missing-manifest.jsonl",
+            ]):
+                with self.assertRaises(FileNotFoundError):
+                    main()
+        load_env.assert_not_called()
+
+    def test_non_positive_bootstrap_count_is_rejected_before_environment_loading(self):
+        with patch("src.ltm.cli.load_env_file") as load_env:
+            with patch.object(sys, "argv", [
+                "ltm", "content", "rate",
+                "--ratings", "ratings.csv", "--manifest", "manifest.jsonl",
+                "--bootstrap-resamples", "0",
+            ]):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        main()
+        load_env.assert_not_called()
+
     def test_invalid_memory_id_is_rejected_before_store_initialization(self):
         with patch("src.ltm.cli.load_env_file"), patch("src.ltm.cli.MemoryStore") as store:
             with patch.object(sys, "argv", ["ltm", "forget", "--user", "alice", "--memory-id", "0"]):
