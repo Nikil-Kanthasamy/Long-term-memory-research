@@ -292,6 +292,42 @@ class MemoryStoreTests(unittest.TestCase):
             ["Original fact", "First correction"],
         )
 
+    def test_sqlite_rejects_direct_supersession_cycles_with_legacy_null_dates(self):
+        first = self.store.add_memory(
+            "alice", "First lineage row",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        second = self.store.add_memory(
+            "alice", "Second lineage row",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=first,
+        )
+        third = self.store.add_memory(
+            "alice", "Third lineage row",
+            valid_from="2022-01-01T00:00:00+00:00",
+            supersedes_id=second,
+        )
+        with self.store.connect() as db:
+            db.execute(
+                "UPDATE memories SET valid_from=NULL, valid_until=NULL "
+                "WHERE id IN (?, ?, ?)",
+                (first, second, third),
+            )
+            db.execute(
+                "UPDATE memories SET status='superseded' WHERE id=?",
+                (third,),
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "must not contain a cycle"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET supersedes_id=? WHERE id=?",
+                    (third, first),
+                )
+        history = self.store.memory_history("alice", first)
+        self.assertEqual(
+            [row["id"] for row in history], [first, second, third]
+        )
+
     def test_store_recreates_temporal_update_trigger_on_existing_database(self):
         with self.store.connect() as db:
             db.execute("DROP TRIGGER memories_validate_temporal_update")
