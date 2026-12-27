@@ -308,6 +308,19 @@ class MemoryStoreTests(unittest.TestCase):
         )
         self.assertGreater(memory_id, 0)
 
+    def test_memory_scores_reject_integer_overflow_as_value_error(self):
+        for field in ("importance", "confidence"):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, "finite number between 0 and 1"):
+                    self.store.add_memory(
+                        "alice", "Overflow score", **{field: 10 ** 10000}
+                    )
+                with self.assertRaisesRegex(ValueError, "finite number between 0 and 1"):
+                    self.store.add_memories_batch(
+                        "alice",
+                        [{"content": "Overflow batch score", field: 10 ** 10000}],
+                    )
+
     def test_batch_memory_import_validates_importance_and_confidence(self):
         for field in ("importance", "confidence"):
             with self.subTest(field=field):
