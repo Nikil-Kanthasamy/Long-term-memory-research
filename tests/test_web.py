@@ -8,10 +8,15 @@ from urllib.request import Request, urlopen
 from unittest.mock import patch
 
 from src.ltm.store import MemoryStore
-from src.ltm.web import _handler_for, _loopback_address
+from src.ltm.web import _handler_for, _loopback_address, _public_memory
 
 
 class WebServerBoundaryTests(unittest.TestCase):
+    def test_public_memory_serializes_large_ids_without_precision_loss(self):
+        item = _public_memory({"id": 9007199254740993, "content": "note"})
+        self.assertEqual(item["id"], "9007199254740993")
+        self.assertIsInstance(item["id"], str)
+
     def test_ipv4_loopback_is_accepted(self):
         self.assertEqual(_loopback_address("127.0.0.1"), "127.0.0.1")
 
@@ -96,6 +101,7 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         self.assertTrue(body["saved"])
+        self.assertIsInstance(body["id"], str)
         self.assertEqual(len(self.store.active_memories("account-a")), 1)
         self.assertEqual(len(self.store.active_memories("account-b")), 0)
 
