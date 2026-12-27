@@ -244,6 +244,34 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
                 read_jsonl(source)
 
+    def test_export_manifest_requires_exporter_and_runtime_provenance(self):
+        from prepare_memoryagentbench import load_export_manifest
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.jsonl"
+            manifest_path = Path(directory) / "source.manifest.json"
+            source.write_text('{"context":"source"}\\n', encoding="utf-8")
+            base = make_export_manifest(source)
+            mutations = (
+                ({"exporter_script_sha256": True}, "exporter script digest"),
+                ({"exporter_script_sha256": "z" * 64}, "exporter script digest"),
+                ({"runtime_versions": []}, "runtime provenance"),
+                ({"runtime_versions": {"python": "", "python_implementation": "CPython"}}, "runtime provenance"),
+                ({
+                    "runtime_versions": {
+                        "python": "3.11.0", "python_implementation": "CPython",
+                        "datasets": "3.3.2", "huggingface_hub": "0.26.0",
+                        "pyarrow": [],
+                    }
+                }, "runtime provenance"),
+            )
+            for override, message in mutations:
+                payload = dict(base)
+                payload.update(override)
+                manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(override=override):
+                    with self.assertRaisesRegex(ValueError, message):
+                        load_export_manifest(manifest_path, source, "Accurate_Retrieval")
+
     def test_export_manifest_rejects_float_schema_version(self):
         import json
         from prepare_memoryagentbench import load_export_manifest
