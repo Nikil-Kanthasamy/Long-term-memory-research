@@ -7,10 +7,30 @@ from unittest.mock import patch
 
 from scripts.audit_memoryagentbench_question_types import (
     main,
+    DATASET_ID,
     PINNED_DATASET_REVISION,
     audit_question_types,
     load_and_audit,
 )
+
+
+def make_manifest(prepared_path, split="Conflict_Resolution", revision=PINNED_DATASET_REVISION):
+    raw = prepared_path.read_bytes()
+    rows = [
+        json.loads(line)
+        for line in raw.decode("utf-8").splitlines()
+        if line.strip()
+    ]
+    return {
+        "schema_version": 1,
+        "artifact_type": "memoryagentbench-prepared",
+        "dataset_id": DATASET_ID,
+        "dataset_revision": revision,
+        "split": split,
+        "prepared_jsonl_sha256": hashlib.sha256(raw).hexdigest(),
+        "prepared_contexts": len(rows),
+        "prepared_questions": sum(len(row["qa_pairs"]) for row in rows),
+    }
 
 
 class QuestionTypeAuditTests(unittest.TestCase):
@@ -79,14 +99,9 @@ class QuestionTypeAuditTests(unittest.TestCase):
                 "source": "factconsolidation_demo",
                 "qa_pairs": [{"question_type": "multi-hop"}],
             }) + "\n", encoding="utf-8")
-            manifest = {
-                "artifact_type": "memoryagentbench-prepared",
-                "dataset_revision": PINNED_DATASET_REVISION,
-                "prepared_jsonl_sha256": hashlib.sha256(
-                    prepared.read_bytes()
-                ).hexdigest(),
-            }
-            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            manifest_path.write_text(
+                json.dumps(make_manifest(prepared)), encoding="utf-8"
+            )
             report = load_and_audit(prepared, manifest_path)
             self.assertEqual(report["total_questions"], 1)
             self.assertEqual(report["dataset_revision"], PINNED_DATASET_REVISION)
@@ -104,11 +119,9 @@ class QuestionTypeAuditTests(unittest.TestCase):
                 "qa_pairs": [{"question_type": "multi-hop"}],
             }).encode("utf-8") + b"\n"
             prepared.write_bytes(original)
-            manifest_path.write_text(json.dumps({
-                "artifact_type": "memoryagentbench-prepared",
-                "dataset_revision": PINNED_DATASET_REVISION,
-                "prepared_jsonl_sha256": hashlib.sha256(original).hexdigest(),
-            }), encoding="utf-8")
+            manifest_path.write_text(
+                json.dumps(make_manifest(prepared)), encoding="utf-8"
+            )
             rows, digest = __import__(
                 "scripts.audit_memoryagentbench_question_types",
                 fromlist=["read_jsonl_with_sha256"],
@@ -138,11 +151,7 @@ class QuestionTypeAuditTests(unittest.TestCase):
                 "qa_pairs": [{"question_type": "multi-hop"}],
             }).encode("utf-8") + b"\n"
             prepared.write_bytes(prepared_payload)
-            manifest_payload = json.dumps({
-                "artifact_type": "memoryagentbench-prepared",
-                "dataset_revision": PINNED_DATASET_REVISION,
-                "prepared_jsonl_sha256": hashlib.sha256(prepared_payload).hexdigest(),
-            }).encode("utf-8")
+            manifest_payload = json.dumps(make_manifest(prepared)).encode("utf-8")
             manifest_path.write_bytes(manifest_payload)
             original_reader = audit.read_jsonl_with_sha256
 
@@ -171,11 +180,10 @@ class QuestionTypeAuditTests(unittest.TestCase):
             prepared = Path(directory) / "prepared.jsonl"
             manifest_path = Path(str(prepared) + ".manifest.json")
             prepared.write_text("", encoding="utf-8")
-            manifest_path.write_text(json.dumps({
-                "artifact_type": "memoryagentbench-prepared",
-                "dataset_revision": "other",
-                "prepared_jsonl_sha256": hashlib.sha256(b"").hexdigest(),
-            }), encoding="utf-8")
+            manifest_path.write_text(
+                json.dumps(make_manifest(prepared, revision="other")),
+                encoding="utf-8",
+            )
             with self.assertRaisesRegex(ValueError, "not the pinned revision"):
                 load_and_audit(prepared, manifest_path)
 
