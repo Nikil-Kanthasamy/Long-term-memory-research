@@ -20,6 +20,16 @@ class TinyLMJointSpanErrorAnalysisTests(unittest.TestCase):
         self.assertEqual(width, len("answer".encode("utf-8")))
         self.assertEqual(end - start + 1, width)
 
+    def test_gold_span_rejects_nonpositive_or_noninteger_block_size(self):
+        case = {
+            "id": "one", "memories": ["answer"],
+            "question": "what?", "expected_answer": "answer",
+        }
+        for block_size in (0, -1, True, 1.5):
+            with self.subTest(block_size=block_size):
+                with self.assertRaisesRegex(ValueError, "block_size must be a positive integer"):
+                    gold_span(case, block_size)
+
     def test_empty_expected_answer_is_rejected(self):
         case = {
             "id": "empty",
