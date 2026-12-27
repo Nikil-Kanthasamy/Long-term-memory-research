@@ -67,7 +67,7 @@ def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None,
                    embedding_model="legacy-unspecified"):
     if not isinstance(user_id, str) or not user_id.strip():
         raise ValueError("user_id must be a non-empty string")
-    if mode not in {"lexical", "semantic", "hybrid"}:
+    if not isinstance(mode, str) or mode not in {"lexical", "semantic", "hybrid"}:
         raise ValueError("mode must be lexical, semantic, or hybrid")
     _validate_k(k)
     if not isinstance(cases, (list, tuple)):
