@@ -56,5 +56,22 @@ class ContentEvalPilotSeedTests(unittest.TestCase):
             self.assertFalse(database.exists())
 
 
+    def test_empty_user_is_rejected_before_database_initialization(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "memories.json"
+            database = root / "memory.sqlite3"
+            source.write_text(json.dumps([
+                {"content": "A synthetic pilot fact."}
+            ]), encoding="utf-8")
+            with patch.object(sys, "argv", [
+                "seed_content_eval_pilot", "--user", "   ",
+                "--memories", str(source)
+            ]), patch.object(seed_content_eval_pilot, "db_path", return_value=str(database)):
+                with self.assertRaises(SystemExit):
+                    seed_content_eval_pilot.main()
+            self.assertFalse(database.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
