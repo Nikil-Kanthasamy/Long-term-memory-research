@@ -197,7 +197,7 @@ class WebHandlerIntegrationTests(unittest.TestCase):
     def test_manual_memory_creation_rejects_lone_unicode_surrogates(self):
         status, body = self.request(
             "/api/memories", method="POST",
-            payload={"content": "invalid \\ud800 text"},
+            payload={"content": "invalid \ud800 text"},
             extra_headers={"X-LTM-Request": "1"},
         )
         self.assertEqual(status, 400)
@@ -208,7 +208,7 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         with patch.dict("os.environ", {"LTM_WEB_ENABLE_GEMINI": "1"}):
             status, body = self.request(
                 "/api/ask", method="POST",
-                payload={"question": "invalid \\ud800 text", "allow_external_provider": True},
+                payload={"question": "invalid \ud800 text", "allow_external_provider": True},
                 extra_headers={"X-LTM-Request": "1"},
             )
         self.assertEqual(status, 400)
