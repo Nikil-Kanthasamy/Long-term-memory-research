@@ -63,7 +63,6 @@ def write_private_text(path, text, overwrite=True):
     _validate_overwrite(overwrite)
     if not isinstance(text, str):
         raise ValueError("text must be a string")
-    _validate_overwrite(overwrite)
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
@@ -97,6 +96,7 @@ def write_private_text(path, text, overwrite=True):
 
 def write_private_text_chunks(path, chunks, overwrite=True):
     """Atomically write an iterable of UTF-8 text chunks without buffering it all."""
+    _validate_overwrite(overwrite)
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
