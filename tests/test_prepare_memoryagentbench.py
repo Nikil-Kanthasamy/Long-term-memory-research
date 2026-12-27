@@ -249,7 +249,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.jsonl"
             manifest_path = Path(directory) / "source.manifest.json"
-            source.write_text('{"context":"source"}\\n', encoding="utf-8")
+            source.write_text('{"context":"source"}\n', encoding="utf-8")
             base = make_export_manifest(source)
             mutations = (
                 ({"exporter_script_sha256": True}, "exporter script digest"),
