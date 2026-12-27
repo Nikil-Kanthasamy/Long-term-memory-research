@@ -131,6 +131,13 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             css,
         )
 
+    def test_interactive_controls_have_visible_keyboard_focus(self):
+        request = Request(self.base_url + "/styles.css")
+        with urlopen(request, timeout=3) as response:
+            css = response.read().decode("utf-8")
+        self.assertIn(":focus-visible{outline:3px solid #7db398;outline-offset:2px}", css)
+        self.assertIn(".searchbox input:focus-visible{outline:none}", css)
+
     def test_delete_buttons_have_contextual_accessible_names(self):
         request = Request(self.base_url + "/app.js")
         with urlopen(request, timeout=3) as response:
