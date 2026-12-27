@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from compare_memoryagentbench_reports import (
     IncompatibleReportsError, compatibility_signature, compare_reports,
-    compare_paired_score_artifacts, main, write_json_atomic,
+    compare_paired_score_artifacts, load_report, main, write_json_atomic,
 )
 import compare_memoryagentbench_reports as comparison
 
@@ -82,6 +82,22 @@ def make_report():
 
 
 class MemoryAgentBenchReportComparisonTests(unittest.TestCase):
+    def test_report_loader_normalizes_utf8_and_json_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            invalid_utf8 = Path(directory) / "invalid-utf8.json"
+            invalid_utf8.write_bytes(b"\\xff")
+            with self.assertRaisesRegex(IncompatibleReportsError, "left report is unreadable"):
+                load_report(invalid_utf8, "left")
+
+            invalid_json = Path(directory) / "invalid-json.json"
+            invalid_json.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(IncompatibleReportsError, "right report is unreadable"):
+                load_report(invalid_json, "right")
+
+            missing = Path(directory) / "missing.json"
+            with self.assertRaisesRegex(IncompatibleReportsError, "test report is unreadable"):
+                load_report(missing, "test")
+
     def test_atomic_comparison_writer_refuses_existing_output_without_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "comparison.json"
