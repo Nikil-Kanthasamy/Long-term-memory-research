@@ -67,7 +67,7 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             embedding_model="test-model",
         )
         self.store.add_memory("account-b", "Secret note for B")
-        status, body = self.request("/api/memories")
+        status, body = self.request("/api/memories?user_id=account-b")
         self.assertEqual(status, 200)
         self.assertEqual([item["content"] for item in body["memories"]], ["Private note for A"])
         self.assertNotIn("embedding", body["memories"][0])
