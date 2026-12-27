@@ -419,6 +419,25 @@ class MemoryStoreTests(unittest.TestCase):
         history = self.store.memory_history("alice", first)
         self.assertEqual([row["id"] for row in history], [first, second, third])
 
+    def test_store_recreates_temporal_insert_trigger_on_existing_database(self):
+        with self.store.connect() as db:
+            db.execute("DROP TRIGGER memories_validate_temporal_insert")
+            db.execute("""
+                CREATE TRIGGER memories_validate_temporal_insert
+                BEFORE INSERT ON memories
+                BEGIN
+                    SELECT RAISE(ABORT, 'stale insert trigger definition');
+                END
+            """)
+        MemoryStore(self.store.path)
+        with self.store.connect() as db:
+            trigger_sql = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' "
+                "AND name='memories_validate_temporal_insert'"
+            ).fetchone()["sql"]
+        self.assertIn("temporal_insert_trigger_version_5", trigger_sql)
+        self.assertNotIn("stale insert trigger definition", trigger_sql)
+
     def test_store_recreates_temporal_update_trigger_on_existing_database(self):
         with self.store.connect() as db:
             db.execute("DROP TRIGGER memories_validate_temporal_update")
