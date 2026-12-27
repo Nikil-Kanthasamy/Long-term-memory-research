@@ -81,8 +81,7 @@ def extract_memories(text, existing=None):
             if (
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-                or not 0.0 <= value <= 1.0
+                or not _is_finite_unit_interval_value(value)
             ):
                 raise ValueError(
                     f"Extractor item {index} {field} must be a finite number between 0 and 1"
@@ -99,10 +98,18 @@ def extract_memories(text, existing=None):
         validated.append(item)
     return validated
 
+def _is_finite_unit_interval_value(value):
+    """Check JSON numeric scores without leaking float-conversion overflow."""
+    try:
+        return math.isfinite(value) and 0.0 <= value <= 1.0
+    except OverflowError:
+        return False
+
+
 def _bounded(value, default=0.5):
     try:
         return min(1.0, max(0.0, float(value)))
-    except (ValueError, TypeError):
+    except (OverflowError, ValueError, TypeError):
         return default
 
 def remember(store, user_id, text, embedding_fn=embed):
