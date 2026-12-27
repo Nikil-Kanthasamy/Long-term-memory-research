@@ -80,6 +80,14 @@ class GeminiGenerationTests(unittest.TestCase):
         self.assertNotIn(private_prompt, message)
         self.assertNotIn("provider echoed", message)
 
+    def test_invalid_utf8_provider_response_raises_sanitized_error(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch("src.ltm.llm.setting", return_value="gemini-test"):
+                with patch("src.ltm.llm.urllib.request.urlopen") as urlopen:
+                    urlopen.return_value.__enter__.return_value.read.return_value = b"\\xff"
+                    with self.assertRaisesRegex(GeminiError, "invalid JSON response"):
+                        generate("A private prompt")
+
     def test_unexpected_provider_payload_is_not_exposed(self):
         private_output = "private generated response text"
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
