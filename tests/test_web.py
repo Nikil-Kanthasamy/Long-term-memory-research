@@ -159,14 +159,23 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertEqual(self.store.active_memories("account-a"), [])
 
     def test_deeply_nested_json_is_rejected_without_server_error(self):
-        payload = {"content": "nested"}
-        for _ in range(2_000):
-            payload = [payload]
-        status, body = self.request(
-            "/api/memories", method="POST",
-            payload=payload,
-            extra_headers={"X-LTM-Request": "1"},
+        nested = b"[" * 2_000 + b'{"content":"nested"}' + b"]" * 2_000
+        request = Request(
+            self.base_url + "/api/memories",
+            data=nested,
+            headers={
+                "Content-Type": "application/json",
+                "X-LTM-Request": "1",
+            },
+            method="POST",
         )
+        try:
+            with urlopen(request, timeout=3) as response:
+                status = response.status
+                body = json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            status = error.code
+            body = json.loads(error.read().decode("utf-8"))
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "Invalid JSON request")
         self.assertEqual(self.store.active_memories("account-a"), [])
