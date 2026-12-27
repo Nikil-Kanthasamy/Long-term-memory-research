@@ -87,6 +87,13 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(self.store.active_memories("account-a"), [])
 
+    def test_unexpected_host_header_is_rejected(self):
+        status, _ = self.request(
+            "/api/memories",
+            extra_headers={"Host": "attacker.example:" + str(self.server.server_port)},
+        )
+        self.assertEqual(status, 403)
+
     def test_foreign_origin_is_rejected(self):
         status, _ = self.request(
             "/api/memories", method="POST",
