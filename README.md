@@ -17,7 +17,28 @@ standard library:
     python -m pip install -e .
     python -m unittest discover -s tests -v
 
-The project is installable as a lightweight wheel with the `ltm` CLI entry point.
+The project is installable as a lightweight wheel with the `ltm` CLI and `ltm-web` local web entry points.
+
+### Local web interface (development only)
+
+A loopback-only, single-operator browser interface is available for local memory
+browsing, lexical search, manual memory creation, and individual memory deletion.
+It is not a production multi-user website and must not be exposed to a LAN,
+public internet, reverse proxy, tunnel, or hosting platform.
+
+Run it from the repository checkout:
+
+    export LTM_WEB_USER_ID='your-existing-local-user-id'
+    ltm-web
+
+Then open http://127.0.0.1:8765. The server binds only to a numeric loopback
+address and takes its user partition from the server environment, never from
+browser input. Memory browsing, lexical search, and manual notes do not call an
+external provider. Optional Ask requests require both LTM_WEB_ENABLE_GEMINI=1
+and an explicit per-request browser confirmation; the question and retrieved
+memories are sent to the configured Gemini provider. See
+[Local Web Interface](docs/LOCAL_WEB_INTERFACE.md) for security limitations
+and production requirements.
 The unit-test workflow builds the wheel, installs it without optional research
 dependencies, checks the installed CLI from outside the repository, and then
 runs the full test suite. Tests that require unavailable optional model libraries
