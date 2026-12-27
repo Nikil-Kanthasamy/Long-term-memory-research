@@ -82,6 +82,28 @@ class TinyLMJointSpanTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "finite and non-negative"):
                     score_joint_span(logits, 0, 0, span_width_penalty=penalty)
 
+
+    def test_span_mask_rejects_invalid_shapes_and_caps(self):
+        for logits in (torch.zeros(3, 3), torch.zeros(1, 2, 3), torch.zeros(1, 2, 2, dtype=torch.long)):
+            with self.subTest(shape=tuple(logits.shape), dtype=logits.dtype):
+                with self.assertRaisesRegex(ValueError, "pair_logits"):
+                    mask_invalid_spans(logits)
+        for cap in (0, -1, True, 1.5):
+            with self.subTest(max_span_bytes=cap):
+                with self.assertRaisesRegex(ValueError, "max_span_bytes"):
+                    mask_invalid_spans(torch.zeros(1, 3, 3), cap)
+
+    def test_joint_span_scoring_rejects_invalid_penalties_and_boundaries(self):
+        logits = torch.zeros(1, 3, 3)
+        for penalty in (True, "0.1"):
+            with self.subTest(penalty=penalty):
+                with self.assertRaisesRegex(ValueError, "span_width_penalty"):
+                    score_joint_span(logits, 0, 0, span_width_penalty=penalty)
+        for start, end in ((-1, 0), (0, 3), (2, 1), (True, 1), (0, 1.0)):
+            with self.subTest(start=start, end=end):
+                with self.assertRaisesRegex(ValueError, "gold span boundaries"):
+                    score_joint_span(logits, start, end)
+
     def test_joint_scoring_is_answer_length_free(self):
         logits = torch.full((1, 5, 5), -10.0)
         logits[0, 1, 3] = 10.0
