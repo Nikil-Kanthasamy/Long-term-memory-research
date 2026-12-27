@@ -327,6 +327,27 @@ class MemoryStore:
                 SELECT RAISE(ABORT, 'supersession lineage must remain linear');
             END;
 
+            -- A direct SQL update can otherwise point a legacy row with NULL
+            -- temporal metadata at one of its own descendants and create a cycle.
+            CREATE TRIGGER IF NOT EXISTS memories_prevent_lineage_cycles_update
+            BEFORE UPDATE OF supersedes_id, user_id ON memories
+            WHEN NEW.supersedes_id IS NOT NULL AND EXISTS (
+                WITH RECURSIVE predecessor_chain(id, supersedes_id) AS (
+                    SELECT id, supersedes_id FROM memories
+                    WHERE id=NEW.supersedes_id AND user_id=NEW.user_id
+                    UNION
+                    SELECT previous.id, previous.supersedes_id
+                    FROM memories AS previous
+                    JOIN predecessor_chain AS chain
+                      ON previous.id=chain.supersedes_id
+                    WHERE previous.user_id=NEW.user_id
+                )
+                SELECT 1 FROM predecessor_chain WHERE id=OLD.id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'supersession lineage must not contain a cycle');
+            END;
+
             CREATE TRIGGER IF NOT EXISTS memory_sources_validate_insert
             BEFORE INSERT ON memory_sources
             WHEN
