@@ -4,6 +4,7 @@ Benchmark text and per-question identities remain local. The output contains
 aggregate counts and agreement statistics only.
 """
 import argparse
+import hashlib
 import json
 import sys
 from collections import Counter
@@ -311,6 +312,7 @@ def main():
         validate_distinct_output_paths(
             {
                 "prepared": args.prepared,
+                "prepared provenance manifest": str(args.prepared) + ".manifest.json",
                 "annotator_a": args.annotator_a,
                 "annotator_b": args.annotator_b,
             },
@@ -321,20 +323,30 @@ def main():
         parser.error(str(exc))
 
     prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
+    manifest_payload = Path(str(args.prepared) + ".manifest.json").read_bytes()
     prepared_manifest = verify_prepared_manifest(
-        args.prepared, prepared_digest=prepared_digest
+        args.prepared, prepared_digest=prepared_digest,
+        manifest_payload=manifest_payload,
     )
     dataset_revision = validate_dataset_revision(
         prepared_manifest, args.dataset_revision
     )
-    annotations_a = read_jsonl(args.annotator_a)
-    annotations_b = read_jsonl(args.annotator_b)
+    annotations_a, annotations_a_digest = read_jsonl_with_sha256(args.annotator_a)
+    annotations_b, annotations_b_digest = read_jsonl_with_sha256(args.annotator_b)
     report = analyze_agreement(
         prepared, annotations_a, annotations_b,
         dataset_revision=dataset_revision,
         allow_partial_coverage=args.allow_partial_coverage,
     )
-    report["prepared_jsonl_sha256"] = prepared_digest
+    report["reproducibility"] = {
+        "dataset_id": prepared_manifest["dataset_id"],
+        "dataset_revision": prepared_manifest["dataset_revision"],
+        "prepared_split": prepared_manifest["split"],
+        "prepared_jsonl_sha256": prepared_digest,
+        "prepared_manifest_sha256": hashlib.sha256(manifest_payload).hexdigest(),
+        "annotator_a_jsonl_sha256": annotations_a_digest,
+        "annotator_b_jsonl_sha256": annotations_b_digest,
+    }
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_private_json(destination, report, overwrite=args.overwrite)
