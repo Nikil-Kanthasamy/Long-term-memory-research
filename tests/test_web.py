@@ -68,6 +68,26 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertNotIn("embedding", body["memories"][0])
         self.assertNotIn("user_id", body["memories"][0])
 
+
+    def test_search_is_partition_scoped(self):
+        self.store.add_memory("account-a", "Likes quiet coffee shops")
+        self.store.add_memory("account-b", "Likes quiet coffee shops and private travel")
+        status, body = self.request("/api/search?q=coffee")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [item["content"] for item in body["results"]],
+            ["Likes quiet coffee shops"],
+        )
+
+    def test_api_responses_include_security_and_no_store_headers(self):
+        request = Request(self.base_url + "/api/status")
+        with urlopen(request, timeout=3) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+            self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+            self.assertIn("default-src 'self'", response.headers.get("Content-Security-Policy", ""))
+
     def test_manual_memory_creation_does_not_need_provider(self):
         status, body = self.request(
             "/api/memories", method="POST",
