@@ -45,6 +45,15 @@ def _public_memory(item):
     }
 
 
+def _is_valid_unicode_text(value):
+    """Reject lone surrogate code points that cannot be stored as UTF-8."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _provider_enabled():
     return os.getenv("LTM_WEB_ENABLE_GEMINI", "").strip().lower() in {
         "1", "true", "yes", "on"
@@ -193,7 +202,9 @@ def _handler_for(store, user_id):
             if parsed.path == "/api/memories":
                 content = payload.get("content")
                 category = payload.get("category", "fact")
-                if not isinstance(content, str) or not content.strip() or len(content) > MAX_MEMORY_CHARS:
+                if (not isinstance(content, str) or not content.strip()
+                        or len(content) > MAX_MEMORY_CHARS
+                        or not _is_valid_unicode_text(content)):
                     return self._json(400, {"error": "Memory text must contain 1–10,000 characters"})
                 if not isinstance(category, str) or category not in {
                     "fact", "preference", "goal", "relationship", "event", "other"
@@ -206,7 +217,9 @@ def _handler_for(store, user_id):
                 return self._json(201, {"id": str(memory_id), "saved": True})
             if parsed.path == "/api/ask":
                 question = payload.get("question")
-                if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION_CHARS:
+                if (not isinstance(question, str) or not question.strip()
+                        or len(question) > MAX_QUESTION_CHARS
+                        or not _is_valid_unicode_text(question)):
                     return self._json(400, {"error": "Question must contain 1–4,000 characters"})
                 if payload.get("allow_external_provider") is not True:
                     return self._json(400, {"error": "Explicit provider consent is required for this request"})
