@@ -18,9 +18,10 @@ class WikiTextPreparationTests(unittest.TestCase):
             "test": [{"text": None}],
         }
         with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "outputs"
             with self.assertRaisesRegex(ValueError, "test row 1 text must be a string"):
-                write_dataset_outputs(dataset, directory, "3.3.2")
-            self.assertFalse(Path(directory).exists())
+                write_dataset_outputs(dataset, output, "3.3.2")
+            self.assertFalse(output.exists())
 
     def test_output_writer_validates_overwrite_and_runtime_version_before_writing(self):
         dataset = {
@@ -33,10 +34,11 @@ class WikiTextPreparationTests(unittest.TestCase):
             (" ", False, "datasets_version must be non-empty text"),
         ):
             with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "outputs"
                 with self.subTest(version=version, overwrite=overwrite):
                     with self.assertRaisesRegex(ValueError, message):
-                        write_dataset_outputs(dataset, directory, version, overwrite)
-                    self.assertFalse(Path(directory).exists())
+                        write_dataset_outputs(dataset, output, version, overwrite)
+                    self.assertFalse(output.exists())
 
     def test_existing_outputs_require_explicit_overwrite(self):
         dataset = {
