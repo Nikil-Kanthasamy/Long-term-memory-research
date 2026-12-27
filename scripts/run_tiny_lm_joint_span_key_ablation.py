@@ -71,7 +71,6 @@ def main():
         "base_checkpoint": args.checkpoint,
         "evaluation_cases": args.eval_cases,
     }
-    input_fingerprints = _fingerprint_inputs(input_paths)
     inputs = [Path(args.input), Path(args.checkpoint), Path(args.eval_cases)]
     outputs = [output_dir / name for name in output_names]
     resolved_outputs = [path.resolve() for path in outputs]
@@ -88,6 +87,10 @@ def main():
         parser.error(
             "output artifacts already exist; choose a fresh --output-dir or pass --overwrite"
         )
+    try:
+        input_fingerprints = _fingerprint_inputs(input_paths)
+    except OSError as exc:
+        parser.error(f"cannot fingerprint experiment inputs: {exc}")
     output_dir.mkdir(parents=True, exist_ok=True)
     paired = []
     for seed in args.seeds:
