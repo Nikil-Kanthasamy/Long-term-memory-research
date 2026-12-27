@@ -143,7 +143,13 @@ def _handler_for(store, user_id):
                 items = store.active_memories(user_id, limit=100)
                 return self._json(200, {"memories": [_public_memory(item) for item in items]})
             if parsed.path == "/api/search":
-                query = parse_qs(parsed.query, keep_blank_values=True).get("q", [""])[0]
+                try:
+                    params = parse_qs(
+                        parsed.query, keep_blank_values=True, max_num_fields=10
+                    )
+                except ValueError:
+                    return self._json(400, {"error": "The search request has too many parameters"})
+                query = params.get("q", [""])[0]
                 if not query.strip() or len(query) > MAX_QUESTION_CHARS:
                     return self._json(400, {"error": "Enter a search query of up to 4,000 characters"})
                 try:
