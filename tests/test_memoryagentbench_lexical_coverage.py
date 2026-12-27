@@ -99,7 +99,7 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
                     "question": "Where did the meeting happen?",
                     "answers": ["Paris"],
                 }],
-            }) + "\\n").encode("utf-8")
+            }) + "\n").encode("utf-8")
             prepared.write_bytes(payload)
             manifest = {
                 "schema_version": 1,
