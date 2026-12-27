@@ -131,7 +131,7 @@ def verify_export_manifest(destination, manifest_path=None):
         export_bytes = path.read_bytes()
         export_digest = hashlib.sha256(export_bytes).hexdigest()
         export_text = export_bytes.decode("utf-8")
-        row_count = sum(1 for _ in io.StringIO(export_text))
+        row_count = sum(1 for _ in io.StringIO(export_text, newline=None))
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"cannot read exported JSONL: {path}") from exc
     if export_digest != payload["export_jsonl_sha256"]:
