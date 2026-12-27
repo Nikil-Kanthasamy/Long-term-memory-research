@@ -35,7 +35,7 @@ function renderMemories(items) {
     '</span><span>Updated ' +
     escapeText((item.updated_at || "").slice(0, 10) || "recently") +
     '</span></div></div><button class="delete-button" data-delete="' +
-    escapeText(item.id) + '" aria-label="Delete memory">Delete</button></article>'
+    escapeText(item.id) + '" aria-label="Delete memory: ' + escapeText(item.content.slice(0, 80)) + '">Delete</button></article>'
   ).join("");
 }
 
