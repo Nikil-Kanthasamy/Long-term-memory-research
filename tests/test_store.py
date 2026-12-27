@@ -827,6 +827,41 @@ class MemoryStoreTests(unittest.TestCase):
                     (999999, "alice", alice_turn, "2026-01-01T00:00:00+00:00"),
                 )
 
+    def test_sqlite_rejects_identity_changes_for_referenced_turns_and_memories(self):
+        turn_id = self.store.add_turn("alice", "Source turn")
+        memory_id = self.store.add_memory(
+            "alice", "Sourced fact", source_turn_id=turn_id
+        )
+        successor_id = self.store.add_memory(
+            "alice", "Corrected sourced fact", supersedes_id=memory_id
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "identity of a referenced turn"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE turns SET user_id='bob' WHERE id=?", (turn_id,)
+                )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "identity of a referenced turn"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE turns SET id=id+1000 WHERE id=?", (turn_id,)
+                )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "identity of a referenced memory"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET id=id+1000 WHERE id=?", (memory_id,)
+                )
+        with self.store.connect() as db:
+            self.assertEqual(
+                db.execute("SELECT user_id FROM turns WHERE id=?", (turn_id,)).fetchone()[0],
+                "alice",
+            )
+            self.assertIsNotNone(
+                db.execute("SELECT id FROM memories WHERE id=?", (successor_id,)).fetchone()
+            )
+        self.assertEqual(
+            self.store.memory_history("alice", memory_id)[-1]["id"], successor_id
+        )
+
     def test_sqlite_triggers_prevent_direct_deletion_with_live_provenance(self):
         turn_id = self.store.add_turn("alice", "Source turn")
         memory_id = self.store.add_memory(
