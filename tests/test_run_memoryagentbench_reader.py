@@ -1639,9 +1639,10 @@ except RuntimeError:
                 limit_per_context=1, max_input_tokens=900000,
                 max_total_requests=10, code_revision=None,
             )
-            lock_configuration = reader.build_resume_lock_configuration(
-                prepared_path, lock_args, "gemini-2.5-flash"
-            )
+            with patch.object(reader.importlib.metadata, "version", return_value="0.9.0"):
+                lock_configuration = reader.build_resume_lock_configuration(
+                    prepared_path, lock_args, "gemini-2.5-flash"
+                )
             Path(str(output_path) + ".resume.json").write_text(
                 json.dumps({
                     "schema_version": 1,
