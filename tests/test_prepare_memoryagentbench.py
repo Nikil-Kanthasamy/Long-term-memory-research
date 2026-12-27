@@ -27,6 +27,29 @@ def row(source, context, questions, answers):
     }
 
 
+def make_export_manifest(source, **overrides):
+    raw = source.read_bytes()
+    manifest = {
+        "schema_version": 1,
+        "artifact_type": "memoryagentbench-export",
+        "dataset_id": "ai-hyz/MemoryAgentBench",
+        "dataset_revision": "pinned-revision",
+        "split": "Accurate_Retrieval",
+        "exported_rows": 1,
+        "export_jsonl_sha256": hashlib.sha256(raw).hexdigest(),
+        "exporter_script_sha256": "e" * 64,
+        "runtime_versions": {
+            "python": "3.11.0",
+            "python_implementation": "CPython",
+            "datasets": "3.3.2",
+            "huggingface_hub": "0.26.0",
+            "pyarrow": "18.0.0",
+        },
+    }
+    manifest.update(overrides)
+    return manifest
+
+
 class MemoryAgentBenchPreparationTests(unittest.TestCase):
     def test_prepare_cli_rejects_output_aliasing_source_export(self):
         from unittest.mock import patch
@@ -118,15 +141,9 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
                 )) + "\n",
                 encoding="utf-8",
             )
-            source_manifest = {
-                "schema_version": 1,
-                "artifact_type": "memoryagentbench-export",
-                "dataset_id": "ai-hyz/MemoryAgentBench",
-                "dataset_revision": "00d1946269e29b41eed74511997afa8171b91e08",
-                "split": "Accurate_Retrieval",
-                "exported_rows": 1,
-                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            }
+            source_manifest = make_export_manifest(
+                source, dataset_revision="00d1946269e29b41eed74511997afa8171b91e08"
+            )
             Path(str(source) + ".manifest.json").write_text(
                 json.dumps(source_manifest), encoding="utf-8"
             )
@@ -152,15 +169,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             manifest_path = Path(str(source) + ".manifest.json")
             original = b'{}\n'
             source.write_bytes(original)
-            source_manifest = {
-                "schema_version": 1,
-                "artifact_type": "memoryagentbench-export",
-                "dataset_id": "ai-hyz/MemoryAgentBench",
-                "dataset_revision": "pinned-revision",
-                "split": "Accurate_Retrieval",
-                "exported_rows": 1,
-                "export_jsonl_sha256": hashlib.sha256(original).hexdigest(),
-            }
+            source_manifest = make_export_manifest(source)
             manifest_payload = json.dumps(source_manifest).encode("utf-8")
             manifest_path.write_bytes(manifest_payload)
 
@@ -209,15 +218,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             source = Path(directory) / "source.jsonl"
             destination = Path(directory) / "prepared.jsonl"
             source.write_text("{}\n", encoding="utf-8")
-            source_manifest = {
-                "schema_version": 1,
-                "artifact_type": "memoryagentbench-export",
-                "dataset_id": "ai-hyz/MemoryAgentBench",
-                "dataset_revision": "pinned-revision",
-                "split": "Accurate_Retrieval",
-                "exported_rows": 1,
-                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            }
+            source_manifest = make_export_manifest(source)
             Path(str(source) + ".manifest.json").write_text(
                 json.dumps(source_manifest), encoding="utf-8"
             )
@@ -250,15 +251,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             source = Path(directory) / "source.jsonl"
             manifest = Path(directory) / "source.manifest.json"
             source.write_text('{"context":"original"}\n', encoding="utf-8")
-            payload = {
-                "schema_version": 1.0,
-                "artifact_type": "memoryagentbench-export",
-                "dataset_id": "ai-hyz/MemoryAgentBench",
-                "dataset_revision": "pinned-revision",
-                "split": "Accurate_Retrieval",
-                "exported_rows": 1,
-                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            }
+            payload = make_export_manifest(source, schema_version=1.0)
             manifest.write_text(json.dumps(payload), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "unsupported schema"):
                 load_export_manifest(manifest, source, "Accurate_Retrieval")
@@ -270,15 +263,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             source = Path(directory) / "source.jsonl"
             manifest = Path(directory) / "source.manifest.json"
             source.write_text('{"context":"original"}\n', encoding="utf-8")
-            base = {
-                "schema_version": 1,
-                "artifact_type": "memoryagentbench-export",
-                "dataset_id": "ai-hyz/MemoryAgentBench",
-                "dataset_revision": "pinned-revision",
-                "split": "Accurate_Retrieval",
-                "exported_rows": 1,
-                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            }
+            base = make_export_manifest(source)
             for field, invalid in (("schema_version", True), ("exported_rows", True)):
                 payload = dict(base)
                 payload[field] = invalid
@@ -294,15 +279,9 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             source = Path(directory) / "source.jsonl"
             manifest = Path(directory) / "source.manifest.json"
             source.write_text('{"context":"original"}\n', encoding="utf-8")
-            manifest.write_text(json.dumps({
-                "schema_version": 1,
-                "artifact_type": "memoryagentbench-export",
-                "dataset_id": "ai-hyz/MemoryAgentBench",
-                "dataset_revision": "pinned-revision",
-                "split": "Accurate_Retrieval",
-                "exported_rows": 1,
-                "export_jsonl_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            }), encoding="utf-8")
+            manifest.write_text(
+                json.dumps(make_export_manifest(source)), encoding="utf-8"
+            )
             source.write_text('{"context":"tampered"}\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 load_export_manifest(manifest, source, "Accurate_Retrieval")
