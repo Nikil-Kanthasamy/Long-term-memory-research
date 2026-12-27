@@ -50,10 +50,10 @@ def _reject_path_aliases(parser, named_paths):
 def main():
     parser = argparse.ArgumentParser(description="Long-term memory research baseline")
     sub = parser.add_subparsers(dest="command", required=True)
-    add = sub.add_parser("add"); add.add_argument("--user", required=True, type=_non_empty_text); add.add_argument("--text", required=True)
-    search = sub.add_parser("search"); search.add_argument("--user", required=True, type=_non_empty_text); search.add_argument("--query", required=True)
-    ask = sub.add_parser("ask"); ask.add_argument("--user", required=True, type=_non_empty_text); ask.add_argument("--question", required=True)
-    gen = sub.add_parser("generate"); gen.add_argument("--user", required=True, type=_non_empty_text); gen.add_argument("--prompt", required=True)
+    add = sub.add_parser("add"); add.add_argument("--user", required=True, type=_non_empty_text); add.add_argument("--text", required=True, type=_non_empty_text)
+    search = sub.add_parser("search"); search.add_argument("--user", required=True, type=_non_empty_text); search.add_argument("--query", required=True, type=_non_empty_text)
+    ask = sub.add_parser("ask"); ask.add_argument("--user", required=True, type=_non_empty_text); ask.add_argument("--question", required=True, type=_non_empty_text)
+    gen = sub.add_parser("generate"); gen.add_argument("--user", required=True, type=_non_empty_text); gen.add_argument("--prompt", required=True, type=_non_empty_text)
     gen.add_argument("--no-memory", action="store_true",
                      help="Skip memory retrieval and send only the task to Gemini")
     forget = sub.add_parser("forget"); forget.add_argument("--user", required=True, type=_non_empty_text); forget.add_argument("--memory-id", required=True, type=_positive_int)
@@ -63,7 +63,7 @@ def main():
     forget_user.add_argument("--user", required=True, type=_non_empty_text)
     forget_user.add_argument("--confirm-user", required=True,
                              help="Must exactly match --user to confirm irreversible local deletion")
-    history = sub.add_parser("history"); history.add_argument("--user", required=True, type=_non_empty_text); history.add_argument("--query", required=True)
+    history = sub.add_parser("history"); history.add_argument("--user", required=True, type=_non_empty_text); history.add_argument("--query", required=True, type=_non_empty_text)
     timeline = sub.add_parser("timeline"); timeline.add_argument("--user", required=True, type=_non_empty_text); timeline.add_argument("--memory-id", required=True, type=_positive_int)
     backup = sub.add_parser("backup", help="Create a consistent SQLite database backup")
     backup.add_argument("--output", required=True, help="Backup destination; must not exist unless --force is set")
@@ -82,7 +82,7 @@ def main():
                      "Retrieved user-scoped memories are included by default; pass --no-memory to exclude them. "
                      "The brief itself is still sent to Gemini."),
     )
-    create.add_argument("--user", required=True, type=_non_empty_text); create.add_argument("--topic", required=True)
+    create.add_argument("--user", required=True, type=_non_empty_text); create.add_argument("--topic", required=True, type=_non_empty_text)
     create.add_argument("--type", dest="content_type", choices=["blog", "article", "social", "email", "newsletter", "report", "script", "product"], default="blog")
     create.add_argument("--audience", default="general readers"); create.add_argument("--tone", default="professional")
     create.add_argument("--length", choices=["short", "medium", "long"], default="medium",
@@ -93,7 +93,7 @@ def main():
                         help="Skip memory retrieval and exclude stored memories (the brief is still sent to Gemini)")
     create.add_argument("--output"); create.add_argument("--review", action="store_true", help="Request a separate editorial review"); create.add_argument("--overwrite", action="store_true", help="explicitly replace an existing content file")
     revise = content_sub.add_parser("revise", help="Revise an existing text or Markdown draft")
-    revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True); revise.add_argument("--output"); revise.add_argument("--overwrite", action="store_true", help="explicitly replace an existing revised file")
+    revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True, type=_non_empty_text); revise.add_argument("--output"); revise.add_argument("--overwrite", action="store_true", help="explicitly replace an existing revised file")
     content_eval = content_sub.add_parser("evaluate", help="Compare no-memory and memory-assisted content generation")
     content_eval.add_argument("--user", required=True, type=_non_empty_text); content_eval.add_argument("--dataset", required=True)
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=_positive_int, default=5)
