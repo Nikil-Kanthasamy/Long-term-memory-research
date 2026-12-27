@@ -528,6 +528,14 @@ def write_json_atomic(destination, payload, overwrite=True):
         raise
 
 
+def load_report(path, label):
+    """Load one UTF-8 JSON report and normalize read/decode failures."""
+    try:
+        return json.loads(Path(path).read_bytes().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise IncompatibleReportsError(f"{label} report is unreadable: {path}") from exc
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--left", required=True, help="first aggregate score report JSON")
@@ -555,8 +563,8 @@ def main():
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
     try:
-        left = json.loads(Path(args.left).read_text(encoding="utf-8"))
-        right = json.loads(Path(args.right).read_text(encoding="utf-8"))
+        left = load_report(args.left, "left")
+        right = load_report(args.right, "right")
         if bool(args.left_paired_scores) != bool(args.right_paired_scores):
             raise IncompatibleReportsError("both paired-score artifact paths must be supplied together")
         result = compare_reports(
