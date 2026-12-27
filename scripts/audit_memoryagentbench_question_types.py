@@ -17,7 +17,8 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
 
-PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"\nDATASET_ID = "ai-hyz/MemoryAgentBench"
+PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
+DATASET_ID = "ai-hyz/MemoryAgentBench"
 
 
 def sha256_file(path):
