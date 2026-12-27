@@ -88,6 +88,14 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertIn("parameters", body["error"])
         self.assertEqual(self.store.active_memories("account-a"), [])
 
+    def test_search_rejects_duplicate_and_unknown_parameters(self):
+        for query in ("q=first&q=second", "q=first&extra=ignored"):
+            with self.subTest(query=query):
+                status, body = self.request("/api/search?" + query)
+                self.assertEqual(status, 400)
+                self.assertIn("search query", body["error"].lower())
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
     def test_search_is_partition_scoped(self):
         self.store.add_memory("account-a", "Likes quiet coffee shops")
         self.store.add_memory("account-b", "Likes quiet coffee shops and private travel")
