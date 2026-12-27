@@ -103,7 +103,7 @@ $("#add-form").addEventListener("submit", async (event) => {
 memoryList.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-delete]");
   if (!button) return;
-  if (!window.confirm("Delete this memory from the live local database? Backups and exports are not affected.")) return;
+  if (!window.confirm("Delete this memory version from the live database? Its original conversation turn is retained. Backups and exports are not affected.")) return;
   button.disabled = true;
   try {
     await api("/api/memories/" + button.dataset.delete, { method: "DELETE" });
