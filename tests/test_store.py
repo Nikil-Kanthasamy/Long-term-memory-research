@@ -314,7 +314,7 @@ class MemoryStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "memory category"):
             with self.store.connect() as db:
                 db.execute(
-                    "UPDATE memories SET category='   ' WHERE id=?", (memory_id,)
+                    "UPDATE memories SET category=? WHERE id=?", (" \t\n", memory_id)
                 )
         with self.assertRaisesRegex(sqlite3.IntegrityError, "memory category"):
             with self.store.connect() as db:
