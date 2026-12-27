@@ -913,6 +913,10 @@ END;
                         )
                     replacement_start = record_valid_from or timestamp
                     _validate_supersession_interval(old["valid_from"], replacement_start)
+                    # The database requires every supersession link to have a
+                    # temporal start; persist the same fallback used to close
+                    # the predecessor when callers omit valid_from.
+                    record_valid_from = replacement_start
                     db.execute(
                         "UPDATE memories SET status='superseded', valid_until=?, updated_at=? WHERE id=?",
                         (replacement_start, timestamp, supersedes_id),
