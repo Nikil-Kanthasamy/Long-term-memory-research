@@ -653,6 +653,14 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
                         replicates=invalid,
                     )
 
+    def test_memory_qa_loader_parses_text_snapshot(self):
+        from scripts.evaluate_tiny_lm_memory_qa import load_cases_text
+
+        cases = load_cases_text(
+            '{"question":"Where?","expected_answer":"SQLite","memories":["SQLite stores memories."]}\\n'
+        )
+        self.assertEqual(cases[0]["expected_answer"], "SQLite")
+
     def test_memory_qa_loader_rejects_invalid_case_metadata(self):
         import json
         import tempfile
