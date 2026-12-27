@@ -98,6 +98,17 @@ class MemoryAgentBenchScoringTests(unittest.TestCase):
         self.assertEqual(parse_output("Answer: Paris\nExplanation: France"), "Paris")
         self.assertEqual(parse_output("Paris\nMore text"), "Paris")
 
+    def test_scorer_requires_collection_inputs_before_iteration(self):
+        for prepared, predictions, message in (
+            (None, [], "prepared_rows must be a list or tuple"),
+            ({}, [], "prepared_rows must be a list or tuple"),
+            ([], None, "prediction_rows must be a list or tuple"),
+            ([], {}, "prediction_rows must be a list or tuple"),
+        ):
+            with self.subTest(prepared=prepared, predictions=predictions):
+                with self.assertRaisesRegex(ValueError, message):
+                    score(prepared, predictions)
+
     def test_prepared_scoring_contexts_reject_malformed_rows(self):
         malformed = (
             ([None], "expected an object"),
