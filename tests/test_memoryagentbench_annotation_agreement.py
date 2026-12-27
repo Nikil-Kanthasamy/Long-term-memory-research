@@ -1,3 +1,4 @@
+import hashlib
 import sys
 import unittest
 import tempfile
@@ -93,7 +94,9 @@ class AnnotationAgreementTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             paths = [Path(directory) / name for name in ("prepared.jsonl", "a.jsonl", "b.jsonl")]
             for path in paths:
-                path.write_text("{}\n", encoding="utf-8")
+                path.write_text("{}\\n", encoding="utf-8")
+            manifest_payload = b'{"keep":true}'
+            Path(str(paths[0]) + ".manifest.json").write_bytes(manifest_payload)
             output = Path(directory) / "report.json"
             with patch("sys.argv", [
                 "analyze_memoryagentbench_annotation_agreement",
@@ -104,7 +107,11 @@ class AnnotationAgreementTests(unittest.TestCase):
                 "--allow-partial-coverage",
             ]), patch(
                 "analyze_memoryagentbench_annotation_agreement.read_jsonl_with_sha256",
-                return_value=(prepared, "a" * 64),
+                side_effect=[
+                    (prepared, "a" * 64),
+                    (a[:2], "b" * 64),
+                    (b[:2], "c" * 64),
+                ],
             ), patch(
                 "analyze_memoryagentbench_annotation_agreement.verify_prepared_manifest",
                 return_value={"dataset_revision": PINNED_DATASET_REVISION},
@@ -112,19 +119,26 @@ class AnnotationAgreementTests(unittest.TestCase):
                 "analyze_memoryagentbench_annotation_agreement.validate_dataset_revision",
                 return_value=PINNED_DATASET_REVISION,
             ) as validate, patch(
-                "analyze_memoryagentbench_annotation_agreement.read_jsonl",
-                side_effect=[a[:2], b[:2]],
-            ), patch(
                 "analyze_memoryagentbench_annotation_agreement.analyze_agreement",
                 return_value={"partial_coverage_allowed": True},
             ) as analyze, patch(
                 "analyze_memoryagentbench_annotation_agreement.write_private_json"
             ) as writer:
                 main()
-            verify.assert_called_once_with(str(paths[0]), prepared_digest="a" * 64)
+            verify.assert_called_once_with(
+                str(paths[0]), prepared_digest="a" * 64,
+                manifest_payload=manifest_payload,
+            )
             validate.assert_called_once()
             self.assertTrue(analyze.call_args.kwargs["allow_partial_coverage"])
-            self.assertEqual(writer.call_args.args[1]["prepared_jsonl_sha256"], "a" * 64)
+            reproducibility = writer.call_args.args[1]["reproducibility"]
+            self.assertEqual(reproducibility["prepared_jsonl_sha256"], "a" * 64)
+            self.assertEqual(
+                reproducibility["prepared_manifest_sha256"],
+                hashlib.sha256(manifest_payload).hexdigest(),
+            )
+            self.assertEqual(reproducibility["annotator_a_jsonl_sha256"], "b" * 64)
+            self.assertEqual(reproducibility["annotator_b_jsonl_sha256"], "c" * 64)
 
     def test_cli_rejects_prepared_data_without_valid_manifest(self):
         prepared, a, b = fixture()
