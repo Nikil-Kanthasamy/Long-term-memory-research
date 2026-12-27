@@ -379,6 +379,38 @@ class MemoryStore:
             BEGIN
                 SELECT RAISE(ABORT, 'memory source links must reference same-user rows');
             END;
+            -- Referenced primary keys and partition keys cannot be rewritten
+            -- behind the provenance triggers; SQLite has no declared foreign keys.
+            CREATE TRIGGER IF NOT EXISTS turns_prevent_referenced_identity_update
+            BEFORE UPDATE OF id, user_id ON turns
+            WHEN (NEW.id<>OLD.id OR NEW.user_id<>OLD.user_id) AND (
+                EXISTS (
+                    SELECT 1 FROM memories
+                    WHERE source_turn_id=OLD.id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memory_sources
+                    WHERE source_turn_id=OLD.id
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'cannot change the identity of a referenced turn');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_prevent_referenced_identity_update
+            BEFORE UPDATE OF id ON memories
+            WHEN NEW.id<>OLD.id AND (
+                EXISTS (
+                    SELECT 1 FROM memory_sources WHERE memory_id=OLD.id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM memories WHERE supersedes_id=OLD.id
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'cannot change the identity of a referenced memory');
+            END;
+
             CREATE TRIGGER IF NOT EXISTS turns_prevent_provenance_orphans
             BEFORE DELETE ON turns
             WHEN
