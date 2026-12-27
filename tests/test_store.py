@@ -850,6 +850,11 @@ class MemoryStoreTests(unittest.TestCase):
                 db.execute(
                     "UPDATE memories SET id=id+1000 WHERE id=?", (memory_id,)
                 )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "identity of a referenced memory"):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET user_id='bob' WHERE id=?", (memory_id,)
+                )
         with self.store.connect() as db:
             self.assertEqual(
                 db.execute("SELECT user_id FROM turns WHERE id=?", (turn_id,)).fetchone()[0],
