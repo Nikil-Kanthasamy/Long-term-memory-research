@@ -977,7 +977,7 @@ END;
         _validate_limit(limit)
         if type(include_superseded) is not bool:
             raise ValueError("include_superseded must be a boolean")
-        if mode not in {"lexical", "semantic", "hybrid"}:
+        if not isinstance(mode, str) or mode not in {"lexical", "semantic", "hybrid"}:
             raise ValueError("mode must be lexical, semantic, or hybrid")
         if mode == "semantic" and query_embedding is None:
             raise ValueError("semantic retrieval requires a query embedding")
