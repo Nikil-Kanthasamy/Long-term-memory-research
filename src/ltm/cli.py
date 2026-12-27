@@ -48,7 +48,6 @@ def _reject_path_aliases(parser, named_paths):
 
 
 def main():
-    load_env_file()
     parser = argparse.ArgumentParser(description="Long-term memory research baseline")
     sub = parser.add_subparsers(dest="command", required=True)
     add = sub.add_parser("add"); add.add_argument("--user", required=True, type=_non_empty_text); add.add_argument("--text", required=True)
@@ -166,6 +165,9 @@ def main():
             ("ratings", args.ratings), ("manifest", args.manifest),
             ("output", args.output), ("adjudications", args.adjudications),
         ])
+
+    # Load credentials only after command-line validation has succeeded.
+    load_env_file()
 
     commands_requiring_store = {
         "add", "search", "ask", "generate", "forget", "forget-turn",
