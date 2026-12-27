@@ -249,6 +249,20 @@ class RememberFailureTests(unittest.TestCase):
         ):
             self.assertEqual(extract_memories("A turn"), [valid])
 
+    def test_extraction_rejects_oversized_integer_scores_as_value_error(self):
+        oversized = 10 ** 1000
+        for field in ("importance", "confidence"):
+            item = {
+                "content": "A valid extracted fact", "category": "fact",
+                "importance": 0.5, "confidence": 0.8, "supersedes_id": None,
+            }
+            item[field] = oversized
+            with self.subTest(field=field), patch(
+                "src.ltm.memory.generate", return_value=__import__("json").dumps([item])
+            ):
+                with self.assertRaisesRegex(ValueError, "finite number between 0 and 1"):
+                    extract_memories("A turn")
+
     def test_successful_extraction_keeps_return_contract(self):
         with patch("src.ltm.memory.extract_memories", return_value=[
             {"content": "Prefers concise answers", "category": "preference"}
