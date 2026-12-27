@@ -24,6 +24,23 @@ from src.ltm.bpe_tokenizer import ByteBPETokenizer
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, TinyLMConfig
 
 
+def split_utf8_training_validation(raw, fraction=0.9):
+    """Split bytes at a UTF-8 code-point boundary near the requested fraction."""
+    if not isinstance(raw, bytes):
+        raise ValueError("training corpus must be bytes")
+    if (
+        isinstance(fraction, bool)
+        or not isinstance(fraction, (int, float))
+        or not math.isfinite(fraction)
+        or not 0 < fraction < 1
+    ):
+        raise ValueError("training fraction must be finite and between zero and one")
+    split = int(len(raw) * fraction)
+    while split < len(raw) and raw[split] & 0xC0 == 0x80:
+        split += 1
+    return raw[:split], raw[split:]
+
+
 def validate_explicit_validation_source(training_path, validation_path, training_bytes, validation_bytes):
     """Reject a validation file that aliases or duplicates the training corpus."""
     training = Path(training_path).expanduser()
@@ -112,8 +129,7 @@ def main():
         except ValueError as error:
             parser.error(str(error))
     else:
-        split = int(len(raw) * 0.9)
-        validation_raw, raw = raw[split:], raw[:split]
+        raw, validation_raw = split_utf8_training_validation(raw)
     if len(raw) < args.block_size * 4 or len(validation_raw) <= args.block_size:
         parser.error("training and validation corpora must each exceed block-size requirements")
 
