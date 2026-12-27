@@ -1,6 +1,14 @@
+import json
+import tempfile
+import threading
 import unittest
+from http.server import HTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from unittest.mock import patch
 
-from src.ltm.web import _loopback_address
+from src.ltm.store import MemoryStore
+from src.ltm.web import _handler_for, _loopback_address
 
 
 class WebServerBoundaryTests(unittest.TestCase):
@@ -19,6 +27,107 @@ class WebServerBoundaryTests(unittest.TestCase):
     def test_hostnames_are_rejected_to_avoid_ambiguous_binding(self):
         with self.assertRaises(ValueError):
             _loopback_address("localhost")
+
+
+class WebHandlerIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.store = MemoryStore(self.temp_dir.name + "/memory.sqlite3")
+        self.server = HTTPServer(("127.0.0.1", 0), _handler_for(self.store, "account-a"))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base_url = "http://127.0.0.1:" + str(self.server.server_port)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp_dir.cleanup()
+
+    def request(self, path, method="GET", payload=None, extra_headers=None):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = dict(extra_headers or {})
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = Request(self.base_url + path, data=data, headers=headers, method=method)
+        try:
+            with urlopen(request, timeout=3) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            return error.code, json.loads(error.read().decode("utf-8"))
+
+    def test_memory_list_is_partition_scoped_and_redacted(self):
+        self.store.add_memory(
+            "account-a", "Private note for A", embedding=[0.1, 0.2],
+            embedding_model="test-model",
+        )
+        self.store.add_memory("account-b", "Secret note for B")
+        status, body = self.request("/api/memories")
+        self.assertEqual(status, 200)
+        self.assertEqual([item["content"] for item in body["memories"]], ["Private note for A"])
+        self.assertNotIn("embedding", body["memories"][0])
+        self.assertNotIn("user_id", body["memories"][0])
+
+    def test_manual_memory_creation_does_not_need_provider(self):
+        status, body = self.request(
+            "/api/memories", method="POST",
+            payload={"content": "A manually saved preference", "category": "preference"},
+            extra_headers={"X-LTM-Request": "1"},
+        )
+        self.assertEqual(status, 201)
+        self.assertTrue(body["saved"])
+        self.assertEqual(len(self.store.active_memories("account-a")), 1)
+        self.assertEqual(len(self.store.active_memories("account-b")), 0)
+
+    def test_mutations_require_custom_request_header(self):
+        status, _ = self.request(
+            "/api/memories", method="POST",
+            payload={"content": "Should not be saved"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
+    def test_foreign_origin_is_rejected(self):
+        status, _ = self.request(
+            "/api/memories", method="POST",
+            payload={"content": "Cross-origin write"},
+            extra_headers={
+                "X-LTM-Request": "1",
+                "Origin": "https://attacker.example",
+            },
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
+    def test_ask_requires_consent_and_server_side_enablement(self):
+        with patch.dict("os.environ", {"LTM_WEB_ENABLE_GEMINI": ""}):
+            status, _ = self.request(
+                "/api/ask", method="POST",
+                payload={"question": "What do I like?", "allow_external_provider": False},
+                extra_headers={"X-LTM-Request": "1"},
+            )
+            self.assertEqual(status, 400)
+            status, _ = self.request(
+                "/api/ask", method="POST",
+                payload={"question": "What do I like?", "allow_external_provider": True},
+                extra_headers={"X-LTM-Request": "1"},
+            )
+            self.assertEqual(status, 403)
+
+    def test_delete_removes_only_selected_account_memory(self):
+        memory_id = self.store.add_memory("account-a", "Remove this")
+        self.store.add_memory("account-b", "Keep this")
+        status, body = self.request(
+            "/api/memories/" + str(memory_id), method="DELETE",
+            extra_headers={"X-LTM-Request": "1"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["deleted"])
+        self.assertEqual(self.store.active_memories("account-a"), [])
+        self.assertEqual(
+            [item["content"] for item in self.store.active_memories("account-b")],
+            ["Keep this"],
+        )
 
 
 if __name__ == "__main__":
