@@ -74,6 +74,13 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertNotIn("user_id", body["memories"][0])
 
 
+    def test_memory_list_is_bounded_at_the_database_query(self):
+        for index in range(105):
+            self.store.add_memory("account-a", "Memory " + str(index))
+        status, body = self.request("/api/memories")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["memories"]), 100)
+
     def test_search_is_partition_scoped(self):
         self.store.add_memory("account-a", "Likes quiet coffee shops")
         self.store.add_memory("account-b", "Likes quiet coffee shops and private travel")
