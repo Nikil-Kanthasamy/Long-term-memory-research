@@ -195,6 +195,8 @@ def open_private_log(path, overwrite=False):
         metadata = os.fstat(descriptor)
         if not stat.S_ISREG(metadata.st_mode):
             raise ValueError(f"log path is not a regular file: {destination}")
+        if os.name == "posix" and metadata.st_uid != os.getuid():
+            raise PermissionError("log file must be owned by the current user")
         if metadata.st_nlink != 1:
             raise ValueError(f"refusing to write a multiply-linked log: {destination}")
         if os.name == "posix":
