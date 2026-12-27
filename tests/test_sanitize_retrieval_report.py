@@ -102,6 +102,27 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
             "correct": 2, "total": 4,
         })
 
+    def test_drops_integer_metrics_too_large_for_finite_float_conversion(self):
+        enormous = 10 ** 10000
+        safe = aggregate_only({
+            "metrics": {
+                "recall_at_5": enormous,
+                "precision_at_5": 0.75,
+            },
+            "summary": {
+                "memory": {
+                    "correct": enormous,
+                    "total": 4,
+                    "mean_token_f1": 0.5,
+                }
+            },
+        })
+        self.assertEqual(safe["metrics"], {"precision_at_5": 0.75})
+        self.assertEqual(
+            safe["summary"]["relevant_memory"],
+            {"total": 4, "mean_token_f1": 0.5},
+        )
+
     def test_drops_unknown_scalar_and_container_fields_by_default(self):
         report = {
             "metrics": {"recall_at_5": 0.75, "private_numeric_id": 1234},
