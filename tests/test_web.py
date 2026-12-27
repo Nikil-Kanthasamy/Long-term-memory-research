@@ -122,6 +122,15 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             html = response.read().decode("utf-8")
         self.assertIn('id="search-input" type="search" maxlength="4000" aria-label="Search memories"', html)
 
+    def test_memory_list_announces_dynamic_updates_to_assistive_technology(self):
+        request = Request(self.base_url + "/index.html")
+        with urlopen(request, timeout=3) as response:
+            html = response.read().decode("utf-8")
+        self.assertIn(
+            'id="memory-list" class="memory-list" aria-live="polite" aria-relevant="additions text"',
+            html,
+        )
+
     def test_manual_memory_creation_does_not_need_provider(self):
         status, body = self.request(
             "/api/memories", method="POST",
