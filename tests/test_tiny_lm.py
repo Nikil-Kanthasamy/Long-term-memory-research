@@ -165,6 +165,27 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIn(memory, tokenizer.decode(inputs))
         self.assertTrue(any(label >= 0 for label in labels))
 
+    def test_automatic_train_validation_split_preserves_utf8_boundaries(self):
+        from scripts.train_tiny_lm import split_utf8_training_validation
+
+        raw = ("memory 🧠 café — facts\n" * 10).encode("utf-8")
+        training, validation = split_utf8_training_validation(raw)
+        self.assertEqual(training + validation, raw)
+        self.assertTrue(training.decode("utf-8"))
+        self.assertTrue(validation.decode("utf-8"))
+        self.assertEqual(
+            training.decode("utf-8") + validation.decode("utf-8"),
+            raw.decode("utf-8"),
+        )
+
+    def test_automatic_train_validation_split_rejects_invalid_fraction(self):
+        from scripts.train_tiny_lm import split_utf8_training_validation
+
+        for fraction in (0, 1, True, float("nan"), float("inf"), "0.9"):
+            with self.subTest(fraction=fraction):
+                with self.assertRaisesRegex(ValueError, "training fraction"):
+                    split_utf8_training_validation(b"corpus", fraction)
+
     def test_explicit_validation_corpus_must_be_distinct_from_training(self):
         import tempfile
         from pathlib import Path
