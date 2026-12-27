@@ -6,6 +6,7 @@ and rank of the gold span among memory windows of the same byte length.
 """
 import argparse
 import hashlib
+import io
 import json
 import math
 import random
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm_eval_utils import file_fingerprint
+from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
 from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
@@ -74,9 +75,10 @@ def score_answer_span(attention, start, end, memory_start, memory_end):
     }
 
 
-def load_jsonl(path):
+def load_jsonl_text(text):
+    """Parse JSONL from a stable text snapshot."""
     rows = []
-    for line_number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         row = json.loads(line)
@@ -86,6 +88,10 @@ def load_jsonl(path):
     if not rows:
         raise ValueError("dataset contains no rows")
     return rows
+
+
+def load_jsonl(path):
+    return load_jsonl_text(Path(path).read_text(encoding="utf-8"))
 
 
 
@@ -220,7 +226,11 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
+    training_bytes = Path(args.input).read_bytes()
+    rows = load_jsonl_text(training_bytes.decode("utf-8"))
+    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
+    eval_bytes = Path(args.eval_cases).read_bytes() if args.eval_cases else None
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     try:
         byte_tokenizer_from_checkpoint(checkpoint)
@@ -229,7 +239,6 @@ def main():
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
     tokenizer = ByteTokenizer()
-    rows = load_jsonl(args.input)
     prepared, skipped_missing, skipped_long = prepare_training_examples(
         rows, model.config.block_size, tokenizer
     )
@@ -240,7 +249,7 @@ def main():
     )
     if not prepared:
         parser.error("no training examples contain extractable answer spans within the model context")
-    eval_cases = load_jsonl(args.eval_cases) if args.eval_cases else None
+    eval_cases = load_jsonl_text(eval_bytes.decode("utf-8")) if eval_bytes is not None else None
     baseline_metrics = evaluate(model, eval_cases, device, model.config.block_size) if eval_cases else None
     training_metadata = {
         "seed": args.seed,
@@ -250,9 +259,9 @@ def main():
         "device": device,
         "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
         "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "training_data": file_fingerprint(args.input),
-        "base_checkpoint": file_fingerprint(args.checkpoint),
-        "evaluation_cases": file_fingerprint(args.eval_cases) if args.eval_cases else None,
+        "training_data": bytes_fingerprint(training_bytes),
+        "base_checkpoint": bytes_fingerprint(checkpoint_bytes),
+        "evaluation_cases": bytes_fingerprint(eval_bytes) if eval_bytes is not None else None,
     }
     if baseline_metrics:
         print("Before span supervision: " + json.dumps({key: value for key, value in baseline_metrics.items() if key != "per_case"}))
