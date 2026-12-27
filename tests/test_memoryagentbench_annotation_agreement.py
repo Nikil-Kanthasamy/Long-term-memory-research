@@ -114,7 +114,11 @@ class AnnotationAgreementTests(unittest.TestCase):
                 ],
             ), patch(
                 "analyze_memoryagentbench_annotation_agreement.verify_prepared_manifest",
-                return_value={"dataset_revision": PINNED_DATASET_REVISION},
+                return_value={
+                    "dataset_id": "ai-hyz/MemoryAgentBench",
+                    "dataset_revision": PINNED_DATASET_REVISION,
+                    "split": "Accurate_Retrieval",
+                },
             ) as verify, patch(
                 "analyze_memoryagentbench_annotation_agreement.validate_dataset_revision",
                 return_value=PINNED_DATASET_REVISION,
