@@ -68,7 +68,7 @@ def write_dataset_outputs(dataset, output_dir, datasets_version, overwrite=False
             "file": path.name,
             "sha256": hashlib.sha256(raw).hexdigest(),
             "bytes": len(raw),
-            "non_empty_lines": len(content.splitlines()) if content else 0,
+            "non_empty_lines": sum(1 for line in content.splitlines() if line.strip()),
         }
         print(f"{split}: {split_files[split]['non_empty_lines']} non-empty lines -> {path}")
 
