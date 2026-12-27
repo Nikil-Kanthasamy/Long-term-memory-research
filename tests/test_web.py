@@ -157,6 +157,18 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertIn('button.setAttribute("aria-current", "page")', script)
         self.assertIn('button.removeAttribute("aria-current")', script)
 
+
+    def test_keyboard_skip_link_targets_main_content(self):
+        request = Request(self.base_url + "/index.html")
+        with urlopen(request, timeout=3) as response:
+            html = response.read().decode("utf-8")
+        self.assertIn('<a class="skip-link" href="#main-content">Skip to main content</a>', html)
+        self.assertIn('<main class="main" id="main-content" tabindex="-1">', html)
+        request = Request(self.base_url + "/styles.css")
+        with urlopen(request, timeout=3) as response:
+            css = response.read().decode("utf-8")
+        self.assertIn(".skip-link:focus{top:12px}", css)
+
     def test_memory_list_announces_dynamic_updates_to_assistive_technology(self):
         request = Request(self.base_url + "/index.html")
         with urlopen(request, timeout=3) as response:
