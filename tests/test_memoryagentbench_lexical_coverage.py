@@ -24,6 +24,20 @@ class MemoryAgentBenchLexicalCoverageTests(unittest.TestCase):
             self.assertEqual(prepared.read_text(encoding="utf-8"), "keep\\n")
 
 
+    def test_report_output_cannot_overwrite_prepared_provenance_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.jsonl"
+            manifest = Path(str(prepared) + ".manifest.json")
+            prepared.write_text("{}\\n", encoding="utf-8")
+            manifest.write_text('{"keep":true}\\n', encoding="utf-8")
+            with patch("sys.argv", [
+                "evaluate_memoryagentbench_lexical_coverage",
+                "--prepared", str(prepared), "--output", str(manifest),
+            ]):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"keep":true}\\n')
+
     def test_cli_verifies_prepared_manifest_and_records_exact_input_hash(self):
         with tempfile.TemporaryDirectory() as directory:
             prepared = Path(directory) / "prepared.jsonl"
