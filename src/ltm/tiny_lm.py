@@ -75,6 +75,14 @@ def build_memory_prompt(question, memories, block_size, include_memory=True, res
     bytes of retrieved memory. This prevents a long prompt header from silently
     evicting all evidence when the caller truncates to the model context window.
     """
+    if type(block_size) is not int or block_size < 1:
+        raise ValueError("block_size must be a positive integer")
+    if type(reserve_new_tokens) is not int or reserve_new_tokens < 0:
+        raise ValueError("reserve_new_tokens must be a non-negative integer")
+    if type(include_memory) is not bool:
+        raise ValueError("include_memory must be a boolean")
+    if not isinstance(question, str):
+        raise ValueError("question must be a string")
     tokenizer = tokenizer or ByteTokenizer()
     question_ids = tokenizer.encode(f"Q:{question}\nA:")
     if len(question_ids) >= block_size:
