@@ -120,7 +120,7 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         with urlopen(request, timeout=3) as response:
             self.assertEqual(response.status, 200)
             html = response.read().decode("utf-8")
-        self.assertIn('id="search-input" type="search" maxlength="4000"', html)
+        self.assertIn('id="search-input" type="search" maxlength="4000" aria-label="Search memories"', html)
 
     def test_manual_memory_creation_does_not_need_provider(self):
         status, body = self.request(
