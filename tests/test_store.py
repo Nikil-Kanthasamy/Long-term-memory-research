@@ -1508,3 +1508,28 @@ if __name__ == "__main__":
         )
         self.assertIsNotNone(by_id[successor_ids[0]]["valid_from"])
 
+    def test_delete_intermediate_memory_extends_parent_to_surviving_successor(self):
+        first = self.store.add_memory(
+            "alice", "Original dated fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        middle = self.store.add_memory(
+            "alice", "Intermediate dated correction",
+            valid_from="2021-01-01T00:00:00+00:00",
+            supersedes_id=first,
+        )
+        final = self.store.add_memory(
+            "alice", "Final dated correction",
+            valid_from="2022-01-01T00:00:00+00:00",
+            supersedes_id=middle,
+        )
+
+        self.assertTrue(self.store.delete_memory("alice", middle))
+        history = self.store.memory_history("alice", final)
+        by_id = {row["id"]: row for row in history}
+        self.assertEqual(set(by_id), {first, final})
+        self.assertEqual(by_id[final]["supersedes_id"], first)
+        self.assertEqual(
+            by_id[first]["valid_until"], by_id[final]["valid_from"]
+        )
+
