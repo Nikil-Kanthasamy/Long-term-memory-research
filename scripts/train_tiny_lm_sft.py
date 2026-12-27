@@ -5,6 +5,7 @@ only to response bytes (and the final newline), never to prompt bytes.
 """
 import argparse
 import hashlib
+import io
 import json
 import math
 import random
@@ -18,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm_eval_utils import file_fingerprint
 from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
@@ -26,9 +26,10 @@ from src.ltm.secure_io import (
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
 
-def load_examples(path):
+def load_examples_text(text):
+    """Parse and validate SFT rows from an already-read text snapshot."""
     rows = []
-    for line_no, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    for line_no, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         item = json.loads(line)
@@ -42,6 +43,10 @@ def load_examples(path):
     if not rows:
         raise ValueError("dataset contains no examples")
     return rows
+
+
+def load_examples(path):
+    return load_examples_text(Path(path).read_text(encoding="utf-8"))
 
 
 def encode_example(prompt, response, block_size, tokenizer=None):
@@ -125,8 +130,10 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    rows = load_examples(args.input)
-    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
+    training_bytes = Path(args.input).read_bytes()
+    rows = load_examples_text(training_bytes.decode("utf-8"))
+    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     for index, row in enumerate(rows):
@@ -166,8 +173,14 @@ def main():
             "device": device,
         "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
         "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            "training_data": file_fingerprint(args.input),
-            "base_checkpoint": file_fingerprint(args.checkpoint),
+            "training_data": {
+                "sha256": hashlib.sha256(training_bytes).hexdigest(),
+                "size_bytes": len(training_bytes),
+            },
+            "base_checkpoint": {
+                "sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
+                "size_bytes": len(checkpoint_bytes),
+            },
         },
         "loss_mask": "prompt_bytes_ignored",
     })
