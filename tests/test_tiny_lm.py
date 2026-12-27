@@ -194,6 +194,14 @@ class TinyLanguageModelTests(unittest.TestCase):
         sample = "Memory works: café 🧠"
         self.assertEqual(ByteTokenizer.decode(ByteTokenizer.encode(sample)), sample)
 
+    def test_byte_tokenizer_decode_rejects_invalid_token_ids(self):
+        from src.ltm.tiny_lm import ByteTokenizer
+
+        for token_ids in ([True], [1.0], [-1], [256], ["1"]):
+            with self.subTest(token_ids=token_ids):
+                with self.assertRaisesRegex(ValueError, "outside the tokenizer vocabulary"):
+                    ByteTokenizer.decode(token_ids)
+
 
     def test_memory_prompt_keeps_evidence_and_question_within_context(self):
         from src.ltm.tiny_lm import ByteTokenizer, build_memory_prompt
