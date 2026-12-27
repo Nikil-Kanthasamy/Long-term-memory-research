@@ -9,6 +9,7 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <div class="shell">
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="Long-term Memory home">
@@ -24,7 +25,7 @@
       </div>
       <div class="side-footer">LONG-TERM MEMORY RESEARCH<br>LOCAL DEVELOPMENT INTERFACE</div>
     </aside>
-    <main class="main">
+    <main class="main" id="main-content" tabindex="-1">
       <header class="topbar">
         <div class="crumb">Workspace <span>/</span> <strong id="crumb-current">Memories</strong></div>
         <div class="local-pill"><span class="status-dot"></span> Loopback only</div>
