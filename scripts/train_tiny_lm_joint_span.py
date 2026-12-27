@@ -54,6 +54,18 @@ class JointSpanHead(nn.Module):
 
 def mask_invalid_spans(pair_logits, max_span_bytes=None):
     """Keep only start <= end pairs; optional cap is fixed, never gold-conditioned."""
+    if (
+        not torch.is_tensor(pair_logits)
+        or pair_logits.ndim != 3
+        or pair_logits.size(1) < 1
+        or pair_logits.size(1) != pair_logits.size(2)
+        or not pair_logits.is_floating_point()
+    ):
+        raise ValueError("pair_logits must be a non-empty batch of square floating-point matrices")
+    if max_span_bytes is not None and (
+        type(max_span_bytes) is not int or max_span_bytes < 1
+    ):
+        raise ValueError("max_span_bytes must be a positive integer")
     length = pair_logits.size(-1)
     starts = torch.arange(length, device=pair_logits.device).unsqueeze(1)
     ends = torch.arange(length, device=pair_logits.device).unsqueeze(0)
@@ -71,8 +83,20 @@ def joint_span_loss(pair_logits, start_target, end_target):
 
 def score_joint_span(pair_logits, start, end, span_width_penalty=0.0):
     """Rank spans after an optional fixed per-byte penalty for wider spans."""
-    if not math.isfinite(span_width_penalty) or span_width_penalty < 0:
+    if (
+        isinstance(span_width_penalty, bool)
+        or not isinstance(span_width_penalty, (int, float))
+        or not math.isfinite(span_width_penalty)
+        or span_width_penalty < 0
+    ):
         raise ValueError("span_width_penalty must be finite and non-negative")
+    mask_invalid_spans(pair_logits)
+    length = pair_logits.size(-1)
+    if (
+        type(start) is not int or type(end) is not int
+        or start < 0 or end < start or end >= length
+    ):
+        raise ValueError("gold span boundaries must be valid ordered positions")
     adjusted = mask_invalid_spans(pair_logits).detach().float()
     length = adjusted.size(-1)
     starts = torch.arange(length, device=adjusted.device).unsqueeze(1)
