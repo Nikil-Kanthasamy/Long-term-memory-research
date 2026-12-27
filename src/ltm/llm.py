@@ -27,7 +27,7 @@ def _post(url, payload, api_key):
         raise GeminiError("Could not reach the Gemini API; check network connectivity.") from None
     except TimeoutError:
         raise GeminiError("Gemini API request timed out.") from None
-    except json.JSONDecodeError:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         raise GeminiError("Gemini API returned an invalid JSON response.") from None
 
 
