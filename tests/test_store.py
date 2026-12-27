@@ -287,6 +287,30 @@ class MemoryStoreTests(unittest.TestCase):
         }])
         self.assertEqual(len(ids), 1)
 
+    def test_memory_categories_must_be_non_empty_strings(self):
+        invalid = (None, 1, [], "", "   ")
+        for category in invalid:
+            with self.subTest(operation="add_memory", category=category):
+                with self.assertRaisesRegex(ValueError, "category"):
+                    self.store.add_memory("alice", "invalid category", category=category)
+            with self.subTest(operation="batch", category=category):
+                with self.assertRaisesRegex(ValueError, "category"):
+                    self.store.add_memories_batch("alice", [
+                        {"content": "valid earlier row"},
+                        {"content": "invalid category", "category": category},
+                    ])
+                self.assertEqual(self.store.active_memories("alice"), [])
+        memory_id = self.store.add_memory("alice", "trim category", category="  fact  ")
+        self.assertEqual(self.store.active_memories("alice")[0]["category"], "fact")
+        batch_ids = self.store.add_memories_batch("alice", [
+            {"content": "trim batch category", "category": "  preference  "}
+        ])
+        self.assertEqual(
+            next(row for row in self.store.active_memories("alice")
+                 if row["id"] == batch_ids[0])["category"],
+            "preference",
+        )
+
     def test_sqlite_connection_context_closes_connection(self):
         db = self.store.connect()
         with db:
