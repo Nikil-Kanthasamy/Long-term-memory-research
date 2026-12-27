@@ -1034,6 +1034,18 @@ END;
             ).fetchone()
             if target is None:
                 return False
+            children = db.execute(
+                "SELECT id, valid_from FROM memories "
+                "WHERE user_id=? AND supersedes_id=?",
+                (user_id, memory_id),
+            ).fetchall()
+            parent = None
+            if target["supersedes_id"] is not None:
+                parent = db.execute(
+                    "SELECT id, valid_from FROM memories "
+                    "WHERE user_id=? AND id=?",
+                    (user_id, target["supersedes_id"]),
+                ).fetchone()
             db.execute(
                 "DELETE FROM memory_sources WHERE user_id=? AND memory_id=?",
                 (user_id, memory_id),
@@ -1049,6 +1061,18 @@ END;
                 "WHERE user_id=? AND supersedes_id=?",
                 (target["supersedes_id"], now(), user_id, memory_id),
             )
+            # When an intermediate version is erased, the surviving parent
+            # remains valid until the surviving child begins. Otherwise the
+            # historical timeline would retain a gap at the deleted version's
+            # former start. Legacy undated rows remain untouched.
+            if parent is not None and parent["valid_from"] is not None:
+                for child in children:
+                    if child["valid_from"] is not None:
+                        db.execute(
+                            "UPDATE memories SET valid_until=?, updated_at=? "
+                            "WHERE user_id=? AND id=?",
+                            (child["valid_from"], now(), user_id, parent["id"]),
+                        )
             return True
 
     def delete_turn(self, user_id, turn_id):
