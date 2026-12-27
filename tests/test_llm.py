@@ -79,6 +79,7 @@ class GeminiGenerationTests(unittest.TestCase):
         self.assertNotIn(secret_key, message)
         self.assertNotIn(private_prompt, message)
         self.assertNotIn("provider echoed", message)
+        self.assertTrue(error.fp is None or error.fp.closed)
 
     def test_invalid_utf8_provider_response_raises_sanitized_error(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
