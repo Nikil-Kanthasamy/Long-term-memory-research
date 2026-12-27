@@ -7,6 +7,18 @@ from src.ltm.tiny_lm_eval_utils import (
 
 
 class TinyLMEvaluationUtilityTests(unittest.TestCase):
+    def test_bytes_fingerprint_matches_the_exact_snapshot(self):
+        import hashlib
+        from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
+
+        payload = b"snapshot contents"
+        self.assertEqual(
+            bytes_fingerprint(payload),
+            {"sha256": hashlib.sha256(payload).hexdigest(), "size_bytes": len(payload)},
+        )
+        with self.assertRaisesRegex(ValueError, "must be bytes"):
+            bytes_fingerprint("not bytes")
+
     def test_file_fingerprint_records_content_hash_and_byte_count(self):
         import hashlib
         import tempfile
