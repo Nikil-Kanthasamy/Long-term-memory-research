@@ -1,0 +1,39 @@
+import contextlib
+import io
+import sys
+import unittest
+from unittest.mock import patch
+
+from src.ltm.cli import main
+
+
+class CliPreflightValidationTests(unittest.TestCase):
+    def test_invalid_user_is_rejected_before_store_initialization(self):
+        with patch("src.ltm.cli.load_env_file"), patch("src.ltm.cli.MemoryStore") as store:
+            with patch.object(sys, "argv", ["ltm", "add", "--user", "   ", "--text", "hello"]):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        main()
+        store.assert_not_called()
+
+    def test_invalid_memory_id_is_rejected_before_store_initialization(self):
+        with patch("src.ltm.cli.load_env_file"), patch("src.ltm.cli.MemoryStore") as store:
+            with patch.object(sys, "argv", ["ltm", "forget", "--user", "alice", "--memory-id", "0"]):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        main()
+        store.assert_not_called()
+
+    def test_invalid_retrieval_limit_is_rejected_before_store_initialization(self):
+        with patch("src.ltm.cli.load_env_file"), patch("src.ltm.cli.MemoryStore") as store:
+            with patch.object(sys, "argv", [
+                "ltm", "evaluate", "--user", "alice", "--dataset", "cases.json", "--k", "0"
+            ]):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        main()
+        store.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
