@@ -1679,6 +1679,12 @@ def build_resume_lock_configuration(
         prepared_digest = sha256_file(prepared_path)
     if prepared_manifest_digest is None:
         prepared_manifest_digest = sha256_file(prepared_manifest_path)
+    try:
+        tiktoken_version = importlib.metadata.version("tiktoken")
+    except importlib.metadata.PackageNotFoundError:
+        # The CLI's preflight requires tiktoken before it can reach this point;
+        # retain helper-level compatibility for callers that only build locks.
+        tiktoken_version = "not-installed"
     return {
         "schema_version": 1,
         "prepared_input_sha256": prepared_digest,
@@ -1701,7 +1707,7 @@ def build_resume_lock_configuration(
             "implementation": "tiktoken.encoding_for_model",
             "model_alias": "gpt-4o-mini",
             "encoding_name": "o200k_base",
-            "tiktoken_version": importlib.metadata.version("tiktoken"),
+            "tiktoken_version": tiktoken_version,
         },
         "code_revision": resolve_code_revision(getattr(args, "code_revision", None)),
         "reader_script_sha256": sha256_file(__file__),
