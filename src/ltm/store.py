@@ -564,6 +564,9 @@ END;
         content = content.strip()
         if not content:
             raise ValueError("Memory content cannot be empty")
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError("Memory category must be a non-empty string")
+        category = category.strip()
         importance = _validate_unit_interval(importance, "importance")
         confidence = _validate_unit_interval(confidence, "confidence")
         if source_turn_id is not None:
@@ -664,6 +667,10 @@ END;
                 content = raw_content.strip()
                 if not content:
                     continue
+                category = record.get("category", "session")
+                if not isinstance(category, str) or not category.strip():
+                    raise ValueError("Memory batch category must be a non-empty string")
+                category = category.strip()
                 importance = _validate_unit_interval(
                     record.get("importance", 0.5), "importance"
                 )
@@ -758,7 +765,7 @@ END;
                      source_turn_id,status,created_at,updated_at,valid_from,valid_until,supersedes_id)
                     VALUES(?,?,?,?,?,?,?,?,'active',?,?,?,?,?)""",
                     (
-                        user_id, content, str(record.get("category", "session")),
+                        user_id, content, category,
                         importance, confidence,
                         json.dumps(embedding) if embedding is not None else None,
                         embedding_model, source_turn_id, timestamp, timestamp,
