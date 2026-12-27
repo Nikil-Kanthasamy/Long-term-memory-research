@@ -211,6 +211,20 @@ class MemoryStore:
                 SELECT RAISE(ABORT, 'memory temporal interval or supersession start is invalid');
             END;
 
+            CREATE TRIGGER IF NOT EXISTS memories_validate_category_insert
+            BEFORE INSERT ON memories
+            WHEN typeof(NEW.category) <> 'text' OR length(trim(NEW.category)) = 0
+            BEGIN
+                SELECT RAISE(ABORT, 'memory category must be non-empty text');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS memories_validate_category_update
+            BEFORE UPDATE OF category ON memories
+            WHEN typeof(NEW.category) <> 'text' OR length(trim(NEW.category)) = 0
+            BEGIN
+                SELECT RAISE(ABORT, 'memory category must be non-empty text');
+            END;
+
             CREATE TRIGGER IF NOT EXISTS memories_validate_status_insert
             BEFORE INSERT ON memories
             WHEN NEW.status NOT IN ('active', 'superseded')
