@@ -1065,7 +1065,7 @@ END;
             # remains valid until the surviving child begins. Otherwise the
             # historical timeline would retain a gap at the deleted version's
             # former start. Legacy undated rows remain untouched.
-            if parent is not None and parent["valid_from"] is not None:
+            if parent is not None and parent["valid_from"] is not None and len(children) == 1:
                 for child in children:
                     if child["valid_from"] is not None:
                         db.execute(
