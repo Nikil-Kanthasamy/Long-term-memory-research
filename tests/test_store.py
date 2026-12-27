@@ -94,6 +94,24 @@ class MemoryStoreTests(unittest.TestCase):
         self.store = MemoryStore(str(Path(self.tmp.name) / "test.sqlite3"))
     def tearDown(self):
         self.tmp.cleanup()
+    def test_sqlite_rejects_reactivating_a_superseded_predecessor(self):
+        predecessor = self.store.add_memory("alice", "Original fact")
+        successor = self.store.add_memory(
+            "alice", "Corrected fact", supersedes_id=predecessor
+        )
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "superseded predecessor cannot become active"
+        ):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET status='active' WHERE id=?",
+                    (predecessor,),
+                )
+        history = self.store.memory_history("alice", predecessor)
+        by_id = {row["id"]: row for row in history}
+        self.assertEqual(by_id[predecessor]["status"], "superseded")
+        self.assertEqual(by_id[successor]["status"], "active")
+
     def test_sqlite_rejects_unknown_memory_status_values(self):
         memory_id = self.store.add_memory("alice", "Known fact")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "memory status"):
