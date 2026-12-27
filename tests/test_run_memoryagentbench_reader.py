@@ -46,7 +46,6 @@ class MemoryAgentBenchReaderTests(unittest.TestCase):
                     configuration = reader.build_resume_lock_configuration(
                         prepared, args, "test-model", prepared_manifest={},
                     )
-                )
             self.assertEqual(configuration["token_estimator"], {
                 "implementation": "tiktoken.encoding_for_model",
                 "model_alias": "gpt-4o-mini",
