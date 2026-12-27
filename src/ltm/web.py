@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .config import db_path
+from .config import db_path, load_env_file
 from .memory import answer
 from .store import MemoryStore
 
@@ -234,6 +234,7 @@ def _handler_for(store, user_id):
 
 def main():
     """Start the private, single-user local web interface."""
+    load_env_file()
     user_id = os.getenv("LTM_WEB_USER_ID", "").strip()
     if not user_id:
         raise SystemExit(
