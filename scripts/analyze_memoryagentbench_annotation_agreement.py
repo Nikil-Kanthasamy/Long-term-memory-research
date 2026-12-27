@@ -322,7 +322,10 @@ def main():
     except (FileExistsError, ValueError) as exc:
         parser.error(str(exc))
 
-    prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
+    try:
+        prepared, prepared_digest = read_jsonl_with_sha256(args.prepared)
+    except (OSError, ValueError) as exc:
+        parser.error(f"prepared JSONL is unreadable: {exc}")
     try:
         manifest_payload = Path(str(args.prepared) + ".manifest.json").read_bytes()
     except OSError as exc:
@@ -334,8 +337,11 @@ def main():
     dataset_revision = validate_dataset_revision(
         prepared_manifest, args.dataset_revision
     )
-    annotations_a, annotations_a_digest = read_jsonl_with_sha256(args.annotator_a)
-    annotations_b, annotations_b_digest = read_jsonl_with_sha256(args.annotator_b)
+    try:
+        annotations_a, annotations_a_digest = read_jsonl_with_sha256(args.annotator_a)
+        annotations_b, annotations_b_digest = read_jsonl_with_sha256(args.annotator_b)
+    except (OSError, ValueError) as exc:
+        parser.error(f"annotator JSONL is unreadable: {exc}")
     report = analyze_agreement(
         prepared, annotations_a, annotations_b,
         dataset_revision=dataset_revision,
