@@ -1700,7 +1700,7 @@ def build_resume_lock_configuration(
         "token_estimator": {
             "implementation": "tiktoken.encoding_for_model",
             "model_alias": "gpt-4o-mini",
-            "encoding_name": load_encoding().name,
+            "encoding_name": "o200k_base",
             "tiktoken_version": importlib.metadata.version("tiktoken"),
         },
         "code_revision": resolve_code_revision(getattr(args, "code_revision", None)),
