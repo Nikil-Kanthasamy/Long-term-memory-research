@@ -84,11 +84,13 @@ def _handler_for(store, user_id):
             except ValueError:
                 return False
             raw_host = self.headers.get("Host", "").strip().lower()
-            if raw_host.startswith("[") and "]" in raw_host:
-                host = raw_host[1:].split("]", 1)[0]
-            else:
-                host = raw_host.rsplit(":", 1)[0] if ":" in raw_host else raw_host
-            if not remote_is_local or host not in {"127.0.0.1", "localhost", "::1"}:
+            port = str(self.server.server_port)
+            expected_hosts = {
+                "127.0.0.1:" + port,
+                "localhost:" + port,
+                "[::1]:" + port,
+            }
+            if not remote_is_local or raw_host not in expected_hosts:
                 return False
             if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
                 return False
