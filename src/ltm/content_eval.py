@@ -452,8 +452,9 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
     Reviewer scores are averaged within each draft first. Draft means are then
     paired by case_id, so extra reviewers do not inflate the analysis sample.
     """
-    if isinstance(bootstrap_resamples, bool) or not isinstance(bootstrap_resamples, int) or bootstrap_resamples < 1:
-        raise ValueError("bootstrap_resamples must be a positive integer")
+    if (isinstance(bootstrap_resamples, bool) or not isinstance(bootstrap_resamples, int)
+            or not 1 <= bootstrap_resamples <= 1_000_000):
+        raise ValueError("bootstrap_resamples must be an integer from 1 to 1000000")
     if isinstance(bootstrap_seed, bool) or not isinstance(bootstrap_seed, int):
         raise ValueError("bootstrap_seed must be an integer")
     if output_path is not None:
