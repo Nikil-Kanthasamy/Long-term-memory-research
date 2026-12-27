@@ -17,6 +17,8 @@ def main():
         help="JSON array of synthetic memory records",
     )
     args = parser.parse_args()
+    if not isinstance(args.user, str) or not args.user.strip():
+        parser.error("--user must be a non-empty string")
     with Path(args.memories).open(encoding="utf-8") as handle:
         records = json.load(handle)
     if not isinstance(records, list) or not records:
