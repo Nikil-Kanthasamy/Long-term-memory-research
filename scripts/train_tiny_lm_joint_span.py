@@ -1,6 +1,7 @@
 """Train a joint, answer-length-free start/end span selector."""
 import argparse
 import hashlib
+import io
 import json
 import math
 import random
@@ -15,14 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.tiny_lm_eval_utils import file_fingerprint
+from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
 from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
 from src.ltm.secure_io import (
     validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
 )
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, byte_tokenizer_from_checkpoint, load_checkpoint
 from scripts.train_tiny_lm_boundary_span import prepare_examples
-from scripts.train_tiny_lm_span_copy import load_jsonl, fit_memory_prompt, locate_answer_span
+from scripts.train_tiny_lm_span_copy import load_jsonl_text, fit_memory_prompt, locate_answer_span
 
 
 class JointSpanHead(nn.Module):
@@ -232,7 +233,11 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint = load_checkpoint(args.checkpoint, map_location=device)
+    training_bytes = Path(args.input).read_bytes()
+    rows = load_jsonl_text(training_bytes.decode("utf-8"))
+    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
+    eval_bytes = Path(args.eval_cases).read_bytes()
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     try:
         byte_tokenizer_from_checkpoint(checkpoint)
@@ -241,12 +246,11 @@ def main():
     if not model.config.copy_enabled:
         parser.error("checkpoint must have the causal copy mechanism enabled")
     head = JointSpanHead(model.config.d_model).to(device)
-    rows = load_jsonl(args.input)
     prepared, skipped_missing, skipped_long = prepare_examples(rows, model.config.block_size)
     print(f"Prepared {len(prepared)} joint-span examples; skipped {skipped_missing} non-extractive and {skipped_long} over-context rows.")
     if not prepared:
         parser.error("no extractive training examples fit the context")
-    eval_cases = load_jsonl(args.eval_cases)
+    eval_cases = load_jsonl_text(eval_bytes.decode("utf-8"))
     baseline = evaluate(model, head, eval_cases, device, model.config.block_size, memory_key_mode=args.memory_key_mode)
     training_metadata = {
         "seed": args.seed,
@@ -256,9 +260,9 @@ def main():
         "device": device,
         "runtime": _runtime_provenance(torch, sys.version, sys.implementation.name, device),
         "training_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "training_data": file_fingerprint(args.input),
-        "base_checkpoint": file_fingerprint(args.checkpoint),
-        "evaluation_cases": file_fingerprint(args.eval_cases),
+        "training_data": bytes_fingerprint(training_bytes),
+        "base_checkpoint": bytes_fingerprint(checkpoint_bytes),
+        "evaluation_cases": bytes_fingerprint(eval_bytes),
     }
     print("Before joint-span training: " + json.dumps({k: v for k, v in baseline.items() if k != "per_case"}))
     params = list(model.parameters()) + list(head.parameters())
