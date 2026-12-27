@@ -112,6 +112,23 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(by_id[predecessor]["status"], "superseded")
         self.assertEqual(by_id[successor]["status"], "active")
 
+    def test_store_installs_successor_status_trigger_on_existing_database(self):
+        predecessor = self.store.add_memory("alice", "Original fact")
+        self.store.add_memory(
+            "alice", "Corrected fact", supersedes_id=predecessor
+        )
+        with self.store.connect() as db:
+            db.execute("DROP TRIGGER memories_validate_successor_status_update")
+        MemoryStore(self.store.path)
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "superseded predecessor cannot become active"
+        ):
+            with self.store.connect() as db:
+                db.execute(
+                    "UPDATE memories SET status='active' WHERE id=?",
+                    (predecessor,),
+                )
+
     def test_sqlite_rejects_unknown_memory_status_values(self):
         memory_id = self.store.add_memory("alice", "Known fact")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "memory status"):
