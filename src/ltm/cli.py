@@ -71,8 +71,8 @@ def main():
     restore = sub.add_parser("restore", help="Restore a validated SQLite database backup")
     restore.add_argument("--input", required=True, help="Existing backup file")
     restore.add_argument("--force", action="store_true", help="Replace the configured live database")
-    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True, type=_non_empty_text); evaluate.add_argument("--dataset", required=True); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=_positive_int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
-    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True); lme.add_argument("--k", type=_positive_int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=_positive_int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
+    evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True, type=_non_empty_text); evaluate.add_argument("--dataset", required=True, type=_non_empty_text); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=_positive_int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
+    lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True, type=_non_empty_text); lme.add_argument("--k", type=_positive_int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=_positive_int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
     content = sub.add_parser("content", help="Create or revise multi-format content using long-term memory")
     content_sub = content.add_subparsers(dest="content_action", required=True)
     create = content_sub.add_parser(
@@ -84,10 +84,10 @@ def main():
     )
     create.add_argument("--user", required=True, type=_non_empty_text); create.add_argument("--topic", required=True, type=_non_empty_text)
     create.add_argument("--type", dest="content_type", choices=["blog", "article", "social", "email", "newsletter", "report", "script", "product"], default="blog")
-    create.add_argument("--audience", default="general readers"); create.add_argument("--tone", default="professional")
+    create.add_argument("--audience", type=_non_empty_text, default="general readers"); create.add_argument("--tone", type=_non_empty_text, default="professional")
     create.add_argument("--length", choices=["short", "medium", "long"], default="medium",
                         help="Output budget: short (700), medium (1600), or long (3000) tokens")
-    create.add_argument("--keywords", nargs="*", default=[]); create.add_argument("--instructions", default="")
+    create.add_argument("--keywords", nargs="*", type=_non_empty_text, default=[]); create.add_argument("--instructions", default="")
     create.add_argument("--k", type=_positive_int, default=5)
     create.add_argument("--no-memory", action="store_true",
                         help="Skip memory retrieval and exclude stored memories (the brief is still sent to Gemini)")
@@ -95,7 +95,7 @@ def main():
     revise = content_sub.add_parser("revise", help="Revise an existing text or Markdown draft")
     revise.add_argument("--input", required=True); revise.add_argument("--instructions", required=True, type=_non_empty_text); revise.add_argument("--output"); revise.add_argument("--overwrite", action="store_true", help="explicitly replace an existing revised file")
     content_eval = content_sub.add_parser("evaluate", help="Compare no-memory and memory-assisted content generation")
-    content_eval.add_argument("--user", required=True, type=_non_empty_text); content_eval.add_argument("--dataset", required=True)
+    content_eval.add_argument("--user", required=True, type=_non_empty_text); content_eval.add_argument("--dataset", required=True, type=_non_empty_text)
     content_eval.add_argument("--output-dir", default="results/content-eval"); content_eval.add_argument("--k", type=_positive_int, default=5)
     content_eval.add_argument("--no-review", action="store_true", help="Skip the memory-plus-review condition")
     content_eval.add_argument(
