@@ -211,11 +211,12 @@ class MemoryStore:
             db.executescript("""
             CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_insert
             BEFORE INSERT ON memories
-            -- temporal_insert_trigger_version_4
+            -- temporal_insert_trigger_version_5
             WHEN
                 (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
                 OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
                 OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+                OR (NEW.supersedes_id IS NOT NULL AND NEW.valid_from IS NULL)
                 OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
                     AND (
                         julianday(NEW.valid_from) > julianday(NEW.valid_until)
@@ -470,15 +471,17 @@ class MemoryStore:
                     "SELECT sql FROM sqlite_master WHERE type='trigger' "
                     "AND name='memories_validate_temporal_update'"
                 ).fetchone()
-                if trigger is None or "temporal_trigger_version_4" not in trigger["sql"]:
+                if trigger is None or "temporal_trigger_version_5" not in trigger["sql"]:
                     db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_update")
                     db.execute("""CREATE TRIGGER memories_validate_temporal_update
 BEFORE UPDATE OF valid_from, valid_until, supersedes_id, user_id ON memories
--- temporal_trigger_version_4
+-- temporal_trigger_version_5
 WHEN
     (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
     OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
     OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+    OR (NEW.supersedes_id IS NOT NULL AND NEW.valid_from IS NULL)
+    OR (OLD.valid_from IS NOT NULL AND NEW.valid_from IS NULL)
     OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
         AND (
             julianday(NEW.valid_from) > julianday(NEW.valid_until)
@@ -517,16 +520,17 @@ END;
                 ).fetchone()
                 if (
                     insert_trigger is None
-                    or "temporal_insert_trigger_version_4" not in insert_trigger["sql"]
+                    or "temporal_insert_trigger_version_5" not in insert_trigger["sql"]
                 ):
                     db.execute("DROP TRIGGER IF EXISTS memories_validate_temporal_insert")
                     db.execute("""CREATE TRIGGER memories_validate_temporal_insert
 BEFORE INSERT ON memories
--- temporal_insert_trigger_version_4
+-- temporal_insert_trigger_version_5
 WHEN
     (NEW.valid_from IS NOT NULL AND julianday(NEW.valid_from) IS NULL)
     OR (NEW.valid_until IS NOT NULL AND julianday(NEW.valid_until) IS NULL)
     OR (NEW.valid_until IS NOT NULL AND NEW.valid_from IS NULL)
+    OR (NEW.supersedes_id IS NOT NULL AND NEW.valid_from IS NULL)
     OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
         AND (
             julianday(NEW.valid_from) > julianday(NEW.valid_until)
