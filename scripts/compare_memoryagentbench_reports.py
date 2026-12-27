@@ -69,23 +69,42 @@ def _coverage_signature(report):
             raise IncompatibleReportsError(
                 f"condition {name!r} per-split coverage keys must be non-empty strings"
             )
+
+        def validated_counts(values, label):
+            counts = {}
+            for field in ("questions", "contexts"):
+                count = values.get(field)
+                if (isinstance(count, bool) or not isinstance(count, int)
+                        or count < 0):
+                    raise IncompatibleReportsError(
+                        f"condition {name!r} {label} {field} must be a non-negative integer"
+                    )
+                counts[field] = count
+            return counts
+
+        top_counts = validated_counts(metrics, "aggregate coverage")
+        if top_counts["questions"] < 1 or top_counts["contexts"] < 1:
+            raise IncompatibleReportsError(
+                f"condition {name!r} aggregate coverage counts must be positive"
+            )
+        source_counts = {
+            source: validated_counts(values, f"source {source!r}")
+            for source, values in sorted(by_source.items())
+        }
+        split_counts = {
+            split: validated_counts(values, f"split {split!r}")
+            for split, values in sorted(by_split.items())
+        }
+        for label, entries in (("source", source_counts), ("split", split_counts)):
+            for field in ("questions", "contexts"):
+                if sum(value[field] for value in entries.values()) != top_counts[field]:
+                    raise IncompatibleReportsError(
+                        f"condition {name!r} {label} coverage {field} do not sum to aggregate totals"
+                    )
         signatures[name] = {
-            "questions": metrics.get("questions"),
-            "contexts": metrics.get("contexts"),
-            "by_source": {
-                source: {
-                    "questions": values.get("questions"),
-                    "contexts": values.get("contexts"),
-                }
-                for source, values in sorted(by_source.items())
-            },
-            "by_split": {
-                split: {
-                    "questions": values.get("questions"),
-                    "contexts": values.get("contexts"),
-                }
-                for split, values in sorted(metrics.get("by_split", {}).items())
-            },
+            **top_counts,
+            "by_source": source_counts,
+            "by_split": split_counts,
         }
     first = next(iter(signatures.values()))
     if not first["by_split"]:
