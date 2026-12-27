@@ -233,6 +233,25 @@ class TinyLanguageModelTests(unittest.TestCase):
         self.assertIn(memory, prompt)
         self.assertIn(question, prompt)
 
+    def test_memory_prompt_rejects_invalid_parameters(self):
+        from src.ltm.tiny_lm import build_memory_prompt
+
+        invalid = (
+            ({"block_size": True}, "block_size must be a positive integer"),
+            ({"block_size": 0}, "block_size must be a positive integer"),
+            ({"reserve_new_tokens": True}, "reserve_new_tokens must be a non-negative integer"),
+            ({"reserve_new_tokens": -1}, "reserve_new_tokens must be a non-negative integer"),
+            ({"reserve_new_tokens": 1.5}, "reserve_new_tokens must be a non-negative integer"),
+            ({"include_memory": 1}, "include_memory must be a boolean"),
+            ({"question": None}, "question must be a string"),
+        )
+        for overrides, message in invalid:
+            kwargs = {"question": "Q", "memories": [], "block_size": 32}
+            kwargs.update(overrides)
+            with self.subTest(overrides=overrides):
+                with self.assertRaisesRegex(ValueError, message):
+                    build_memory_prompt(**kwargs)
+
     def test_memory_prompt_without_memory_is_compact(self):
         from src.ltm.tiny_lm import ByteTokenizer, build_memory_prompt
         question = "What is the training objective?"
