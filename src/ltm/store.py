@@ -58,14 +58,15 @@ def _validate_supersession_interval(previous_valid_from, replacement_valid_from)
 
 def _validate_unit_interval(value, field):
     """Validate finite numeric confidence/importance values in the closed unit interval."""
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        or not 0.0 <= value <= 1.0
-    ):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be a finite number between 0 and 1")
-    return float(value)
+    try:
+        normalized = float(value)
+    except (OverflowError, ValueError):
+        raise ValueError(f"{field} must be a finite number between 0 and 1") from None
+    if not math.isfinite(normalized) or not 0.0 <= normalized <= 1.0:
+        raise ValueError(f"{field} must be a finite number between 0 and 1")
+    return normalized
 
 
 class _ClosingConnection(sqlite3.Connection):
