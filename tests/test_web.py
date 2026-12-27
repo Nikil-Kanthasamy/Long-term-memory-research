@@ -149,6 +149,15 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(status, 403)
 
+    def test_delete_rejects_ids_outside_sqlite_integer_range(self):
+        status, body = self.request(
+            "/api/memories/9223372036854775808", method="DELETE",
+            extra_headers={"X-LTM-Request": "1"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "Invalid memory ID")
+        self.assertEqual(self.store.active_memories("account-a"), [])
+
     def test_delete_removes_only_selected_account_memory(self):
         memory_id = self.store.add_memory("account-a", "Remove this")
         self.store.add_memory("account-b", "Keep this")
