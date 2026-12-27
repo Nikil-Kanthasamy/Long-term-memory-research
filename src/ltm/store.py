@@ -776,11 +776,21 @@ END;
                 ids.append(memory_id)
         return ids
 
-    def active_memories(self, user_id):
+    def active_memories(self, user_id, limit=None):
+        """Return active memories, optionally bounding rows read from SQLite."""
         user_id = _validate_user_id(user_id)
+        if limit is not None:
+            _validate_limit(limit)
+        query = (
+            "SELECT * FROM memories WHERE user_id=? AND status='active' "
+            "ORDER BY updated_at DESC"
+        )
+        parameters = (user_id,)
+        if limit is not None:
+            query += " LIMIT ?"
+            parameters += (limit,)
         with self.connect() as db:
-            rows = db.execute("SELECT * FROM memories WHERE user_id=? AND status='active' ORDER BY updated_at DESC",
-                              (user_id,)).fetchall()
+            rows = db.execute(query, parameters).fetchall()
         return [dict(row) for row in rows]
 
     def all_memories(self, user_id):
