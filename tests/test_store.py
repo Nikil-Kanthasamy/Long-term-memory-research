@@ -1489,3 +1489,22 @@ class MemoryStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_batch_supersession_without_valid_from_uses_consistent_timestamp(self):
+        predecessor = self.store.add_memory(
+            "alice", "Original batch fact",
+            valid_from="2020-01-01T00:00:00+00:00",
+        )
+        successor_ids = self.store.add_memories_batch("alice", [{
+            "content": "Corrected batch fact",
+            "supersedes_id": predecessor,
+        }])
+        self.assertEqual(len(successor_ids), 1)
+        history = self.store.memory_history("alice", predecessor)
+        by_id = {row["id"]: row for row in history}
+        self.assertEqual(by_id[predecessor]["status"], "superseded")
+        self.assertEqual(
+            by_id[predecessor]["valid_until"], by_id[successor_ids[0]]["valid_from"]
+        )
+        self.assertIsNotNone(by_id[successor_ids[0]]["valid_from"])
+
