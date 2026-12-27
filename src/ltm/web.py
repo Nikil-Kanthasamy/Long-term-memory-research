@@ -32,6 +32,15 @@ def _loopback_address(value):
     return str(address)
 
 
+def _public_memory(item):
+    """Expose only fields needed by the local UI; never return embeddings or partition IDs."""
+    allowed = (
+        "id", "content", "category", "importance", "confidence", "status",
+        "created_at", "updated_at", "valid_from", "valid_until",
+    )
+    return {key: item[key] for key in allowed if key in item}
+
+
 def _provider_enabled():
     return os.getenv("LTM_WEB_ENABLE_GEMINI", "").strip().lower() in {
         "1", "true", "yes", "on"
@@ -121,7 +130,7 @@ def _handler_for(store, user_id):
                 })
             if parsed.path == "/api/memories":
                 items = store.active_memories(user_id)[:100]
-                return self._json(200, {"memories": items})
+                return self._json(200, {"memories": [_public_memory(item) for item in items]})
             if parsed.path == "/api/search":
                 query = parse_qs(parsed.query, keep_blank_values=True).get("q", [""])[0]
                 if not query.strip() or len(query) > MAX_QUESTION_CHARS:
@@ -130,7 +139,7 @@ def _handler_for(store, user_id):
                     results = store.search(user_id, query, limit=20, mode="lexical")
                 except ValueError:
                     return self._json(400, {"error": "The search request is invalid"})
-                return self._json(200, {"results": results})
+                return self._json(200, {"results": [_public_memory(item) for item in results]})
             static_files = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/index.html": ("index.html", "text/html; charset=utf-8"),
