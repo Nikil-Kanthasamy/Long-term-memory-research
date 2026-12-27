@@ -399,6 +399,11 @@ class MemoryStoreTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "include_superseded must be a boolean"):
                     self.store.search("alice", "query", include_superseded=value)
 
+        for mode in (None, [], {}, 1):
+            with self.subTest(mode=mode):
+                with self.assertRaisesRegex(ValueError, "mode must be lexical"):
+                    self.store.search("alice", "query", mode=mode)
+
     def test_turn_retrieval_has_user_id_ordering_index(self):
         with self.store.connect() as db:
             indexes = {
