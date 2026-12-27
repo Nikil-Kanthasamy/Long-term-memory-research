@@ -131,6 +131,13 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             css,
         )
 
+    def test_delete_buttons_have_contextual_accessible_names(self):
+        request = Request(self.base_url + "/app.js")
+        with urlopen(request, timeout=3) as response:
+            script = response.read().decode("utf-8")
+        self.assertIn('aria-label="Delete memory: ', script)
+        self.assertIn("item.content.slice(0, 80)", script)
+
     def test_memory_list_announces_dynamic_updates_to_assistive_technology(self):
         request = Request(self.base_url + "/index.html")
         with urlopen(request, timeout=3) as response:
