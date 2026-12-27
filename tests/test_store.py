@@ -425,7 +425,7 @@ class MemoryStoreTests(unittest.TestCase):
                 "AND name='memories_validate_temporal_update'"
             ).fetchone()["sql"]
         self.assertIn("successor", trigger_sql)
-        self.assertIn("temporal_trigger_version_3", trigger_sql)
+        self.assertIn("temporal_trigger_version_5", trigger_sql)
         self.assertNotIn("stale trigger definition", trigger_sql)
 
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
