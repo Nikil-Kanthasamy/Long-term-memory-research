@@ -1697,6 +1697,12 @@ def build_resume_lock_configuration(
             "max_output_tokens": READER_MAX_OUTPUT_TOKENS,
             "request_timeout_seconds": GEMINI_REQUEST_TIMEOUT_SECONDS,
         },
+        "token_estimator": {
+            "implementation": "tiktoken.encoding_for_model",
+            "model_alias": "gpt-4o-mini",
+            "encoding_name": load_encoding().name,
+            "tiktoken_version": importlib.metadata.version("tiktoken"),
+        },
         "code_revision": resolve_code_revision(getattr(args, "code_revision", None)),
         "reader_script_sha256": sha256_file(__file__),
     }
