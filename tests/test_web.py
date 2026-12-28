@@ -145,6 +145,14 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertIn('aria-label="Delete memory: ', script)
         self.assertIn("item.content.slice(0, 80)", script)
 
+    def test_navigation_invalidates_pending_search_responses(self):
+        request = Request(self.base_url + "/app.js")
+        with urlopen(request, timeout=3) as response:
+            script = response.read().decode("utf-8")
+        self.assertIn("function showView(name) {", script)
+        self.assertIn("// Invalidate pending list/search responses when navigation changes views.", script)
+        self.assertIn("++viewRequest;\n  clearTimeout(searchTimer);\n  document.querySelectorAll(\".view\")", script)
+
     def test_navigation_exposes_current_page_and_view_relationship(self):
         request = Request(self.base_url + "/index.html")
         with urlopen(request, timeout=3) as response:
