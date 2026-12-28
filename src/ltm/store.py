@@ -684,6 +684,12 @@ END;
                     raise ValueError(
                         "Database snapshot contains invalid turn data"
                     )
+                try:
+                    _parse_aware_timestamp(turn[1], "stored turn created_at")
+                except ValueError:
+                    raise ValueError(
+                        "Database snapshot contains invalid turn data"
+                    ) from None
             for memory in db.execute("""
                 SELECT content, category, importance, confidence, embedding,
                        created_at, updated_at
@@ -706,6 +712,13 @@ END;
                     raise ValueError(
                         "Database snapshot contains invalid memory data"
                     )
+                try:
+                    _parse_aware_timestamp(memory[5], "stored memory created_at")
+                    _parse_aware_timestamp(memory[6], "stored memory updated_at")
+                except ValueError:
+                    raise ValueError(
+                        "Database snapshot contains invalid memory data"
+                    ) from None
                 if memory[4] is not None:
                     try:
                         _validate_embedding(json.loads(memory[4]))
@@ -720,6 +733,12 @@ END;
                     raise ValueError(
                         "Database snapshot contains invalid memory source data"
                     )
+                try:
+                    _parse_aware_timestamp(source[0], "stored memory source created_at")
+                except ValueError:
+                    raise ValueError(
+                        "Database snapshot contains invalid memory source data"
+                    ) from None
 
             # Structural integrity does not establish that provenance rows
             # reference existing records in the same user partition. Treat
