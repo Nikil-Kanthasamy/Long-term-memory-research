@@ -120,7 +120,8 @@ def _prepare_private_database_path(path):
     try:
         descriptor = os.open(
             database,
-            os.O_CREAT | os.O_EXCL | os.O_WRONLY | nofollow,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY | nofollow
+            | getattr(os, "O_CLOEXEC", 0),
             0o600,
         )
     except FileExistsError:
@@ -128,7 +129,11 @@ def _prepare_private_database_path(path):
             raise OSError(
                 "safe SQLite database opening is unavailable on this POSIX platform"
             )
-        descriptor = os.open(database, os.O_RDONLY | nofollow)
+        descriptor = os.open(
+            database,
+            os.O_RDONLY | nofollow | getattr(os, "O_CLOEXEC", 0)
+            | getattr(os, "O_NONBLOCK", 0),
+        )
         try:
             metadata = os.fstat(descriptor)
             if not stat.S_ISREG(metadata.st_mode):
