@@ -10,7 +10,7 @@ import shutil
 from pathlib import Path
 
 from .content import CONTENT_TYPES, LENGTH_TOKEN_BUDGETS, create_content, editorial_review, revise_content
-from .secure_io import validate_distinct_output_paths, write_private_text
+from .secure_io import open_private_read, read_private_bytes, sha256_private_file, validate_distinct_output_paths, write_private_text
 
 RATING_FIELDS = (
     "relevance", "personalization", "factual_consistency", "style_consistency",
@@ -105,7 +105,7 @@ def _validate_content_cases(cases):
 
 
 def load_content_cases(path):
-    with Path(path).open(encoding="utf-8") as handle:
+    with open_private_read(path, "content evaluation input") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, list) or not payload:
         raise ValueError("Content evaluation dataset must be a non-empty JSON list")
@@ -406,7 +406,7 @@ def _validate_adjudications(path, mapping):
     seen = set()
     rows = 0
     required = {"blind_draft_id", "dimension", "final_score", "adjudicator_id", "decision_date", "rationale"}
-    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
+    with open_private_read(path, "adjudications CSV") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
             raise ValueError("Adjudications CSV is missing required columns")
@@ -464,7 +464,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
         validate_distinct_output_paths(
             inputs, {"report": output_path}, overwrite=overwrite,
         )
-    with Path(manifest_path).open(encoding="utf-8") as handle:
+    with open_private_read(manifest_path, "content evaluation manifest") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
         manifest = [json.loads(line) for line in handle if line.strip()]
     if not manifest:
         raise ValueError("Content evaluation manifest must not be empty")
@@ -492,7 +492,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
                 raise ValueError(
                     "Manifest draft file is missing; draft integrity cannot be verified"
                 )
-            actual_hash = hashlib.sha256(draft_path.read_bytes()).hexdigest()
+            actual_hash = sha256_private_file(draft_path, "content evaluation draft")[0]
             if actual_hash != expected_hash:
                 raise ValueError(
                     "Manifest draft integrity check failed; draft content has changed"
@@ -528,7 +528,7 @@ def validate_content_ratings(ratings_path, manifest_path, output_path=None,
     reviewers = set()
     seen = set()
     row_count = 0
-    with Path(ratings_path).open(encoding="utf-8-sig", newline="") as handle:
+    with open_private_read(ratings_path, "ratings CSV") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         required = {"reviewer_id", "blind_draft_id", *RATING_FIELDS}
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
