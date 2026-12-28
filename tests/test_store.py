@@ -1205,7 +1205,10 @@ class MemoryStoreTests(unittest.TestCase):
                 );
                 CREATE TABLE memories (
                     id INTEGER PRIMARY KEY, user_id TEXT,
-                    content TEXT NOT NULL, source_turn_id INTEGER,
+                    content TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'fact',
+                    importance REAL NOT NULL DEFAULT 0.5,
+                    confidence REAL NOT NULL DEFAULT 0.7,
+                    embedding TEXT, source_turn_id INTEGER,
                     status TEXT NOT NULL, created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
