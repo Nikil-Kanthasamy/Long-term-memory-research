@@ -122,7 +122,7 @@ def load_cases(path):
         with open_private_read(path, "retrieval evaluation cases") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
             payload = [json.loads(line) for line in handle if line.strip()]
     else:
-        with path.open(encoding="utf-8") as handle:
+        with open_private_read(path, "retrieval evaluation cases") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
             payload = json.load(handle)
     if not isinstance(payload, list):
         raise ValueError("Evaluation data must contain a list of cases")
