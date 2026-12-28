@@ -1319,6 +1319,17 @@ class MemoryStoreTests(unittest.TestCase):
             cosine([1e308, 0.0], [0.0, 1e308]), 0.0
         )
 
+    def test_store_rejects_ids_and_limits_outside_sqlite_integer_range(self):
+        too_large = 9_223_372_036_854_775_808
+        with self.assertRaisesRegex(ValueError, "SQLite's maximum integer"):
+            self.store.delete_memory("alice", too_large)
+        with self.assertRaisesRegex(ValueError, "SQLite's maximum integer"):
+            self.store.delete_turn("alice", too_large)
+        with self.assertRaisesRegex(ValueError, "SQLite's maximum integer"):
+            self.store.search("alice", "query", limit=too_large)
+        with self.assertRaisesRegex(ValueError, "SQLite's maximum integer"):
+            self.store.search_turns("alice", "query", limit=too_large)
+
     def test_embedding_rejects_integer_values_outside_float_range(self):
         with self.assertRaisesRegex(ValueError, "embedding"):
             self.store.add_memory(
