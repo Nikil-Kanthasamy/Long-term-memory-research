@@ -1433,6 +1433,7 @@ except RuntimeError:
                 reader.sha256_file(hardlink)
             with self.assertRaisesRegex(ValueError, "singly-linked"):
                 reader.read_private_bytes(hardlink, "prepared dataset")
+            hardlink.unlink()
             self.assertEqual(reader.load_jsonl(target), [{"safe": True}])
 
     def test_reader_control_journal_rejects_symlink_and_hardlink(self):
