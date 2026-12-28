@@ -1134,6 +1134,36 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(backup_path, restored_path)
         self.assertFalse(restored_path.exists())
 
+    def test_restore_rejects_cyclic_supersession_lineage_in_backup(self):
+        source_path = Path(self.tmp.name) / "cycle-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "cycle-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "cycle-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        first = source.add_memory("alice", "First version")
+        second = source.add_memory(
+            "alice", "Second version", supersedes_id=first
+        )
+        source.backup(backup_path)
+
+        # Simulate an untrusted database writer bypassing application triggers.
+        with sqlite3.connect(backup_path) as db:
+            trigger_names = [
+                row[0] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='trigger'"
+                )
+            ]
+            for name in trigger_names:
+                db.execute(
+                    'DROP TRIGGER "' + name.replace('"', '""') + '"'
+                )
+            db.execute(
+                "UPDATE memories SET supersedes_id=? WHERE id=?",
+                (second, first),
+            )
+        with self.assertRaisesRegex(ValueError, "cyclic supersession lineage"):
+            MemoryStore.restore_from_backup(backup_path, restored_path)
+        self.assertFalse(restored_path.exists())
+
     def test_backup_and_restore_preserve_consistent_database_snapshot(self):
         turn_id = self.store.add_turn("alice", "I use SQLite")
         memory_id = self.store.add_memory(
