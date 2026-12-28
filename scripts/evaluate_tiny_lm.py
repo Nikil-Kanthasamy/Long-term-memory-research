@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.tiny_lm import TinyLanguageModel, tokenizer_from_checkpoint, load_checkpoint
+from src.ltm.secure_io import read_private_bytes
 from src.ltm.tiny_lm_eval_utils import (
     byte_cross_entropy_metric, bytes_fingerprint, iter_next_token_windows,
 )
@@ -33,10 +34,10 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("--device cuda requested but CUDA is unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint_bytes = read_private_bytes(args.checkpoint, "model checkpoint")
     checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
-    raw = Path(args.input).read_bytes()
+    raw = read_private_bytes(args.input, "evaluation corpus")
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     tokens = torch.tensor(tokenizer.encode(raw.decode("utf-8", errors="replace")), dtype=torch.long)
     block = model.config.block_size
