@@ -1280,8 +1280,8 @@ class MemoryStoreTests(unittest.TestCase):
                 backup_path = Path(self.tmp.name) / f"row-data-backup-{suffix}.sqlite3"
                 restored_path = Path(self.tmp.name) / f"row-data-restored-{suffix}.sqlite3"
                 source = MemoryStore(str(source_path))
-                source.add_turn("alice", "Valid source turn")
-                source.add_memory("alice", "Valid memory")
+                turn_id = source.add_turn("alice", "Valid source turn")
+                source.add_memory("alice", "Valid memory", source_turn_id=turn_id)
                 source.backup(backup_path)
                 with sqlite3.connect(backup_path) as db:
                     trigger_names = [
