@@ -10,6 +10,18 @@ from pathlib import Path
 from src.ltm.store import MemoryStore, cosine
 
 class MemoryStoreTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "POSIX database permissions are platform-specific")
+    def test_existing_database_fails_closed_without_no_follow_support(self):
+        from unittest.mock import patch
+        target = Path(self.tmp.name) / "existing-target.sqlite3"
+        target.write_bytes(b"not a database")
+        link = Path(self.tmp.name) / "existing-link.sqlite3"
+        link.symlink_to(target)
+        with patch("src.ltm.store.os.O_NOFOLLOW", 0, create=True):
+            with self.assertRaisesRegex(OSError, "safe SQLite database opening"):
+                MemoryStore(str(link))
+        self.assertEqual(target.read_bytes(), b"not a database")
+
     def test_in_memory_database_is_rejected_instead_of_silently_losing_state(self):
         with self.assertRaisesRegex(ValueError, "file-backed database"):
             MemoryStore(":memory:")
