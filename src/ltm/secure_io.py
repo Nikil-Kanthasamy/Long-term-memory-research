@@ -58,6 +58,28 @@ def validate_distinct_output_paths(inputs, outputs, overwrite=False):
             )
 
 
+def read_private_bytes(path, label="input"):
+    """Read an owner-owned regular file through a no-follow descriptor."""
+    source = Path(path)
+    if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
+        raise OSError("safe input reads require POSIX O_NOFOLLOW support")
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
+    descriptor = os.open(source, flags)
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError(f"{label} must be a regular, singly-linked file: {source}")
+        if os.name == "posix" and metadata.st_uid != os.geteuid():
+            raise PermissionError(f"{label} is not owned by the current user: {source}")
+        with os.fdopen(descriptor, "rb") as handle:
+            descriptor = None
+            return handle.read()
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
 def write_private_text(path, text, overwrite=True):
     """Atomically write UTF-8 text; use overwrite=False for race-safe no-clobber."""
     _validate_overwrite(overwrite)
