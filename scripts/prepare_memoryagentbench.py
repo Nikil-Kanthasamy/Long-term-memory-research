@@ -16,7 +16,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import (
-    validate_distinct_output_paths, write_private_text, write_private_text_chunks,
+    read_private_bytes, sha256_private_file, validate_distinct_output_paths,
+    write_private_text, write_private_text_chunks,
 )
 
 PRIMARY_PREFIXES = ("eventqa_", "factconsolidation_")
@@ -25,18 +26,14 @@ QUESTION_METADATA_FIELDS = (
     "question_types", "previous_events",
 )
 def sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_private_file(path, "prepared dataset input")[0]
 
 
 def load_export_manifest(path, source_path, split, source_digest=None, manifest_payload=None):
     manifest_path = Path(path)
     try:
         payload = (
-            manifest_path.read_bytes()
+            read_private_bytes(manifest_path, "export manifest")
             if manifest_payload is None else manifest_payload
         )
         manifest = json.loads(payload.decode("utf-8"))
