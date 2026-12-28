@@ -522,7 +522,7 @@ def validate_reader_manifest(
     prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
     try:
         raw_prepared_manifest = (
-            prepared_read_private_bytes(manifest_path, "reader manifest")
+            read_private_bytes(prepared_manifest_path, "prepared manifest")
             if prepared_manifest_payload is None else prepared_manifest_payload
         )
         prepared_manifest = json.loads(raw_prepared_manifest.decode("utf-8"))
