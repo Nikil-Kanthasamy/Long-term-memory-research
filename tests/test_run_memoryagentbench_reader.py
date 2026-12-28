@@ -1323,6 +1323,22 @@ except RuntimeError:
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
             self.assertTrue(path.exists())
 
+    def test_run_lock_collection_rejects_symlinked_lock_path(self):
+        if os.name != "posix":
+            self.skipTest("POSIX O_NOFOLLOW behavior")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "predictions.jsonl"
+            lock_path = Path(str(output) + ".run.lock")
+            target = root / "unrelated-file"
+            target.write_text("preserve this file", encoding="utf-8")
+            lock_path.symlink_to(target)
+            with self.assertRaises(OSError):
+                with reader.exclusive_run_locks([output]):
+                    self.fail("symlinked run lock must not be followed")
+            self.assertEqual(target.read_text(encoding="utf-8"), "preserve this file")
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o644)
+
     def test_run_lock_closes_descriptor_when_unlock_fails(self):
         if os.name != "posix":
             self.skipTest("POSIX flock cleanup test")
