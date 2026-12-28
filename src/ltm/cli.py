@@ -22,6 +22,8 @@ def _positive_int(value):
         raise argparse.ArgumentTypeError("must be a positive integer") from None
     if parsed < 1:
         raise argparse.ArgumentTypeError("must be a positive integer")
+    if parsed > 9_223_372_036_854_775_807:
+        raise argparse.ArgumentTypeError("must not exceed SQLite's maximum integer")
     return parsed
 
 
