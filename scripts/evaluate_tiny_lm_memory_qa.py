@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json
 from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
 from src.ltm.store import MemoryStore
 from src.ltm.tiny_lm import TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
@@ -182,7 +182,7 @@ def load_cases_text(text):
 
 
 def load_cases(path):
-    return load_cases_text(Path(path).read_text(encoding="utf-8"))
+    return load_cases_text(read_private_bytes(path, "memory QA cases").decode("utf-8"))
 
 
 def build_condition_prompts(question, retrieved, block_size, tokenizer=None, distractor_memories=None):
@@ -296,9 +296,9 @@ def main():
         parser.error("max-new-tokens must be positive")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint_bytes = read_private_bytes(args.checkpoint, "model checkpoint")
     checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
-    cases_bytes = Path(args.cases).read_bytes()
+    cases_bytes = read_private_bytes(args.cases, "memory QA cases")
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
     temporary = tempfile.TemporaryDirectory() if not args.database else None
