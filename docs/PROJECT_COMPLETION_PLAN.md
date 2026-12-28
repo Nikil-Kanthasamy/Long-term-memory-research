@@ -997,3 +997,15 @@ plan remain historical snapshots; in particular, the 19 December statement
 that the remediation branch lacked a root `SECURITY.md` predates the file's
 addition on this separate feature branch and should not be read as a statement
 about the current feature-branch tree.
+
+
+### Exact-head CI verification — 29 December 2026
+
+The documentation checkpoint commit `1eb1b0ddecdd67eeab037a4ac37b895fc96090c7`
+passed exact-head push CI in workflow run
+[52404341401](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/52404341401).
+The Python 3.11, 3.12, and 3.13 jobs all completed successfully, including
+distributable-wheel build/install and unit-test steps. No pull-request event
+run was returned for this feature-branch commit. This confirms the standard
+push workflow only; it does not constitute independent review or close the
+research, legal, security, governance, or production-readiness gates.
