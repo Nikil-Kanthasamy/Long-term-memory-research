@@ -31,8 +31,9 @@ Optional settings:
 - LTM_WEB_HOST: numeric loopback address only; defaults to 127.0.0.1.
 - LTM_WEB_PORT: port from 1024 through 65535; defaults to 8765.
 - LTM_WEB_ENABLE_GEMINI=1: permits the optional AI answer endpoint. The UI
-  still requires a per-request checkbox confirmation. A configured
-  GEMINI_API_KEY is also required for provider-backed answers.
+  still requires a fresh per-request checkbox confirmation; the checkbox resets
+  after each submission. A configured GEMINI_API_KEY is also required for
+  provider-backed answers.
 
 The server refuses non-loopback bind addresses. The selected user partition is
 read only from LTM_WEB_USER_ID in the server process; clients cannot override
