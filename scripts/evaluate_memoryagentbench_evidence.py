@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import open_private_read, read_private_bytes, sha256_private_file, validate_distinct_output_paths, write_private_json
 from src.ltm.memoryagentbench_artifacts import count_prepared_contexts_and_questions
 
 IDENTITY_FIELDS = ("split", "source", "context_index", "qa_pair_id")
@@ -31,7 +31,7 @@ def verify_prepared_manifest(prepared_path, prepared_digest=None, manifest_paylo
     manifest_path = Path(str(path) + ".manifest.json")
     try:
         raw_manifest = (
-            manifest_path.read_bytes()
+            read_private_bytes(manifest_path, "prepared manifest")
             if manifest_payload is None else manifest_payload
         )
         manifest = json.loads(raw_manifest.decode("utf-8"))
@@ -46,14 +46,10 @@ def verify_prepared_manifest(prepared_path, prepared_digest=None, manifest_paylo
     ):
         raise ValueError("prepared dataset manifest has an unsupported schema or artifact type")
     if prepared_digest is None:
-        digest = hashlib.sha256()
         try:
-            with path.open("rb") as stream:
-                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                    digest.update(chunk)
+            prepared_digest = sha256_private_file(path, "prepared dataset")[0]
         except OSError as exc:
             raise ValueError(f"cannot read prepared dataset: {path}") from exc
-        prepared_digest = digest.hexdigest()
     if manifest.get("prepared_jsonl_sha256") != prepared_digest:
         raise ValueError("prepared dataset manifest hash does not match prepared JSONL")
     for field in ("dataset_id", "dataset_revision", "split"):
@@ -416,7 +412,7 @@ def read_jsonl_with_sha256(path):
     """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with open_private_read(path, "prepared dataset") as handle:
         for line_no, raw_line in enumerate(handle, 1):
             digest.update(raw_line)
             try:
