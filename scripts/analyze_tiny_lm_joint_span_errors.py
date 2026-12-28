@@ -17,12 +17,12 @@ def load_jsonl(path):
     with open_private_read(path, "TinyLM error JSONL") as handle:
         for line_number, raw_line in enumerate(handle, 1):
             line = raw_line.decode("utf-8")
-        if not line.strip():
-            continue
-        row = json.loads(line)
-        if not isinstance(row, dict):
-            raise ValueError(f"line {line_number}: expected an object")
-        rows.append(row)
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise ValueError(f"line {line_number}: expected an object")
+            rows.append(row)
     return rows
 
 
