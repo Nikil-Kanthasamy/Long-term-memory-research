@@ -251,7 +251,7 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             target = root / "target.jsonl"
-            target.write_text('{"ok":true}\\n', encoding="utf-8")
+            target.write_text('{"ok":true}\n', encoding="utf-8")
             link = root / "link.jsonl"
             link.symlink_to(target)
             with self.assertRaises(OSError):
