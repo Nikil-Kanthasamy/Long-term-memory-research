@@ -16,7 +16,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import (
-    read_private_bytes, sha256_private_file, validate_distinct_output_paths,
+    open_private_read, read_private_bytes, sha256_private_file,
+    validate_distinct_output_paths,
     write_private_text, write_private_text_chunks,
 )
 
@@ -340,7 +341,7 @@ def read_jsonl_with_sha256(path):
     """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with open_private_read(path, "exported dataset") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             digest.update(raw_line)
             try:
@@ -387,7 +388,9 @@ def main():
         parser.error(str(exc))
     source_rows, source_digest = read_jsonl_with_sha256(source_path)
     try:
-        export_manifest_payload = export_manifest_path.read_bytes()
+        export_manifest_payload = read_private_bytes(
+            export_manifest_path, "export manifest"
+        )
     except OSError as exc:
         raise ValueError(
             f"export manifest is unreadable: {export_manifest_path}"
