@@ -88,6 +88,14 @@ typical locations, sensitivity, and operator deletion boundaries.
 
 - No encryption at rest, field-level encryption, key rotation, or encrypted
   backup format is implemented.
+- Restore accepts only owner-owned, singly-linked regular source files opened
+  without following symlinks. It stages bytes from one opened descriptor and
+  validates that staged snapshot, preventing a pathname swap between validation
+  and copying. WAL-mode source files are rejected because a raw main-file copy
+  cannot safely include a changing WAL sidecar; create a self-contained backup
+  with the application's backup command first. This narrows the restore input
+  contract but does not defend against a compromised owning account or hostile
+  SQLite parser vulnerabilities.
 - The read-only local artifact inventory scans only explicitly supplied paths and
   filesystem metadata. It does not inspect file contents, search cloud storage,
   identify provider-retained data, or prove that an artifact is safe to delete.
