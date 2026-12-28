@@ -732,6 +732,85 @@ END;
                 raise ValueError(
                     "Database snapshot contains cyclic supersession lineage"
                 )
+            invalid_status = db.execute("""
+                SELECT 1 FROM memories
+                WHERE status IS NULL OR status NOT IN ('active', 'superseded')
+                LIMIT 1
+            """).fetchone()
+            if invalid_status is not None:
+                raise ValueError("Database snapshot contains an invalid memory status")
+            invalid_lineage_status = db.execute("""
+                SELECT 1
+                FROM memories AS m
+                WHERE
+                    (m.status='superseded' AND NOT EXISTS (
+                        SELECT 1 FROM memories AS successor
+                        WHERE successor.supersedes_id=m.id
+                    ))
+                    OR
+                    (m.status='active' AND EXISTS (
+                        SELECT 1 FROM memories AS successor
+                        WHERE successor.supersedes_id=m.id
+                    ))
+                    OR
+                    (SELECT COUNT(*) FROM memories AS successor
+                     WHERE successor.supersedes_id=m.id) > 1
+                LIMIT 1
+            """).fetchone()
+            if invalid_lineage_status is not None:
+                raise ValueError(
+                    "Database snapshot contains inconsistent supersession status"
+                )
+
+            # Parse timestamps in Python rather than relying on SQLite's
+            # julianday(), which accepts some non-canonical input and has
+            # insufficient precision for exact interval comparisons.
+            for memory in db.execute("""
+                SELECT id, valid_from, valid_until, supersedes_id
+                FROM memories
+            """):
+                start = end = None
+                try:
+                    if memory["valid_from"] is not None:
+                        start = _parse_aware_timestamp(
+                            memory["valid_from"], "stored valid_from"
+                        )
+                    if memory["valid_until"] is not None:
+                        end = _parse_aware_timestamp(
+                            memory["valid_until"], "stored valid_until"
+                        )
+                except ValueError:
+                    raise ValueError(
+                        "Database snapshot contains invalid temporal metadata"
+                    ) from None
+                if (
+                    (end is not None and start is None)
+                    or (end is not None and end <= start)
+                    or (memory["supersedes_id"] is not None and start is None)
+                ):
+                    raise ValueError(
+                        "Database snapshot contains invalid temporal metadata"
+                    )
+                if memory["supersedes_id"] is not None:
+                    predecessor = db.execute("""
+                        SELECT valid_from FROM memories WHERE id=?
+                    """, (memory["supersedes_id"],)).fetchone()
+                    if predecessor is None or predecessor["valid_from"] is None:
+                        raise ValueError(
+                            "Database snapshot contains invalid temporal metadata"
+                        )
+                    try:
+                        predecessor_start = _parse_aware_timestamp(
+                            predecessor["valid_from"], "stored predecessor valid_from"
+                        )
+                    except ValueError:
+                        raise ValueError(
+                            "Database snapshot contains invalid temporal metadata"
+                        ) from None
+                    if start <= predecessor_start:
+                        raise ValueError(
+                            "Database snapshot contains invalid temporal metadata"
+                        )
 
     @staticmethod
     def _temporary_database_path(destination):
