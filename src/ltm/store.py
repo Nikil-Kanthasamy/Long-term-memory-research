@@ -219,7 +219,12 @@ class MemoryStore:
             db.execute("COMMIT")
             # Triggers enforce same-user provenance and supersession links even
             # for direct SQL writers that bypass MemoryStore's API checks.
-            db.executescript("""
+            insert_valid_from_us = _sqlite_timestamp_microseconds("NEW.valid_from")
+            insert_valid_until_us = _sqlite_timestamp_microseconds("NEW.valid_until")
+            predecessor_valid_from_us = _sqlite_timestamp_microseconds(
+                "previous.valid_from"
+            )
+            db.executescript(f"""
             CREATE TRIGGER IF NOT EXISTS memories_validate_temporal_insert
             BEFORE INSERT ON memories
             -- temporal_insert_trigger_version_5
@@ -230,8 +235,7 @@ class MemoryStore:
                 OR (NEW.supersedes_id IS NOT NULL AND NEW.valid_from IS NULL)
                 OR (NEW.valid_from IS NOT NULL AND NEW.valid_until IS NOT NULL
                     AND (
-                        julianday(NEW.valid_from) > julianday(NEW.valid_until)
-                        OR NEW.valid_from = NEW.valid_until
+                        {insert_valid_from_us} >= {insert_valid_until_us}
                     ))
                 OR (NEW.supersedes_id IS NOT NULL AND EXISTS (
                     SELECT 1 FROM memories AS previous
@@ -240,8 +244,7 @@ class MemoryStore:
                       AND previous.valid_from IS NOT NULL
                       AND NEW.valid_from IS NOT NULL
                       AND (
-                          julianday(NEW.valid_from) < julianday(previous.valid_from)
-                          OR NEW.valid_from = previous.valid_from
+                          {insert_valid_from_us} <= {predecessor_valid_from_us}
                       )
                 ))
             BEGIN
