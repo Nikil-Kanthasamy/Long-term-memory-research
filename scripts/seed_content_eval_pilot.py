@@ -5,7 +5,7 @@ from pathlib import Path
 
 from src.ltm.config import db_path
 from src.ltm.store import MemoryStore
-from src.ltm.secure_io import validate_distinct_output_paths
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths
 
 
 def main():
@@ -19,8 +19,9 @@ def main():
     args = parser.parse_args()
     if not isinstance(args.user, str) or not args.user.strip():
         parser.error("--user must be a non-empty string")
-    with Path(args.memories).open(encoding="utf-8") as handle:
-        records = json.load(handle)
+    records = json.loads(
+        read_private_bytes(args.memories, "synthetic memory seed").decode("utf-8")
+    )
     if not isinstance(records, list) or not records:
         raise ValueError("Memory seed file must contain a non-empty JSON list")
 
