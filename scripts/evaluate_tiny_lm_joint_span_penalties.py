@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json
 from src.ltm.tiny_lm_eval_utils import bytes_fingerprint
 
 from scripts.train_tiny_lm_joint_span import JointSpanHead, evaluate
@@ -42,9 +42,9 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
 
-    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint_bytes = read_private_bytes(args.checkpoint, "joint-span checkpoint")
     checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=args.device)
-    cases_bytes = Path(args.dev_cases).read_bytes()
+    cases_bytes = read_private_bytes(args.dev_cases, "development cases")
     try:
         byte_tokenizer_from_checkpoint(checkpoint)
     except ValueError as error:
