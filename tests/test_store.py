@@ -1172,7 +1172,7 @@ class MemoryStoreTests(unittest.TestCase):
         predecessor = source.add_memory("alice", "Legacy predecessor")
         successor = source.add_memory(
             "alice", "Dated successor", supersedes_id=predecessor,
-            valid_from="2024-01-01T00:00:00+00:00",
+            valid_from="2030-01-01T00:00:00+00:00",
         )
         source.backup(backup_path)
         with sqlite3.connect(backup_path) as db:
