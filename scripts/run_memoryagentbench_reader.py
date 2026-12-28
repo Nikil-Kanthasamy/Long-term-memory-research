@@ -273,7 +273,7 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     pending_path = state_dir / "pending.json"
     if state_path.exists():
         try:
-            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state = json.loads(read_private_control_text(state_path, "extraction progress"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
     else:
@@ -303,7 +303,7 @@ def replay_chunks_with_durable_extraction(store, user_id, chunks, state_dir,
     pending_completed_index = None
     if pending_path.exists():
         try:
-            pending = json.loads(pending_path.read_text(encoding="utf-8"))
+            pending = json.loads(read_private_control_text(pending_path, "extraction pending journal"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
         index = validate_extraction_pending_index(pending, len(chunks), pending_path)
@@ -880,6 +880,27 @@ def exclusive_run_locks(paths):
         yield tuple(sorted(lock_paths, key=lambda item: str(item)))
 
 
+def read_private_control_text(path, label):
+    """Read a private journal through a no-follow descriptor, never a path lookup."""
+    path = Path(path)
+    if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
+        raise OSError("safe control-file reads require POSIX O_NOFOLLOW support")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(str(path), flags)
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f"{label} must be a regular, singly-linked file: {path}")
+        if os.name == "posix" and info.st_uid != os.geteuid():
+            raise PermissionError(f"{label} is not owned by the current user: {path}")
+        with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+            descriptor = None
+            return handle.read()
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
 def atomic_write_text(path, content):
     """Durably replace a small control file without exposing a partial write."""
     path = Path(path)
@@ -973,7 +994,7 @@ def resolve_pending_request(path, completed_keys):
     if not path.exists():
         return
     try:
-        pending = json.loads(path.read_text(encoding="utf-8"))
+        pending = json.loads(read_private_control_text(path, "uncertain-request journal"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(
             f"uncertain-request journal is unreadable at {path}; inspect it before continuing"
@@ -1563,7 +1584,7 @@ def validate_resume_manifest(path, configuration, prediction_path=None, rows=Non
     if not path.exists():
         return
     try:
-        previous = json.loads(path.read_text(encoding="utf-8"))
+        previous = json.loads(read_private_control_text(path, "experiment manifest"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"existing experiment manifest is unreadable: {exc}") from exc
     if not isinstance(previous, dict):
@@ -1629,7 +1650,7 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
     path = Path(path)
     if require_matching_configuration and path.exists():
         try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
+            previous = json.loads(read_private_control_text(path, "resume settings lock"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"existing experiment manifest is unreadable: {path}") from exc
         if (not isinstance(previous, dict)
