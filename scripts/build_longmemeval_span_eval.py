@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json, write_private_text
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json, write_private_text
 
 
 def _parse_dataset_datetime(value, field_name, row_number):
@@ -232,7 +232,7 @@ def main():
         parser.error(str(exc))
     if args.block_size < 8:
         parser.error("block-size must be at least 8")
-    dataset = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    dataset = json.loads(read_private_bytes(args.input, "LongMemEval input").decode("utf-8"))
     if not isinstance(dataset, list):
         parser.error("input dataset must be a JSON array")
     rows, summary = build_cases(dataset, args.block_size)
