@@ -314,6 +314,16 @@ class WebHandlerIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(status, 403)
 
+    def test_external_provider_consent_is_reset_after_each_submission(self):
+        request = Request(self.base_url + "/app.js")
+        with urlopen(request, timeout=3) as response:
+            script = response.read().decode("utf-8")
+        consent_check = script.index('if (!$("#provider-consent").checked)')
+        consent_reset = script.index('$("#provider-consent").checked = false;', consent_check)
+        provider_request = script.index('allow_external_provider: true', consent_reset)
+        self.assertLess(consent_check, consent_reset)
+        self.assertLess(consent_reset, provider_request)
+
     def test_delete_rejects_ids_outside_sqlite_integer_range(self):
         status, body = self.request(
             "/api/memories/9223372036854775808", method="DELETE",
