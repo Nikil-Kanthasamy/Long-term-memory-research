@@ -8,16 +8,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from src.ltm.secure_io import read_private_bytes
+from src.ltm.secure_io import read_private_bytes, sha256_private_file
 
 
 def _input_fingerprint(path):
     source = Path(path).expanduser()
-    payload = read_private_bytes(source, "sweep input")
-    return {
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "size_bytes": len(payload),
-    }
+    digest, size_bytes = sha256_private_file(source, "sweep input")
+    return {"sha256": digest, "size_bytes": size_bytes}
 
 
 def _fingerprint_inputs(paths):
