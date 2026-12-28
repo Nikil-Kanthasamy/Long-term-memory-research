@@ -1067,6 +1067,37 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(backup, restored)
             sync_directory.assert_called_once_with(restored.parent)
 
+    def test_restore_discards_untrusted_backup_triggers_before_migration(self):
+        source_path = Path(self.tmp.name) / "trigger-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "trigger-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "trigger-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        turn_id = source.add_turn("alice", "Preserve this turn")
+        with source.connect() as db:
+            db.execute("""
+                CREATE TRIGGER attacker_supplied_trigger
+                AFTER INSERT ON memories
+                BEGIN
+                    DELETE FROM turns;
+                END
+            """)
+        source.backup(backup_path)
+
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        restored = MemoryStore(str(restored_path))
+        restored.add_memory("alice", "A new restored memory")
+        self.assertEqual(
+            [row["text"] for row in restored.search_turns("alice", "Preserve")],
+            ["Preserve this turn"],
+        )
+        with restored.connect() as db:
+            trigger = db.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger' "
+                "AND name='attacker_supplied_trigger'"
+            ).fetchone()
+        self.assertIsNone(trigger)
+        self.assertGreater(turn_id, 0)
+
     def test_backup_and_restore_preserve_consistent_database_snapshot(self):
         turn_id = self.store.add_turn("alice", "I use SQLite")
         memory_id = self.store.add_memory(
