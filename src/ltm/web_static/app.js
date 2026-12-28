@@ -55,6 +55,9 @@ async function loadMemories() {
 }
 
 function showView(name) {
+  // Invalidate pending list/search responses when navigation changes views.
+  ++viewRequest;
+  clearTimeout(searchTimer);
   document.querySelectorAll(".view").forEach((view) => view.classList.toggle("active", view.id === "view-" + name));
   document.querySelectorAll(".nav-item").forEach((button) => {
     const isCurrent = button.dataset.view === name;
