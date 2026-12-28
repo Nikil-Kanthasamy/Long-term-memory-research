@@ -813,9 +813,9 @@ def exclusive_run_lock(path):
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_CREAT | os.O_RDWR
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
+    if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
+        raise OSError("safe run locking requires POSIX O_NOFOLLOW support")
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(str(path), flags, 0o600)
     lock_kind = None
     try:
@@ -868,10 +868,12 @@ def exclusive_run_lock(path):
 @contextmanager
 def exclusive_run_locks(paths):
     """Acquire all artifact locks in stable order to prevent shared-path races."""
-    lock_paths = {
-        Path(str(Path(path)) + ".run.lock").resolve()
-        for path in paths
-    }
+    lock_paths = set()
+    for output_path in paths:
+        candidate = Path(str(Path(output_path)) + ".run.lock")
+        # Canonicalize parent directories but preserve the final component so
+        # exclusive_run_lock can reject a symlink with O_NOFOLLOW.
+        lock_paths.add(candidate.parent.resolve() / candidate.name)
     with ExitStack() as stack:
         for lock_path in sorted(lock_paths, key=lambda item: str(item)):
             stack.enter_context(exclusive_run_lock(lock_path))
