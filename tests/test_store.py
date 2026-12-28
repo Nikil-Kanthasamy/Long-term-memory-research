@@ -451,7 +451,7 @@ class MemoryStoreTests(unittest.TestCase):
                 "SELECT sql FROM sqlite_master WHERE type='trigger' "
                 "AND name='memories_validate_temporal_insert'"
             ).fetchone()["sql"]
-        self.assertIn("temporal_insert_trigger_version_5", trigger_sql)
+        self.assertIn("temporal_insert_trigger_version_6", trigger_sql)
         self.assertNotIn("stale insert trigger definition", trigger_sql)
 
     def test_store_recreates_temporal_update_trigger_on_existing_database(self):
@@ -471,7 +471,7 @@ class MemoryStoreTests(unittest.TestCase):
                 "AND name='memories_validate_temporal_update'"
             ).fetchone()["sql"]
         self.assertIn("successor", trigger_sql)
-        self.assertIn("temporal_trigger_version_5", trigger_sql)
+        self.assertIn("temporal_trigger_version_6", trigger_sql)
         self.assertNotIn("stale trigger definition", trigger_sql)
 
     def test_store_rejects_coerced_memory_and_turn_identifiers(self):
