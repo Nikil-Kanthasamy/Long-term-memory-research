@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json
 from src.ltm.memoryagentbench_artifacts import count_prepared_contexts_and_questions
 from evaluate_memoryagentbench_evidence import (
     read_jsonl_with_sha256, verify_prepared_manifest,
@@ -275,7 +275,7 @@ def main():
     manifest_path = Path(str(args.prepared) + ".manifest.json")
     try:
         rows, prepared_digest = read_jsonl_with_sha256(args.prepared)
-        manifest_payload = manifest_path.read_bytes()
+        manifest_payload = read_private_bytes(manifest_path, "prepared manifest")
         prepared_manifest = verify_prepared_manifest(
             args.prepared, prepared_digest=prepared_digest,
             manifest_payload=manifest_payload,
