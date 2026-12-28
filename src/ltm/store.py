@@ -23,6 +23,8 @@ def _validate_positive_id(value, field):
     """Accept only positive integer identifiers; never coerce bools, floats, or strings."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{field} must be a positive integer")
+    if value > 9_223_372_036_854_775_807:
+        raise ValueError(f"{field} must not exceed SQLite's maximum integer")
     return value
 
 
@@ -1305,6 +1307,8 @@ def _validate_limit(limit):
     """Reject invalid result limits instead of applying surprising Python slicing."""
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError("limit must be a positive integer")
+    if limit > 9_223_372_036_854_775_807:
+        raise ValueError("limit must not exceed SQLite's maximum integer")
 
 
 def _terms(text):
