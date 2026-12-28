@@ -911,9 +911,30 @@ def atomic_write_text(path, content):
 
 
 def atomic_append_jsonl(path, row):
-    """Atomically replace a checkpoint with its previous rows plus one complete row."""
+    """Atomically append a complete row after safely reading a private checkpoint."""
     path = Path(path)
-    previous = path.read_bytes() if path.exists() else b""
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
+            raise OSError("safe checkpoint reads require POSIX O_NOFOLLOW support")
+        source_fd = os.open(path, flags)
+    except FileNotFoundError:
+        previous = b""
+    else:
+        try:
+            metadata = os.fstat(source_fd)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError(f"prediction checkpoint must be a regular file: {path}")
+            if metadata.st_nlink != 1:
+                raise ValueError(f"refusing to replace a multiply-linked prediction checkpoint: {path}")
+            if os.name == "posix" and metadata.st_uid != os.geteuid():
+                raise PermissionError(f"prediction checkpoint is not owned by the current user: {path}")
+            with os.fdopen(source_fd, "rb") as handle:
+                source_fd = None
+                previous = handle.read()
+        finally:
+            if source_fd is not None:
+                os.close(source_fd)
     if previous and not previous.endswith(b"\n"):
         raise ValueError(
             f"{path}: checkpoint does not end with a newline; refusing to append"
