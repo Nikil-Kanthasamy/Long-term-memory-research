@@ -1164,6 +1164,30 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(backup_path, restored_path)
         self.assertFalse(restored_path.exists())
 
+    def test_restore_rejects_invalid_status_and_temporal_metadata(self):
+        for tamper_sql, expected in (
+            ("UPDATE memories SET status='unknown' WHERE id=1", "invalid memory status"),
+            ("UPDATE memories SET valid_from='not-a-date' WHERE id=1", "invalid temporal metadata"),
+        ):
+            with self.subTest(tamper_sql=tamper_sql):
+                source_path = Path(self.tmp.name) / "semantic-source.sqlite3"
+                backup_path = Path(self.tmp.name) / "semantic-backup.sqlite3"
+                restored_path = Path(self.tmp.name) / "semantic-restored.sqlite3"
+                source = MemoryStore(str(source_path))
+                source.add_memory(
+                    "alice", "Dated fact",
+                    valid_from="2020-01-01T00:00:00+00:00",
+                )
+                source.backup(backup_path)
+                with sqlite3.connect(backup_path) as db:
+                    db.execute(tamper_sql)
+                with self.assertRaisesRegex(ValueError, expected):
+                    MemoryStore.restore_from_backup(backup_path, restored_path)
+                self.assertFalse(restored_path.exists())
+                for path in (source_path, backup_path):
+                    if path.exists():
+                        path.unlink()
+
     def test_backup_and_restore_preserve_consistent_database_snapshot(self):
         turn_id = self.store.add_turn("alice", "I use SQLite")
         memory_id = self.store.add_memory(
