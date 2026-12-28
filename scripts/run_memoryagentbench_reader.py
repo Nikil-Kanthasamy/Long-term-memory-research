@@ -664,7 +664,7 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                 pending_path = context_dir / "pending.json"
                 if state_path.exists():
                     try:
-                        state = json.loads(state_path.read_text(encoding="utf-8"))
+                        state = json.loads(read_private_control_text(state_path, "extraction progress"))
                     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                         raise ValueError(f"extraction progress is unreadable: {state_path}") from exc
                     expected_hash = hashlib.sha256(
@@ -688,7 +688,7 @@ def estimate_run(prepared, conditions=("oracle", "bm25"), top_k=5,
                         raise ValueError(f"extraction progress has invalid events: {state_path}")
                 if pending_path.exists():
                     try:
-                        pending = json.loads(pending_path.read_text(encoding="utf-8"))
+                        pending = json.loads(read_private_control_text(pending_path, "extraction pending journal"))
                     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                         raise ValueError(f"extraction pending journal is unreadable: {pending_path}") from exc
                     pending_index = validate_extraction_pending_index(
@@ -1168,7 +1168,7 @@ def build_extraction_checkpoint_summary(prepared, extraction_root, max_contexts)
                 f"extraction context {key} has an unresolved pending journal: {pending_path}"
             )
         try:
-            state = json.loads(progress_path.read_text(encoding="utf-8"))
+            state = json.loads(read_private_control_text(progress_path, "extraction progress"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"extraction progress is unreadable: {progress_path}") from exc
         if (
@@ -1765,7 +1765,7 @@ def validate_or_write_resume_lock(path, configuration, resume, destination, mani
     manifest_path = Path(manifest_path)
     if path.exists():
         try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
+            previous = json.loads(read_private_control_text(path, "resume settings lock"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"resume settings lock is unreadable: {path}") from exc
         if (
