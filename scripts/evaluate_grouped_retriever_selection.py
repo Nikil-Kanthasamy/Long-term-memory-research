@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json
 
 METRICS = ("recall_at_5", "hit_at_5", "mrr", "recall_at_10", "hit_at_10")
 
@@ -72,7 +72,7 @@ def _validated_arm(rows, label):
 
 def load_rows(path):
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(read_private_bytes(path, "grouped-selection artifact").decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read grouped-selection artifact: {path}") from exc
     if not isinstance(data, dict):
