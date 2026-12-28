@@ -1194,6 +1194,31 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(by_id[predecessor]["status"], "superseded")
         self.assertEqual(by_id[predecessor]["valid_until"], by_id[successor]["valid_from"])
 
+    def test_restore_rejects_null_user_partition_in_legacy_schema(self):
+        backup_path = Path(self.tmp.name) / "null-partition-legacy.sqlite3"
+        restored_path = Path(self.tmp.name) / "null-partition-restored.sqlite3"
+        with sqlite3.connect(backup_path) as db:
+            db.executescript("""
+                CREATE TABLE turns (
+                    id INTEGER PRIMARY KEY, user_id TEXT,
+                    text TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE memories (
+                    id INTEGER PRIMARY KEY, user_id TEXT,
+                    content TEXT NOT NULL, source_turn_id INTEGER,
+                    status TEXT NOT NULL, created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO memories
+                    (id, user_id, content, status, created_at, updated_at)
+                VALUES (1, NULL, 'Unpartitioned memory', 'active',
+                        '2020-01-01T00:00:00+00:00',
+                        '2020-01-01T00:00:00+00:00');
+            """)
+        with self.assertRaisesRegex(ValueError, "invalid user partition key"):
+            MemoryStore.restore_from_backup(backup_path, restored_path)
+        self.assertFalse(restored_path.exists())
+
     def test_restore_rejects_invalid_status_and_temporal_metadata(self):
         cases = (
             ("status", "UPDATE memories SET status='unknown' WHERE id=1", "invalid memory status"),
