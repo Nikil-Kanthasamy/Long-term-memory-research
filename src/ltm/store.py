@@ -673,6 +673,46 @@ END;
             }
             if not {"memory_id", "user_id", "source_turn_id", "created_at"}.issubset(source_columns):
                 raise ValueError("Database snapshot has an unsupported memory_sources schema")
+            # Structural integrity does not establish that provenance rows
+            # reference existing records in the same user partition. Treat
+            # restored snapshots as untrusted and reject semantic orphans.
+            invalid_source = db.execute("""
+                SELECT 1
+                FROM memory_sources AS ms
+                LEFT JOIN memories AS m ON m.id=ms.memory_id
+                LEFT JOIN turns AS t ON t.id=ms.source_turn_id
+                WHERE m.id IS NULL OR t.id IS NULL
+                   OR ms.user_id<>m.user_id OR ms.user_id<>t.user_id
+                LIMIT 1
+            """).fetchone()
+            if invalid_source is not None:
+                raise ValueError(
+                    "Database snapshot contains invalid or cross-user memory provenance"
+                )
+            invalid_legacy_source = db.execute("""
+                SELECT 1
+                FROM memories AS m
+                LEFT JOIN turns AS t ON t.id=m.source_turn_id
+                WHERE m.source_turn_id IS NOT NULL
+                  AND (t.id IS NULL OR t.user_id<>m.user_id)
+                LIMIT 1
+            """).fetchone()
+            if invalid_legacy_source is not None:
+                raise ValueError(
+                    "Database snapshot contains invalid or cross-user legacy provenance"
+                )
+            invalid_supersession = db.execute("""
+                SELECT 1
+                FROM memories AS m
+                LEFT JOIN memories AS previous ON previous.id=m.supersedes_id
+                WHERE m.supersedes_id IS NOT NULL
+                  AND (previous.id IS NULL OR previous.user_id<>m.user_id)
+                LIMIT 1
+            """).fetchone()
+            if invalid_supersession is not None:
+                raise ValueError(
+                    "Database snapshot contains invalid or cross-user supersession"
+                )
 
     @staticmethod
     def _temporary_database_path(destination):
