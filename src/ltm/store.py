@@ -978,11 +978,22 @@ END;
                     raise ValueError("restore staging path is not a private regular file")
                 with os.fdopen(descriptor, "wb") as target_handle:
                     descriptor = None
+                    header = bytearray()
                     while True:
                         chunk = source_handle.read(1024 * 1024)
                         if not chunk:
                             break
+                        if len(header) < 20:
+                            header.extend(chunk[:20 - len(header)])
                         target_handle.write(chunk)
+                    # A raw main-file copy cannot include a concurrently
+                    # changing SQLite WAL sidecar. Require a self-contained
+                    # rollback-journal snapshot rather than silently omitting
+                    # committed pages that still reside in -wal.
+                    if len(header) >= 20 and header[18:20] == b"\x02\x02":
+                        raise ValueError(
+                            "restore source must be a self-contained SQLite snapshot, not WAL mode"
+                        )
                     target_handle.flush()
                     os.fsync(target_handle.fileno())
             finally:
