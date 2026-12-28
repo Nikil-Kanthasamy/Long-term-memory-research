@@ -1425,6 +1425,10 @@ except RuntimeError:
             os.link(target, hardlink)
             with self.assertRaisesRegex(ValueError, "singly-linked"):
                 reader.read_private_control_text(hardlink, "extraction progress")
+            fifo = root / "journal.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "regular"):
+                reader.read_private_control_text(fifo, "uncertain-request journal")
             self.assertEqual(target.read_text(encoding="utf-8"), '{"identity": []}')
 
     def test_pending_request_requires_manual_resolution_unless_checkpointed(self):
