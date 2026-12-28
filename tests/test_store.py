@@ -1623,8 +1623,6 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertTrue(results)
         self.assertIn("next-byte prediction", results[0]["content"])
 
-if __name__ == "__main__":
-    unittest.main()
 
     def test_batch_supersession_without_valid_from_uses_consistent_timestamp(self):
         predecessor = self.store.add_memory(
@@ -1686,4 +1684,5 @@ if __name__ == "__main__":
         self.assertEqual(history[0]["id"], predecessor)
         self.assertIsNone(history[0]["valid_until"])
         self.assertEqual(history[0]["status"], "active")
-
+if __name__ == "__main__":
+    unittest.main()
