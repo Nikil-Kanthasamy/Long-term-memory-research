@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import io
 import sys
 import math
 import statistics
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
+from src.ltm.secure_io import open_private_read, validate_distinct_output_paths, write_private_text
 
 SCALES = (
     "relevance", "personalization", "factual_consistency",
@@ -41,7 +42,7 @@ def _number(value, field, row_number):
 
 def load_manifest(path):
     records = {}
-    with Path(path).open(encoding="utf-8") as handle:
+    with open_private_read(path, "rating manifest") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             if not line.strip():
                 continue
@@ -68,7 +69,7 @@ def analyze_ratings(ratings_path, manifest_path):
     manifest = load_manifest(manifest_path)
     rows = []
     seen_reviewer_draft = set()
-    with Path(ratings_path).open(encoding="utf-8-sig", newline="") as handle:
+    with open_private_read(ratings_path, "ratings CSV") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         required = {"blind_draft_id", *SCALES, *COUNT_FIELDS}
         missing = required - set(reader.fieldnames or [])
