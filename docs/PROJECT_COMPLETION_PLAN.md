@@ -1020,3 +1020,27 @@ The historical-baseline clarification commit `b8fc478db39a97e8ae75ce9932800ec979
 ### Feature-branch integration boundary — 29 December 2026
 
 A read-only GitHub compare at feature-branch head `348be51cc18db431e9f33feb7a8c35d7b418b381` found that the branch is 1,090 commits ahead of `integration/research-audit-2026-12-05` and 1,264 commits ahead of `main`, with neither target ahead of the feature branch. The integration branch head is the merge base for the first comparison. These counts show that this feature branch carries a large pre-existing history in addition to the local web-interface work; it is not a narrowly scoped web-only branch relative to either target. Do not open or retarget a pull request to either target based solely on the branch name or the local web milestone. Before proposing integration, an owner should select the intended base and an independent reviewer should inspect the full commit/file diff and ancestry. No pull request, merge, rebase, or branch rewrite was performed as part of this audit.
+
+
+### Latest feature-branch verification — 29 December 2026
+
+A subsequent read-only audit at feature-branch head
+`99a8a98a46f64c25bd312303b7830d929cb50d62` confirmed the exact-head push
+workflow run [52407964032](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/52407964032)
+completed successfully. The Python 3.11, 3.12, and 3.13 jobs all passed both
+the distributable-wheel build/install step and the unit-test step.
+
+The refreshed compare against `integration/research-audit-2026-12-05`
+reported 1,091 commits ahead and 0 behind; the compare against `main`
+reported 1,265 commits ahead and 0 behind. The integration-base comparison
+reported 125 changed files, 14,358 additions, and 930 deletions. These are
+branch-wide comparison statistics, not a web-interface-only diff. The three
+currently open pull requests checked (#1, #3, and #4) had no submitted reviews
+or inline review threads in the returned GitHub review data. No pull request
+was created or retargeted, and no merge, rebase, deployment, provider-backed
+benchmark, or paid operation was performed.
+
+This verification confirms the standard push CI only. It does not provide
+independent code/research review, establish production security, resolve
+licensing or dataset redistribution rights, or close human-evaluation and
+owner-approval gates.
