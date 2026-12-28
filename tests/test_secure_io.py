@@ -9,7 +9,8 @@ from unittest.mock import patch
 from pathlib import Path
 
 from src.ltm.secure_io import (
-    fsync_directory, open_private_log, read_private_bytes, validate_distinct_output_paths,
+    fsync_directory, open_private_log, read_private_bytes, sha256_private_file,
+    validate_distinct_output_paths,
     write_private_json, write_private_text, write_private_text_chunks,
     write_private_torch_checkpoint,
 )
@@ -53,16 +54,23 @@ class PrivateOutputTests(unittest.TestCase):
             symlink.symlink_to(target)
             with self.assertRaises(OSError):
                 read_private_bytes(symlink, "test input")
+            with self.assertRaises(OSError):
+                sha256_private_file(symlink, "test input")
             hardlink = root / "input-hardlink.json"
             os.link(target, hardlink)
             with self.assertRaisesRegex(ValueError, "singly-linked"):
                 read_private_bytes(hardlink, "test input")
+            with self.assertRaisesRegex(ValueError, "singly-linked"):
+                sha256_private_file(hardlink, "test input")
             hardlink.unlink()
             fifo = root / "input.fifo"
             os.mkfifo(fifo)
             with self.assertRaisesRegex(ValueError, "regular"):
                 read_private_bytes(fifo, "test input")
+            with self.assertRaisesRegex(ValueError, "regular"):
+                sha256_private_file(fifo, "test input")
             self.assertEqual(read_private_bytes(target, "test input"), b'{"ok": true}')
+            self.assertEqual(sha256_private_file(target, "test input")[1], len(b'{"ok": true}'))
 
     def test_output_path_validator_rejects_input_aliases(self):
         with tempfile.TemporaryDirectory() as directory:
