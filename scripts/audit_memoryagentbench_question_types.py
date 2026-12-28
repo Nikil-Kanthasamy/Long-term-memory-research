@@ -15,21 +15,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import open_private_read, read_private_bytes, sha256_private_file, validate_distinct_output_paths, write_private_json
 
 PINNED_DATASET_REVISION = "00d1946269e29b41eed74511997afa8171b91e08"
 DATASET_ID = "ai-hyz/MemoryAgentBench"
 
 
 def sha256_file(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return sha256_private_file(path, "prepared dataset")[0]
 
 
 def read_jsonl_with_sha256(path):
     """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with open_private_read(path, "prepared dataset") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             digest.update(raw_line)
             try:
@@ -107,7 +107,7 @@ def audit_question_types(prepared_rows, expected_split=None):
 def load_and_audit(prepared_path, manifest_path):
     prepared_path, manifest_path = Path(prepared_path), Path(manifest_path)
     try:
-        manifest_payload = manifest_path.read_bytes()
+        manifest_payload = read_private_bytes(manifest_path, "prepared manifest")
         manifest = json.loads(manifest_payload.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("prepared manifest is unreadable") from exc
