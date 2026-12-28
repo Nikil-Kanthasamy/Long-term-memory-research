@@ -1410,6 +1410,27 @@ except RuntimeError:
                 reader.atomic_append_jsonl(path, {"condition": "bm25"})
             self.assertEqual(path.read_bytes(), b'{"condition":"oracle"}')
 
+    def test_reader_jsonl_and_fingerprint_reads_reject_links(self):
+        if os.name != "posix":
+            self.skipTest("POSIX no-follow and ownership checks")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target.jsonl"
+            target.write_text('{"safe": true}\\n', encoding="utf-8")
+            symlink = root / "predictions.jsonl"
+            symlink.symlink_to(target)
+            with self.assertRaises(OSError):
+                reader.load_jsonl(symlink)
+            with self.assertRaises(OSError):
+                reader.sha256_file(symlink)
+            hardlink = root / "hardlinked.jsonl"
+            os.link(target, hardlink)
+            with self.assertRaisesRegex(ValueError, "singly-linked"):
+                reader.load_jsonl(hardlink)
+            with self.assertRaisesRegex(ValueError, "singly-linked"):
+                reader.sha256_file(hardlink)
+            self.assertEqual(reader.load_jsonl(target), [{"safe": True}])
+
     def test_reader_control_journal_rejects_symlink_and_hardlink(self):
         if os.name != "posix":
             self.skipTest("POSIX ownership and link-count checks")
