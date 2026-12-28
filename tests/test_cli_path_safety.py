@@ -55,6 +55,24 @@ class CliPathSafetyTests(unittest.TestCase):
             store_class.assert_not_called()
             self.assertFalse(database.exists())
 
+    def test_content_revise_rejects_symlink_input_before_provider_call(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "private-draft.md"
+            target.write_text("Private draft", encoding="utf-8")
+            source = Path(directory) / "draft-link.md"
+            try:
+                source.symlink_to(target)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"symlinks are unavailable: {exc}")
+            with patch("sys.argv", [
+                "ltm", "content", "revise", "--input", str(source),
+                "--instructions", "polish",
+            ]), patch("src.ltm.cli.load_env_file"), \
+                 patch("src.ltm.content.revise_content") as revise:
+                with self.assertRaises(OSError):
+                    main()
+            revise.assert_not_called()
+
     def test_content_rate_does_not_initialize_memory_database(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "not-created.sqlite3"
