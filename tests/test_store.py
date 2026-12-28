@@ -1222,6 +1222,32 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(backup_path, restored_path)
         self.assertFalse(restored_path.exists())
 
+    def test_restore_rejects_malformed_stored_embedding(self):
+        source_path = Path(self.tmp.name) / "embedding-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "embedding-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "embedding-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        memory_id = source.add_memory(
+            "alice", "Embedded fact", embedding=[0.25, 0.75],
+            embedding_model="test-model",
+        )
+        source.backup(backup_path)
+        with sqlite3.connect(backup_path) as db:
+            trigger_names = [
+                row[0] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='trigger'"
+                )
+            ]
+            for name in trigger_names:
+                db.execute('DROP TRIGGER "' + name.replace('"', '""') + '"')
+            db.execute(
+                "UPDATE memories SET embedding='not-json' WHERE id=?",
+                (memory_id,),
+            )
+        with self.assertRaisesRegex(ValueError, "invalid memory embedding"):
+            MemoryStore.restore_from_backup(backup_path, restored_path)
+        self.assertFalse(restored_path.exists())
+
     def test_restore_rejects_invalid_status_and_temporal_metadata(self):
         cases = (
             ("status", "UPDATE memories SET status='unknown' WHERE id=1", "invalid memory status"),
