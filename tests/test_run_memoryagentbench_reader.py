@@ -1374,6 +1374,24 @@ except RuntimeError:
             with reader.exclusive_run_locks([output_two, shared_manifest]):
                 pass
 
+    def test_atomic_checkpoint_append_rejects_symlink_and_hardlink(self):
+        if os.name != "posix":
+            self.skipTest("POSIX no-follow and hard-link checks")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "private-target.jsonl"
+            target.write_text('{"private":"data"}\\n', encoding="utf-8")
+            output = root / "predictions.jsonl"
+            output.symlink_to(target)
+            with self.assertRaises(OSError):
+                reader.atomic_append_jsonl(output, {"prediction": "new"})
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"private":"data"}\\n')
+            output.unlink()
+            os.link(target, output)
+            with self.assertRaisesRegex(ValueError, "multiply-linked"):
+                reader.atomic_append_jsonl(output, {"prediction": "new"})
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"private":"data"}\\n')
+
     def test_atomic_checkpoint_append_preserves_complete_jsonl_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "predictions.jsonl"
