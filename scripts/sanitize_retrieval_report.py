@@ -8,6 +8,7 @@ while retaining aggregate metrics and protocol metadata.
 """
 import argparse
 import json
+import io
 import math
 import re
 from pathlib import Path
@@ -197,7 +198,9 @@ def main():
     args = parser.parse_args()
     source = Path(args.input).expanduser()
     destination = Path(args.output).expanduser()
-    from src.ltm.secure_io import validate_distinct_output_paths
+    from src.ltm.secure_io import (
+        open_private_read, validate_distinct_output_paths, write_private_text,
+    )
     try:
         validate_distinct_output_paths(
             {"input": source}, {"output": destination},
@@ -206,11 +209,12 @@ def main():
     except (FileExistsError, ValueError) as exc:
         parser.error(str(exc))
     try:
-        report = json.loads(source.read_text(encoding="utf-8"))
+        with open_private_read(source, "retrieval report") as binary_handle:
+            with io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
+                report = json.load(handle)
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         parser.error(f"cannot read valid UTF-8 JSON input: {exc}")
     safe = sanitize_document(report)
-    from src.ltm.secure_io import write_private_text
     write_private_text(destination, json.dumps(safe, indent=2, sort_keys=True) + "\n", overwrite=args.overwrite)
     print("Sanitized aggregate-only report written.")
 
