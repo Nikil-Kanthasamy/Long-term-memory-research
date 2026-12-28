@@ -259,6 +259,12 @@ class PrivateOutputTests(unittest.TestCase):
                 open_private_log(hardlink_log, overwrite=True)
             self.assertEqual(target.read_text(encoding="utf-8"), "preserve")
 
+            fifo_log = root / "fifo.log"
+            os.mkfifo(fifo_log)
+            with self.assertRaisesRegex(ValueError, "regular file"):
+                open_private_log(fifo_log, overwrite=True)
+            self.assertTrue(fifo_log.is_fifo())
+
     @unittest.skipUnless(os.name == "posix", "ownership checks are POSIX-specific")
     def test_private_log_overwrite_requires_current_user_ownership(self):
         with tempfile.TemporaryDirectory() as directory:
