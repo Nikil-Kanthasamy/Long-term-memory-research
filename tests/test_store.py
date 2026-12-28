@@ -1432,6 +1432,47 @@ class MemoryStoreTests(unittest.TestCase):
             "Original",
         )
 
+    @unittest.skipUnless(os.name == "posix", "no-follow source checks are POSIX-specific")
+    def test_restore_rejects_symlink_source(self):
+        if not getattr(os, "O_NOFOLLOW", 0):
+            self.skipTest("POSIX O_NOFOLLOW is unavailable")
+        backup = Path(self.tmp.name) / "restore-source.sqlite3"
+        link = Path(self.tmp.name) / "restore-source-link.sqlite3"
+        destination = Path(self.tmp.name) / "restore-destination.sqlite3"
+        self.store.add_memory("alice", "Source snapshot")
+        self.store.backup(backup)
+        link.symlink_to(backup)
+        with self.assertRaises(OSError):
+            MemoryStore.restore_from_backup(link, destination)
+        self.assertFalse(destination.exists())
+        self.assertTrue(link.is_symlink())
+
+    def test_restore_uses_staged_bytes_if_source_path_is_replaced_after_open(self):
+        original_backup = Path(self.tmp.name) / "original-backup.sqlite3"
+        replacement_backup = Path(self.tmp.name) / "replacement-backup.sqlite3"
+        destination = Path(self.tmp.name) / "restored-from-staged.sqlite3"
+        self.store.add_memory("alice", "Original snapshot fact")
+        self.store.backup(original_backup)
+        replacement_store = MemoryStore(str(Path(self.tmp.name) / "replacement-live.sqlite3"))
+        replacement_store.add_memory("alice", "Replacement snapshot fact")
+        replacement_store.backup(replacement_backup)
+
+        stage = MemoryStore._stage_restore_source
+
+        def stage_then_replace(source, temporary):
+            stage(source, temporary)
+            os.replace(replacement_backup, source)
+
+        from unittest.mock import patch
+        with patch.object(MemoryStore, "_stage_restore_source", side_effect=stage_then_replace):
+            MemoryStore.restore_from_backup(original_backup, destination)
+
+        restored = MemoryStore(str(destination))
+        self.assertEqual(
+            [row["content"] for row in restored.active_memories("alice")],
+            ["Original snapshot fact"],
+        )
+
     def test_restore_rejects_invalid_sqlite_snapshot_without_replacing_destination(self):
         invalid_path = Path(self.tmp.name) / "invalid.sqlite3"
         destination = Path(self.tmp.name) / "destination.sqlite3"
