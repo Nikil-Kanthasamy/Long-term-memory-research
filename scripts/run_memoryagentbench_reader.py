@@ -885,7 +885,8 @@ def read_private_control_text(path, label):
     path = Path(path)
     if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
         raise OSError("safe control-file reads require POSIX O_NOFOLLOW support")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
     descriptor = os.open(str(path), flags)
     try:
         info = os.fstat(descriptor)
