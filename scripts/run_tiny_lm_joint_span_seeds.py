@@ -136,7 +136,7 @@ def main():
         changed = _changed_inputs(input_paths, input_fingerprints)
         if changed:
             parser.error("experiment inputs changed during sweep: " + ", ".join(changed))
-        payload = json.loads(result.read_text(encoding="utf-8"))
+        payload = json.loads(read_private_bytes(result, "sweep result").decode("utf-8"))
         mismatched = _verify_child_input_snapshots(payload, input_fingerprints)
         if mismatched:
             parser.error(
