@@ -1182,8 +1182,15 @@ class MemoryStoreTests(unittest.TestCase):
                 source.backup(backup_path)
                 with sqlite3.connect(backup_path) as db:
                     # Model a hostile backup writer bypassing application guards.
-                    db.execute("DROP TRIGGER memories_validate_status_update")
-                    db.execute("DROP TRIGGER memories_validate_temporal_order_update")
+                    trigger_names = [
+                        row[0] for row in db.execute(
+                            "SELECT name FROM sqlite_master WHERE type='trigger'"
+                        )
+                    ]
+                    for name in trigger_names:
+                        db.execute(
+                            'DROP TRIGGER "' + name.replace('"', '""') + '"'
+                        )
                     db.execute(tamper_sql)
                 with self.assertRaisesRegex(ValueError, expected):
                     MemoryStore.restore_from_backup(backup_path, restored_path)
