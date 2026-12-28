@@ -28,7 +28,7 @@ from evaluate_memoryagentbench_evidence import (  # noqa: E402
     build_prepared_index,
 )
 from src.ltm.secure_io import (  # noqa: E402
-    validate_distinct_output_paths,
+    read_private_bytes, validate_distinct_output_paths,
     write_private_json,
 )
 
@@ -327,7 +327,7 @@ def main():
     except (OSError, ValueError) as exc:
         parser.error(f"prepared JSONL is unreadable: {exc}")
     try:
-        manifest_payload = Path(str(args.prepared) + ".manifest.json").read_bytes()
+        manifest_payload = read_private_bytes(Path(str(args.prepared) + ".manifest.json"), "prepared manifest")
     except OSError as exc:
         parser.error(f"prepared dataset manifest is unreadable: {exc}")
     prepared_manifest = verify_prepared_manifest(
