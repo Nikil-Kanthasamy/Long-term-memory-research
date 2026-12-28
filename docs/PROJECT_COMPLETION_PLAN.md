@@ -5,6 +5,7 @@
 **Status reviewed:** 13 December 2026  
 
 > **Historical snapshot notice:** The branch and review date above describe the original baseline of this plan, not the current branch tip. Later dated entries record subsequent work and verification. The local web-interface milestone and its CI records are documented in the 29 December 2026 sections below; the current working branch for those changes is `feature/web-app-local-first-2026-12-27`. Earlier status statements remain historical unless explicitly refreshed.
+
 **Purpose:** define the remaining work and the evidence required before calling this project complete.
 
 This repository contains several related research tracks. They must not be collapsed into one claim of a finished "memory model". The current system is a persistent memory application using a hosted generation model, plus a separate small from-scratch language-model experiment. The latter has not yet demonstrated reliable memory-grounded QA.
