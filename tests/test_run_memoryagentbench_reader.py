@@ -1410,6 +1410,23 @@ except RuntimeError:
                 reader.atomic_append_jsonl(path, {"condition": "bm25"})
             self.assertEqual(path.read_bytes(), b'{"condition":"oracle"}')
 
+    def test_reader_control_journal_rejects_symlink_and_hardlink(self):
+        if os.name != "posix":
+            self.skipTest("POSIX ownership and link-count checks")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target.json"
+            target.write_text('{"identity": []}', encoding="utf-8")
+            symlink = root / "pending.json"
+            symlink.symlink_to(target)
+            with self.assertRaises(OSError):
+                reader.read_private_control_text(symlink, "uncertain-request journal")
+            hardlink = root / "progress.json"
+            os.link(target, hardlink)
+            with self.assertRaisesRegex(ValueError, "singly-linked"):
+                reader.read_private_control_text(hardlink, "extraction progress")
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"identity": []}')
+
     def test_pending_request_requires_manual_resolution_unless_checkpointed(self):
         identity = ("Accurate_Retrieval", "eventqa_demo", 4, "q-4", "oracle")
         with tempfile.TemporaryDirectory() as tmp:
