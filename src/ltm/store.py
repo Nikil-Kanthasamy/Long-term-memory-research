@@ -713,6 +713,25 @@ END;
                 raise ValueError(
                     "Database snapshot contains invalid or cross-user supersession"
                 )
+            cyclic_lineage = db.execute("""
+                WITH RECURSIVE lineage(start_id, current_id, next_id) AS (
+                    SELECT id, id, supersedes_id
+                    FROM memories
+                    WHERE supersedes_id IS NOT NULL
+                    UNION
+                    SELECT lineage.start_id, previous.id, previous.supersedes_id
+                    FROM lineage
+                    JOIN memories AS previous ON previous.id=lineage.next_id
+                    WHERE lineage.next_id IS NOT NULL
+                )
+                SELECT 1 FROM lineage
+                WHERE next_id=start_id
+                LIMIT 1
+            """).fetchone()
+            if cyclic_lineage is not None:
+                raise ValueError(
+                    "Database snapshot contains cyclic supersession lineage"
+                )
 
     @staticmethod
     def _temporary_database_path(destination):
