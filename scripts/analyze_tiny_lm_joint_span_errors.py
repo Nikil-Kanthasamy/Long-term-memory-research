@@ -8,13 +8,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import open_private_read, read_private_bytes, validate_distinct_output_paths, write_private_json
 from statistics import mean
 
 
 def load_jsonl(path):
     rows = []
-    for line_number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    with open_private_read(path, "TinyLM error JSONL") as handle:
+        for line_number, raw_line in enumerate(handle, 1):
+            line = raw_line.decode("utf-8")
         if not line.strip():
             continue
         row = json.loads(line)
@@ -93,7 +95,7 @@ def analyze(cases, result_paths, block_size):
     output = {"block_size": block_size, "seeds": {}, "pooled_across_seeds": {}}
     pooled = []
     for path in result_paths:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        payload = json.loads(read_private_bytes(path, "TinyLM error report").decode("utf-8"))
         metrics = payload["after_joint_span_supervision"]
         seed_rows = []
         seen_case_ids = set()
