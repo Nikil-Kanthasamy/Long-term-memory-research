@@ -17,7 +17,7 @@ class TinyLMSpanCopyTests(unittest.TestCase):
         from scripts.train_tiny_lm_span_copy import load_jsonl_text
 
         rows = load_jsonl_text('{"prompt":"M:fact\\nQ:what?\\nA:","response":"fact"}\n')
-        self.assertEqual(rows, [{"prompt": "M:fact\\nQ:what?\\nA:", "response": "fact"}])
+        self.assertEqual(rows, [{"prompt": "M:fact\nQ:what?\nA:", "response": "fact"}])
 
     def test_forward_can_return_causal_copy_attention(self):
         torch.manual_seed(3)
