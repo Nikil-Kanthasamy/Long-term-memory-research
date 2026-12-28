@@ -1164,6 +1164,36 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(backup_path, restored_path)
         self.assertFalse(restored_path.exists())
 
+    def test_restore_accepts_legacy_superseded_memory_without_start_time(self):
+        source_path = Path(self.tmp.name) / "legacy-supersession-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "legacy-supersession-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "legacy-supersession-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        predecessor = source.add_memory("alice", "Legacy predecessor")
+        successor = source.add_memory(
+            "alice", "Dated successor", supersedes_id=predecessor,
+            valid_from="2024-01-01T00:00:00+00:00",
+        )
+        source.backup(backup_path)
+        with sqlite3.connect(backup_path) as db:
+            trigger_names = [
+                row[0] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='trigger'"
+                )
+            ]
+            for name in trigger_names:
+                db.execute('DROP TRIGGER "' + name.replace('"', '""') + '"')
+            db.execute(
+                "UPDATE memories SET valid_from=NULL WHERE id=?", (predecessor,)
+            )
+        MemoryStore.restore_from_backup(backup_path, restored_path)
+        restored = MemoryStore(str(restored_path))
+        history = restored.memory_history("alice", predecessor)
+        by_id = {row["id"]: row for row in history}
+        self.assertIsNone(by_id[predecessor]["valid_from"])
+        self.assertEqual(by_id[predecessor]["status"], "superseded")
+        self.assertEqual(by_id[predecessor]["valid_until"], by_id[successor]["valid_from"])
+
     def test_restore_rejects_invalid_status_and_temporal_metadata(self):
         cases = (
             ("status", "UPDATE memories SET status='unknown' WHERE id=1", "invalid memory status"),
