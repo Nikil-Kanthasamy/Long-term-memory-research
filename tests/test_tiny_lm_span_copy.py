@@ -16,7 +16,7 @@ class TinyLMSpanCopyTests(unittest.TestCase):
     def test_jsonl_loader_parses_text_snapshot_without_rereading_path(self):
         from scripts.train_tiny_lm_span_copy import load_jsonl_text
 
-        rows = load_jsonl_text('{"prompt":"M:fact\nQ:what?\nA:","response":"fact"}\n')
+        rows = load_jsonl_text('{"prompt":"M:fact\\nQ:what?\\nA:","response":"fact"}\n')
         self.assertEqual(rows, [{"prompt": "M:fact\\nQ:what?\\nA:", "response": "fact"}])
 
     def test_forward_can_return_causal_copy_attention(self):
