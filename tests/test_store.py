@@ -1110,6 +1110,27 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(trigger)
         self.assertGreater(turn_id, 0)
 
+    def test_restore_rejects_cross_user_provenance_in_backup(self):
+        source_path = Path(self.tmp.name) / "provenance-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "provenance-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "provenance-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        turn_id = source.add_turn("alice", "Alice source turn")
+        memory_id = source.add_memory("alice", "Alice memory", source_turn_id=turn_id)
+        source.backup(backup_path)
+
+        # Tamper with the backup directly: structural SQLite integrity remains
+        # valid, but the provenance partition no longer matches its owners.
+        with sqlite3.connect(backup_path) as db:
+            db.execute(
+                "UPDATE memory_sources SET user_id='bob' "
+                "WHERE memory_id=? AND source_turn_id=?",
+                (memory_id, turn_id),
+            )
+        with self.assertRaisesRegex(ValueError, "cross-user memory provenance"):
+            MemoryStore.restore_from_backup(backup_path, restored_path)
+        self.assertFalse(restored_path.exists())
+
     def test_backup_and_restore_preserve_consistent_database_snapshot(self):
         turn_id = self.store.add_turn("alice", "I use SQLite")
         memory_id = self.store.add_memory(
