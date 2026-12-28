@@ -15,7 +15,8 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
 from src.ltm.secure_io import (
-    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+    read_private_bytes, validate_distinct_output_paths,
+    write_private_torch_checkpoint, write_private_json,
 )
 from src.ltm.tiny_lm_eval_utils import (
     deterministic_window_starts, training_window_count,
@@ -119,9 +120,9 @@ def main():
         parser.error("--device cuda requested but CUDA is unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
 
-    raw = Path(args.input).read_bytes()
+    raw = read_private_bytes(args.input, "training corpus")
     if args.validation_input:
-        validation_raw = Path(args.validation_input).read_bytes()
+        validation_raw = read_private_bytes(args.validation_input, "validation corpus")
         try:
             validate_explicit_validation_source(
                 args.input, args.validation_input, raw, validation_raw
