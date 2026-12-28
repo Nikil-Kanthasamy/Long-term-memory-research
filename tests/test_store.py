@@ -88,6 +88,15 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore(str(link))
         self.assertTrue(link.is_symlink())
 
+    def test_database_path_rejects_fifo_without_blocking(self):
+        if os.name != "posix":
+            self.skipTest("POSIX FIFO support is unavailable")
+        fifo = Path(self.tmp.name) / "database.fifo"
+        os.mkfifo(fifo)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            MemoryStore(str(fifo))
+        self.assertTrue(fifo.is_fifo())
+
     def test_database_path_rejects_multiple_hard_links_without_chmod(self):
         if os.name != "posix":
             self.skipTest("POSIX hard-link metadata is unavailable")
