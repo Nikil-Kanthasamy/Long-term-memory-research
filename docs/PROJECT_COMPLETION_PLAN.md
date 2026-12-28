@@ -964,3 +964,36 @@ This is engineering validation, not release approval. PR #4 remains draft and un
 The reader's prepared-row preflight now uses the same QA identifier fallback as request generation (qa_pair_id, then qa_pair_ids, then question index), and rejects malformed legacy list-valued IDs before request estimation. This prevents preflight from validating a different identity than the checkpoint writer will use.
 
 Exact head 684919f9c7f8844d128de499ee6437e6a90eeb62 passed push and PR Python 3.11/3.12/3.13 matrices (748 tests per version; 71 optional-dependency skips) and CPU-PyTorch runtime (92 focused tests). The MemoryAgentBench environment-smoke workflow was still pending at this checkpoint; the immediately preceding reader-validation head passed it. No provider generation or full training was performed. Release gates remain open.
+
+
+## Local web interface milestone — 29 December 2026
+
+The local-first browser interface is implemented on the separate feature branch
+`feature/web-app-local-first-2026-12-27` at commit
+`03a1562a9f54c4372597d771768aad0bada047eb`. It is a loopback-only,
+single-operator development interface, not a production or multi-user service.
+The implementation includes memory browsing and lexical search, manual memory
+creation, individual memory deletion, bounded listing, request and origin
+validation, accessible navigation and keyboard focus behavior, and optional
+Gemini question answering guarded by server opt-in and fresh per-request
+consent. The user partition is selected by server configuration, not by a
+browser-supplied user ID. The interface does not provide authentication,
+encryption at rest, encrypted backups, or production session security; it must
+not be exposed to a LAN, public internet, proxy, tunnel, or hosted deployment.
+
+Packaging and documentation include the `ltm-web` entry point,
+`docs/LOCAL_WEB_INTERFACE.md`, and root `SECURITY.md`. The exact-head GitHub
+Actions run [52401988032](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/52401988032)
+passed its Python 3.11, 3.12, and 3.13 wheel-build and test jobs. This verifies
+the tested engineering paths only.
+
+This milestone does not close the broader project gates: independent research
+and human evaluation, full provider-backed benchmark generation and explicit
+budget approval, software-license and dataset-rights review, production
+security/privacy review, verified branch protection, independent review, and
+owner approval. No merge, release, deployment, full benchmark generation, or
+paid provider run is authorized by this entry. Earlier dated entries in this
+plan remain historical snapshots; in particular, the 19 December statement
+that the remediation branch lacked a root `SECURITY.md` predates the file's
+addition on this separate feature branch and should not be read as a statement
+about the current feature-branch tree.
