@@ -9,7 +9,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .secure_io import fsync_directory
+from .secure_io import fsync_directory, open_private_read
 
 
 def _validate_user_id(user_id):
@@ -965,32 +965,55 @@ END;
                 quoted_name = '"' + name.replace('"', '""') + '"'
                 db.execute("DROP " + object_type.upper() + " " + quoted_name)
 
+    @staticmethod
+    def _stage_restore_source(source, temporary):
+        """Copy one no-follow source descriptor into a private stable snapshot."""
+        with open_private_read(source, "restore source") as source_handle:
+            flags = (os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_CLOEXEC", 0))
+            descriptor = os.open(temporary, flags)
+            try:
+                metadata = os.fstat(descriptor)
+                if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+                    raise ValueError("restore staging path is not a private regular file")
+                with os.fdopen(descriptor, "wb") as target_handle:
+                    descriptor = None
+                    while True:
+                        chunk = source_handle.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        target_handle.write(chunk)
+                    target_handle.flush()
+                    os.fsync(target_handle.fileno())
+            finally:
+                if descriptor is not None:
+                    os.close(descriptor)
+
     @classmethod
     def restore_from_backup(cls, source, destination, overwrite=False):
         """Restore a validated snapshot atomically; require explicit overwrite."""
         if type(overwrite) is not bool:
             raise ValueError("overwrite must be a boolean")
-        source = Path(source).expanduser().resolve()
+        # Keep the source's final component intact: open_private_read must
+        # reject symlinks rather than silently resolving them.
+        source = Path(source).expanduser()
         requested_destination = Path(destination).expanduser()
         # Preserve the final path component so atomic replace replaces a
         # symlink itself, never the unrelated target it points to.
         destination = requested_destination.parent.resolve() / requested_destination.name
-        if source == destination or (
-            os.path.exists(destination) and os.path.samefile(source, destination)
+        if source.absolute() == destination or (
+            os.path.exists(source) and os.path.exists(destination)
+            and os.path.samefile(source, destination)
         ):
             raise ValueError("Restore source and destination must differ")
-        if not source.is_file():
-            raise FileNotFoundError(source)
         if os.path.lexists(destination) and not overwrite:
             raise FileExistsError(destination)
-        # Validate the legacy-compatible base schema before copying, then
-        # apply additive migrations to the temporary restore before requiring
-        # the complete current application schema.
-        cls._validate_database_snapshot(source, require_current=False)
         temporary = cls._temporary_database_path(destination)
         try:
-            with _sqlite_connect(source) as source_db, _sqlite_connect(temporary) as target_db:
-                source_db.backup(target_db)
+            # Stage and validate the exact same descriptor-backed bytes. This
+            # prevents pathname replacement between validation and SQLite copy.
+            cls._stage_restore_source(source, temporary)
+            cls._validate_database_snapshot(temporary, require_current=False)
             # Never execute backup-supplied trigger SQL during migration or
             # preserve it as executable schema in the restored database.
             cls._sanitize_snapshot_schema(temporary)
