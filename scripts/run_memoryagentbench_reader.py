@@ -880,11 +880,11 @@ def exclusive_run_locks(paths):
         yield tuple(sorted(lock_paths, key=lambda item: str(item)))
 
 
-def read_private_control_text(path, label):
-    """Read a private journal through a no-follow descriptor, never a path lookup."""
+def open_private_read_descriptor(path, label):
+    """Open an owner-owned regular file without following links or blocking on special files."""
     path = Path(path)
     if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
-        raise OSError("safe control-file reads require POSIX O_NOFOLLOW support")
+        raise OSError("safe reader file access requires POSIX O_NOFOLLOW support")
     flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
              | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
     descriptor = os.open(str(path), flags)
@@ -894,12 +894,17 @@ def read_private_control_text(path, label):
             raise ValueError(f"{label} must be a regular, singly-linked file: {path}")
         if os.name == "posix" and info.st_uid != os.geteuid():
             raise PermissionError(f"{label} is not owned by the current user: {path}")
-        with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
-            descriptor = None
-            return handle.read()
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
+        return descriptor
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def read_private_control_text(path, label):
+    """Read a private journal through a no-follow descriptor, never a path lookup."""
+    descriptor = open_private_read_descriptor(path, label)
+    with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+        return handle.read()
 
 
 def atomic_write_text(path, content):
@@ -1014,7 +1019,11 @@ def resolve_pending_request(path, completed_keys):
 
 def load_jsonl(path, payload=None):
     rows = []
-    source = io.BytesIO(payload) if payload is not None else Path(path).open("rb")
+    if payload is not None:
+        source = io.BytesIO(payload)
+    else:
+        descriptor = open_private_read_descriptor(path, "reader JSONL input")
+        source = os.fdopen(descriptor, "rb")
     with source as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             try:
@@ -1121,7 +1130,8 @@ def validate_checkpoint_rows(prepared, rows, conditions, top_k=5,
 def sha256_file(path):
     """Return a content fingerprint without copying file contents into metadata."""
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    descriptor = open_private_read_descriptor(path, "reader fingerprint input")
+    with os.fdopen(descriptor, "rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
