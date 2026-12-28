@@ -673,6 +673,19 @@ END;
             }
             if not {"memory_id", "user_id", "source_turn_id", "created_at"}.issubset(source_columns):
                 raise ValueError("Database snapshot has an unsupported memory_sources schema")
+            # Partition keys are security boundaries. A structurally valid
+            # SQLite file can weaken NOT NULL constraints, so validate stored
+            # values rather than relying on the source schema declarations.
+            for table in ("turns", "memories", "memory_sources"):
+                for partition_row in db.execute(
+                    f"SELECT user_id FROM {table}"
+                ):
+                    partition = partition_row[0]
+                    if not isinstance(partition, str) or not partition.strip():
+                        raise ValueError(
+                            "Database snapshot contains an invalid user partition key"
+                        )
+
             # Structural integrity does not establish that provenance rows
             # reference existing records in the same user partition. Treat
             # restored snapshots as untrusted and reject semantic orphans.
