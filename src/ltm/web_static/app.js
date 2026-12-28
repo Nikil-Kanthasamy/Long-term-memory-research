@@ -136,6 +136,8 @@ $("#ask-form").addEventListener("submit", async (event) => {
     askMessage.textContent = "Please confirm external provider processing before sending.";
     return;
   }
+  // Consent is deliberately one-shot: every external request needs a fresh confirmation.
+  $("#provider-consent").checked = false;
   const button = $("#ask-button");
   button.disabled = true;
   askMessage.textContent = "Waiting for the configured provider…";
