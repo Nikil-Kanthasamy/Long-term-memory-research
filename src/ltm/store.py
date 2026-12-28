@@ -766,7 +766,7 @@ END;
             # julianday(), which accepts some non-canonical input and has
             # insufficient precision for exact interval comparisons.
             for memory in db.execute("""
-                SELECT id, valid_from, valid_until, supersedes_id
+                SELECT id, valid_from, valid_until, supersedes_id, status
                 FROM memories
             """):
                 start = end = None
@@ -784,8 +784,8 @@ END;
                         "Database snapshot contains invalid temporal metadata"
                     ) from None
                 if (
-                    (end is not None and start is None)
-                    or (end is not None and end <= start)
+                    (end is not None and start is None and memory[4] != "superseded")
+                    or (end is not None and start is not None and end <= start)
                     or (memory[3] is not None and start is None)
                 ):
                     raise ValueError(
@@ -795,19 +795,40 @@ END;
                     predecessor = db.execute("""
                         SELECT valid_from FROM memories WHERE id=?
                     """, (memory[3],)).fetchone()
-                    if predecessor is None or predecessor[0] is None:
+                    if predecessor is None:
+                        raise ValueError(
+                            "Database snapshot contains invalid temporal metadata"
+                        )
+                    if predecessor[0] is not None:
+                        try:
+                            predecessor_start = _parse_aware_timestamp(
+                                predecessor[0], "stored predecessor valid_from"
+                            )
+                        except ValueError:
+                            raise ValueError(
+                                "Database snapshot contains invalid temporal metadata"
+                            ) from None
+                        if start <= predecessor_start:
+                            raise ValueError(
+                                "Database snapshot contains invalid temporal metadata"
+                            )
+                if memory[4] == "superseded":
+                    successor = db.execute("""
+                        SELECT valid_from FROM memories WHERE supersedes_id=?
+                    """, (memory[0],)).fetchone()
+                    if successor is None or successor[0] is None:
                         raise ValueError(
                             "Database snapshot contains invalid temporal metadata"
                         )
                     try:
-                        predecessor_start = _parse_aware_timestamp(
-                            predecessor[0], "stored predecessor valid_from"
+                        successor_start = _parse_aware_timestamp(
+                            successor[0], "stored successor valid_from"
                         )
                     except ValueError:
                         raise ValueError(
                             "Database snapshot contains invalid temporal metadata"
                         ) from None
-                    if start <= predecessor_start:
+                    if end != successor_start:
                         raise ValueError(
                             "Database snapshot contains invalid temporal metadata"
                         )
