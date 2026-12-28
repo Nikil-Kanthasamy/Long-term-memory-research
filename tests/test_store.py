@@ -1447,6 +1447,17 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertFalse(destination.exists())
         self.assertTrue(link.is_symlink())
 
+    def test_restore_rejects_wal_mode_source_instead_of_omitting_sidecar_data(self):
+        source = Path(self.tmp.name) / "wal-source.sqlite3"
+        destination = Path(self.tmp.name) / "wal-restored.sqlite3"
+        with sqlite3.connect(source) as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal")
+            db.execute("CREATE TABLE sample (value TEXT)")
+            db.execute("INSERT INTO sample VALUES ('committed in WAL')")
+        with self.assertRaisesRegex(ValueError, "self-contained SQLite snapshot"):
+            MemoryStore.restore_from_backup(source, destination)
+        self.assertFalse(destination.exists())
+
     def test_restore_uses_staged_bytes_if_source_path_is_replaced_after_open(self):
         original_backup = Path(self.tmp.name) / "original-backup.sqlite3"
         replacement_backup = Path(self.tmp.name) / "replacement-backup.sqlite3"
