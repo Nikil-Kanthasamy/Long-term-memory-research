@@ -1269,7 +1269,9 @@ class MemoryStoreTests(unittest.TestCase):
     def test_restore_rejects_invalid_turn_text_and_memory_scores(self):
         cases = (
             ("turn", "UPDATE turns SET text='' WHERE id=1", "invalid turn data"),
+            ("turn-timestamp", "UPDATE turns SET created_at='not-a-timestamp' WHERE id=1", "invalid turn data"),
             ("score", "UPDATE memories SET importance=1.5 WHERE id=1", "invalid memory data"),
+            ("memory-timestamp", "UPDATE memories SET updated_at='not-a-timestamp' WHERE id=1", "invalid memory data"),
         )
         for suffix, tamper_sql, expected in cases:
             with self.subTest(tamper_sql=tamper_sql):
