@@ -1122,6 +1122,9 @@ class MemoryStoreTests(unittest.TestCase):
         # Tamper with the backup directly: structural SQLite integrity remains
         # valid, but the provenance partition no longer matches its owners.
         with sqlite3.connect(backup_path) as db:
+            # Disable the application guard in the untrusted artifact so the
+            # test can represent a backup produced by a hostile/older writer.
+            db.execute("DROP TRIGGER memory_sources_validate_update")
             db.execute(
                 "UPDATE memory_sources SET user_id='bob' "
                 "WHERE memory_id=? AND source_turn_id=?",
