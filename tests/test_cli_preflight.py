@@ -71,6 +71,24 @@ class CliPreflightValidationTests(unittest.TestCase):
                         main()
         store.assert_not_called()
 
+    def test_integer_arguments_above_sqlite_range_are_rejected_before_store_initialization(self):
+        too_large = "9223372036854775808"
+        cases = [
+            ["ltm", "forget", "--user", "alice", "--memory-id", too_large],
+            ["ltm", "evaluate", "--user", "alice", "--dataset", "cases.json", "--k", too_large],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                with patch("src.ltm.cli.load_env_file") as load_env, patch(
+                    "src.ltm.cli.MemoryStore"
+                ) as store:
+                    with patch.object(sys, "argv", argv):
+                        with contextlib.redirect_stderr(io.StringIO()):
+                            with self.assertRaises(SystemExit):
+                                main()
+                store.assert_not_called()
+                load_env.assert_not_called()
+
     def test_invalid_retrieval_limit_is_rejected_before_store_initialization(self):
         with patch("src.ltm.cli.load_env_file"), patch("src.ltm.cli.MemoryStore") as store:
             with patch.object(sys, "argv", [
