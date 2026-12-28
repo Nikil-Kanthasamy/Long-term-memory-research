@@ -976,6 +976,8 @@ END;
                 metadata = os.fstat(descriptor)
                 if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
                     raise ValueError("restore staging path is not a private regular file")
+                if os.name == "posix" and metadata.st_uid != os.geteuid():
+                    raise PermissionError("restore staging file is not owned by the current user")
                 with os.fdopen(descriptor, "wb") as target_handle:
                     descriptor = None
                     header = bytearray()
