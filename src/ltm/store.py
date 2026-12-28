@@ -931,23 +931,27 @@ END;
         return str(destination)
 
     @staticmethod
-    def _remove_snapshot_triggers(path):
-        """Discard backup-supplied triggers before running application migrations.
+    def _sanitize_snapshot_schema(path):
+        """Discard backup-supplied triggers and indexes before migrations.
 
         A SQLite backup is data input, not trusted executable schema. Triggers
-        can otherwise run during migration backfills or remain installed after
-        restore, changing later writes. The application recreates its own
-        canonical trigger set when MemoryStore initializes the staged copy.
+        can run during migration backfills or alter later writes. Explicit
+        indexes can also shadow canonical application indexes by name, so
+        remove them and let normal initialization recreate the trusted set.
+        SQLite's internal autoindexes represent table constraints and cannot
+        be dropped independently; they are intentionally retained.
         """
         with _sqlite_connect(path) as db:
-            trigger_names = [
-                row[0] for row in db.execute(
-                    "SELECT name FROM sqlite_master WHERE type='trigger'"
-                )
+            schema_objects = [
+                (row[0], row[1]) for row in db.execute("""
+                    SELECT type, name FROM sqlite_master
+                    WHERE type IN ('trigger', 'index')
+                      AND name NOT LIKE 'sqlite_autoindex_%'
+                """)
             ]
-            for name in trigger_names:
+            for object_type, name in schema_objects:
                 quoted_name = '"' + name.replace('"', '""') + '"'
-                db.execute("DROP TRIGGER " + quoted_name)
+                db.execute("DROP " + object_type.upper() + " " + quoted_name)
 
     @classmethod
     def restore_from_backup(cls, source, destination, overwrite=False):
@@ -977,7 +981,7 @@ END;
                 source_db.backup(target_db)
             # Never execute backup-supplied trigger SQL during migration or
             # preserve it as executable schema in the restored database.
-            cls._remove_snapshot_triggers(temporary)
+            cls._sanitize_snapshot_schema(temporary)
             cls(str(temporary))
             cls._validate_database_snapshot(temporary)
             cls._publish_database_snapshot(temporary, destination, overwrite)
