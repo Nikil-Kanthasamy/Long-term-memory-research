@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import fsync_directory, validate_distinct_output_paths
+from src.ltm.secure_io import fsync_directory, read_private_bytes, validate_distinct_output_paths
 
 
 class IncompatibleReportsError(ValueError):
@@ -316,7 +316,7 @@ def _load_paired_scores(report, path):
         raise IncompatibleReportsError("score report does not bind a paired-score artifact")
     path = Path(path)
     try:
-        raw = path.read_bytes()
+        raw = read_private_bytes(path, "report input")
         artifact = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise IncompatibleReportsError(f"paired-score artifact is unreadable: {exc}") from exc
@@ -531,7 +531,7 @@ def write_json_atomic(destination, payload, overwrite=True):
 def load_report(path, label):
     """Load one UTF-8 JSON report and normalize read/decode failures."""
     try:
-        return json.loads(Path(path).read_bytes().decode("utf-8"))
+        return json.loads(read_private_bytes(path, "report input").decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise IncompatibleReportsError(f"{label} report is unreadable: {path}") from exc
 
