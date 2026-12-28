@@ -732,9 +732,7 @@ def main():
     if args.manifest or manifest_path.exists():
         try:
             reader_manifest_payload = read_private_bytes(manifest_path, "reader manifest")
-            prepared_manifest_payload = Path(
-                str(args.prepared) + ".manifest.json"
-            ).read_bytes()
+            prepared_manifest_payload = read_private_bytes(Path(str(args.prepared) + ".manifest.json"), "prepared manifest")
         except OSError as exc:
             parser.error(f"cannot read reader/prepared provenance manifest: {exc}")
         reader_manifest = validate_reader_manifest(
