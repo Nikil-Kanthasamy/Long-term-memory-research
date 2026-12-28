@@ -920,7 +920,7 @@ END;
 
     @staticmethod
     def _sanitize_snapshot_schema(path):
-        """Discard backup-supplied triggers and indexes before migrations.
+        """Discard backup-supplied triggers, indexes, and views before migrations.
 
         A SQLite backup is data input, not trusted executable schema. Triggers
         can run during migration backfills or alter later writes. Explicit
@@ -933,7 +933,7 @@ END;
             schema_objects = [
                 (row[0], row[1]) for row in db.execute("""
                     SELECT type, name FROM sqlite_master
-                    WHERE type IN ('trigger', 'index')
+                    WHERE type IN ('trigger', 'index', 'view')
                       AND name NOT LIKE 'sqlite_autoindex_%'
                 """)
             ]
