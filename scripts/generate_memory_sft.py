@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_text
 
 FACTS = [
     ("cache lifetime", "17 minutes"),
@@ -85,7 +85,7 @@ def main():
     base_path = Path(args.base)
     base = [
         json.loads(line)
-        for line in base_path.read_text(encoding="utf-8").splitlines()
+        for line in read_private_bytes(base_path, "base SFT examples").decode("utf-8").splitlines()
         if line.strip()
     ]
     rows = base + build_examples()
