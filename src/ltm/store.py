@@ -721,7 +721,7 @@ END;
                 if memory[4] is not None:
                     try:
                         _validate_embedding(json.loads(memory[4]))
-                    except (TypeError, ValueError, json.JSONDecodeError):
+                    except (TypeError, ValueError, RecursionError):
                         raise ValueError(
                             "Database snapshot contains invalid memory embedding"
                         ) from None
