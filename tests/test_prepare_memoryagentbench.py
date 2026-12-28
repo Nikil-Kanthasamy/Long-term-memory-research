@@ -244,6 +244,23 @@ class MemoryAgentBenchPreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid UTF-8"):
                 read_jsonl(source)
 
+    def test_jsonl_reader_rejects_symlink_and_fifo_inputs(self):
+        from prepare_memoryagentbench import read_jsonl
+        if os.name != "posix":
+            self.skipTest("POSIX no-follow checks")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.jsonl"
+            target.write_text('{"ok":true}\\n', encoding="utf-8")
+            link = root / "link.jsonl"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                read_jsonl(link)
+            fifo = root / "input.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "regular"):
+                read_jsonl(fifo)
+
     def test_export_manifest_requires_exporter_and_runtime_provenance(self):
         from prepare_memoryagentbench import load_export_manifest
         with tempfile.TemporaryDirectory() as directory:
