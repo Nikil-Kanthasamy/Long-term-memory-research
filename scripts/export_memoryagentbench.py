@@ -19,7 +19,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.ltm.secure_io import (
-    validate_distinct_output_paths, write_private_text, write_private_text_chunks,
+    read_private_bytes, sha256_private_file, validate_distinct_output_paths,
+    write_private_text, write_private_text_chunks,
 )
 
 DATASET_ID = "ai-hyz/MemoryAgentBench"
@@ -28,11 +29,7 @@ DEFAULT_SPLITS = ("Accurate_Retrieval", "Conflict_Resolution")
 
 
 def sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_private_file(path, "export input")[0]
 
 
 def _package_version(name):
@@ -102,7 +99,7 @@ def verify_export_manifest(destination, manifest_path=None):
         str(path) + ".manifest.json"
     )
     try:
-        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload = json.loads(read_private_bytes(manifest, "export manifest").decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read export manifest: {manifest}") from exc
     if (
@@ -150,7 +147,7 @@ def verify_export_manifest(destination, manifest_path=None):
     try:
         # Hash and count the exact same byte snapshot. Separate reads would
         # allow a concurrent replacement to mix two different file versions.
-        export_bytes = path.read_bytes()
+        export_bytes = read_private_bytes(path, "exported dataset")
         export_digest = hashlib.sha256(export_bytes).hexdigest()
         export_text = export_bytes.decode("utf-8")
         row_count = sum(1 for _ in io.StringIO(export_text, newline=None))
