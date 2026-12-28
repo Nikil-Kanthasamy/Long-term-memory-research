@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json
 
 try:
     from scripts.build_longmemeval_turn_retrieval_eval import (
@@ -327,7 +327,7 @@ def main():
     if args.bootstrap_resamples < 100:
         parser.error("--bootstrap-resamples must be at least 100")
 
-    histories = json.loads(Path(args.histories).read_text(encoding="utf-8"))
+    histories = json.loads(read_private_bytes(args.histories, "PRAGMA histories").decode("utf-8"))
     metadata = json.loads(Path(args.metadata).read_text(encoding="utf-8"))
     cases, build = build_pragma_cases(histories, metadata)
     if not cases:
