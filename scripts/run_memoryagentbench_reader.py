@@ -900,6 +900,13 @@ def open_private_read_descriptor(path, label):
         raise
 
 
+def read_private_bytes(path, label):
+    """Read an owner-owned regular file through a no-follow descriptor."""
+    descriptor = open_private_read_descriptor(path, label)
+    with os.fdopen(descriptor, "rb") as handle:
+        return handle.read()
+
+
 def read_private_control_text(path, label):
     """Read a private journal through a no-follow descriptor, never a path lookup."""
     descriptor = open_private_read_descriptor(path, label)
@@ -1272,7 +1279,7 @@ def load_prepared_manifest(prepared_path, prepared_payload=None, manifest_payloa
     manifest_path = Path(str(prepared_path) + ".manifest.json")
     try:
         raw_manifest = (
-            manifest_path.read_bytes()
+            read_private_bytes(manifest_path, "prepared dataset manifest")
             if manifest_payload is None else manifest_payload
         )
         manifest = json.loads(raw_manifest.decode("utf-8"))
@@ -1479,7 +1486,7 @@ def build_experiment_manifest(
         prepared_rows = load_jsonl(prepared_path)
 
     if prediction_rows is None or prediction_digest is None:
-        prediction_payload = Path(prediction_path).read_bytes()
+        prediction_payload = read_private_bytes(prediction_path, "prediction checkpoint")
         if prediction_rows is None:
             prediction_rows = load_jsonl(prediction_path, payload=prediction_payload)
         if prediction_digest is None:
@@ -1868,8 +1875,8 @@ def main():
 
     prepared_manifest_path = Path(str(args.prepared) + ".manifest.json")
     try:
-        prepared_payload = Path(args.prepared).read_bytes()
-        prepared_manifest_payload = prepared_manifest_path.read_bytes()
+        prepared_payload = read_private_bytes(args.prepared, "prepared dataset")
+        prepared_manifest_payload = read_private_bytes(prepared_manifest_path, "prepared dataset manifest")
     except OSError as exc:
         raise ValueError(
             f"cannot read prepared dataset or its manifest: {args.prepared}"
