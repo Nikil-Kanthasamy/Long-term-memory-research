@@ -124,6 +124,10 @@ def _prepare_private_database_path(path):
             0o600,
         )
     except FileExistsError:
+        if not nofollow:
+            raise OSError(
+                "safe SQLite database opening is unavailable on this POSIX platform"
+            )
         descriptor = os.open(database, os.O_RDONLY | nofollow)
         try:
             metadata = os.fstat(descriptor)
