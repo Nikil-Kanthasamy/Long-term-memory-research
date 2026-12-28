@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - fix/repository-assessment-remediation
+      - fix/content-rating-manifest-validation-2026-12-25
       - integration/research-audit-2026-12-05
     paths:
       - ".github/workflows/tiny-lm-runtime-tests.yml"
