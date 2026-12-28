@@ -1,6 +1,9 @@
 """Offline retrieval evaluation for annotated query/memory relevance sets."""
+import io
 import json
 from pathlib import Path
+
+from .secure_io import open_private_read
 
 
 def _validate_k(k):
@@ -116,7 +119,7 @@ def evaluate_cases(store, cases, user_id, mode="hybrid", k=5, embed_fn=None,
 def load_cases(path):
     path = Path(path)
     if path.suffix.lower() == ".jsonl":
-        with path.open(encoding="utf-8") as handle:
+        with open_private_read(path, "retrieval evaluation cases") as binary_handle, io.TextIOWrapper(binary_handle, encoding="utf-8") as handle:
             payload = [json.loads(line) for line in handle if line.strip()]
     else:
         with path.open(encoding="utf-8") as handle:
