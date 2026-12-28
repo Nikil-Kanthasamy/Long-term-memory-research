@@ -1012,3 +1012,7 @@ distributable-wheel build/install and unit-test steps. No pull-request event
 run was returned for this feature-branch commit. This confirms the standard
 push workflow only; it does not constitute independent review or close the
 research, legal, security, governance, or production-readiness gates.
+
+### Exact-head CI verification — 29 December 2026 (latest documentation checkpoint)
+
+The historical-baseline clarification commit `b8fc478db39a97e8ae75ce9932800ec979e1ad1d` passed exact-head push CI in workflow run [52405383573](https://github.com/Nikil-Kanthasamy/Long-term-memory-research/actions/runs/52405383573). The Python 3.11, 3.12, and 3.13 jobs all completed successfully, including distributable-wheel build/install and unit-test steps. This verifies the standard push workflow for this exact commit; it does not constitute independent review or close research, legal, security, governance, or production-readiness gates.
