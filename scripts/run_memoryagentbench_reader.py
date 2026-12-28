@@ -1650,7 +1650,7 @@ def write_experiment_manifest(path, manifest, require_matching_configuration=Fal
     path = Path(path)
     if require_matching_configuration and path.exists():
         try:
-            previous = json.loads(read_private_control_text(path, "resume settings lock"))
+            previous = json.loads(read_private_control_text(path, "experiment manifest"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"existing experiment manifest is unreadable: {path}") from exc
         if (not isinstance(previous, dict)
