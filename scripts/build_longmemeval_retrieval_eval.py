@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_json, write_private_text
+from src.ltm.secure_io import read_private_bytes, validate_distinct_output_paths, write_private_json, write_private_text
 
 
 def terms(text):
@@ -286,7 +286,7 @@ def main():
         )
     except (ValueError, FileExistsError) as exc:
         parser.error(str(exc))
-    data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    data = json.loads(read_private_bytes(args.input, "LongMemEval input").decode("utf-8"))
     if not isinstance(data, list):
         parser.error("input dataset must be a JSON array")
     cases, build_summary = build_retrieval_cases(data)
