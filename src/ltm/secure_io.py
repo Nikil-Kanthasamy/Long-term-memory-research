@@ -1,4 +1,5 @@
 """Private, atomic filesystem output helpers for user-derived artifacts."""
+import hashlib
 import json
 import os
 import stat
@@ -75,6 +76,33 @@ def read_private_bytes(path, label="input"):
         with os.fdopen(descriptor, "rb") as handle:
             descriptor = None
             return handle.read()
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def sha256_private_file(path, label="input"):
+    """Fingerprint an owner-owned regular file without following links."""
+    source = Path(path)
+    if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
+        raise OSError("safe input fingerprints require POSIX O_NOFOLLOW support")
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
+    descriptor = os.open(source, flags)
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError(f"{label} must be a regular, singly-linked file: {source}")
+        if os.name == "posix" and metadata.st_uid != os.geteuid():
+            raise PermissionError(f"{label} is not owned by the current user: {source}")
+        digest = hashlib.sha256()
+        size_bytes = 0
+        with os.fdopen(descriptor, "rb") as handle:
+            descriptor = None
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+                size_bytes += len(chunk)
+        return digest.hexdigest(), size_bytes
     finally:
         if descriptor is not None:
             os.close(descriptor)
