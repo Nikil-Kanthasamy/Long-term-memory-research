@@ -79,10 +79,10 @@ class PrivateOutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.jsonl"
-            source.write_bytes(b"first\\nsecond\\n")
+            source.write_bytes(b"first\nsecond\n")
             with open_private_read(source, "stream input") as handle:
-                self.assertEqual(handle.readline(), b"first\\n")
-                self.assertEqual(handle.readline(), b"second\\n")
+                self.assertEqual(handle.readline(), b"first\n")
+                self.assertEqual(handle.readline(), b"second\n")
             fifo = root / "stream.fifo"
             os.mkfifo(fifo)
             with self.assertRaisesRegex(ValueError, "regular"):
