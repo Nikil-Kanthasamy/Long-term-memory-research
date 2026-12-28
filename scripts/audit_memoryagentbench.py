@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import validate_distinct_output_paths, write_private_text
+from src.ltm.secure_io import open_private_read, validate_distinct_output_paths, write_private_text
 
 PRIMARY_SOURCE_PREFIXES = ("eventqa_", "factconsolidation_")
 
@@ -179,7 +179,7 @@ def audit_rows(rows):
 
 def read_jsonl(path):
     rows = []
-    with Path(path).open("rb") as handle:
+    with open_private_read(path, "benchmark JSONL") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             try:
                 line = raw_line.decode("utf-8")
