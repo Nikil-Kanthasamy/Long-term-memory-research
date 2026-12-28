@@ -686,6 +686,53 @@ END;
                             "Database snapshot contains an invalid user partition key"
                         )
 
+            for turn in db.execute(
+                "SELECT text, created_at FROM turns"
+            ):
+                if (
+                    not isinstance(turn[0], str) or not turn[0].strip()
+                    or not isinstance(turn[1], str) or not turn[1].strip()
+                ):
+                    raise ValueError(
+                        "Database snapshot contains invalid turn data"
+                    )
+            for memory in db.execute("""
+                SELECT content, category, importance, confidence, embedding,
+                       created_at, updated_at
+                FROM memories
+            """):
+                if (
+                    not isinstance(memory[0], str) or not memory[0].strip()
+                    or not isinstance(memory[1], str) or not memory[1].strip()
+                    or isinstance(memory[2], bool)
+                    or not isinstance(memory[2], (int, float))
+                    or not math.isfinite(memory[2])
+                    or not 0 <= memory[2] <= 1
+                    or isinstance(memory[3], bool)
+                    or not isinstance(memory[3], (int, float))
+                    or not math.isfinite(memory[3])
+                    or not 0 <= memory[3] <= 1
+                    or not isinstance(memory[5], str) or not memory[5].strip()
+                    or not isinstance(memory[6], str) or not memory[6].strip()
+                ):
+                    raise ValueError(
+                        "Database snapshot contains invalid memory data"
+                    )
+                if memory[4] is not None:
+                    try:
+                        _validate_embedding(json.loads(memory[4]))
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        raise ValueError(
+                            "Database snapshot contains invalid memory embedding"
+                        ) from None
+            for source in db.execute(
+                "SELECT created_at FROM memory_sources"
+            ):
+                if not isinstance(source[0], str) or not source[0].strip():
+                    raise ValueError(
+                        "Database snapshot contains invalid memory source data"
+                    )
+
             # Structural integrity does not establish that provenance rows
             # reference existing records in the same user partition. Treat
             # restored snapshots as untrusted and reject semantic orphans.
