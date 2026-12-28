@@ -10,7 +10,7 @@ import shutil
 from pathlib import Path
 
 from .content import CONTENT_TYPES, LENGTH_TOKEN_BUDGETS, create_content, editorial_review, revise_content
-from .secure_io import open_private_read, read_private_bytes, sha256_private_file, validate_distinct_output_paths, write_private_text
+from .secure_io import open_private_read, sha256_private_file, validate_distinct_output_paths, write_private_text
 
 RATING_FIELDS = (
     "relevance", "personalization", "factual_consistency", "style_consistency",
