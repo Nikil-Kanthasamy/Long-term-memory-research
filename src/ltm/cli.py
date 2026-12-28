@@ -6,7 +6,7 @@ from .llm import generate
 from .memory import answer, remember, retrieve
 from .eval import evaluate_cases, load_cases
 from .store import MemoryStore
-from .secure_io import validate_distinct_output_paths, write_private_text
+from .secure_io import read_private_bytes, validate_distinct_output_paths, write_private_text
 
 
 def _non_empty_text(value):
@@ -270,7 +270,10 @@ def main():
                 print("EDITORIAL REVIEW")
                 print(json.dumps(editorial_review(result["content"]), indent=2, ensure_ascii=False))
         elif args.content_action == "revise":
-            source = Path(args.input).read_text(encoding="utf-8")
+            try:
+                source = read_private_bytes(args.input, "content revision draft").decode("utf-8")
+            except UnicodeDecodeError:
+                raise ValueError("content revision draft must be valid UTF-8") from None
             revised = revise_content(source, args.instructions)
             if args.output: print(f"Saved revised content to {write_content(revised, args.output, overwrite=args.overwrite)}")
             else: print(revised)
