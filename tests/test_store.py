@@ -1110,6 +1110,26 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(trigger)
         self.assertGreater(turn_id, 0)
 
+    def test_restore_discards_backup_supplied_views(self):
+        source_path = Path(self.tmp.name) / "view-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "view-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "view-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        source.add_memory("alice", "Restored fact")
+        source.backup(backup_path)
+        with sqlite3.connect(backup_path) as db:
+            db.execute(
+                "CREATE VIEW attacker_supplied_view AS "
+                "SELECT content FROM memories"
+            )
+        restored = MemoryStore.restore_from_backup(backup_path, restored_path)
+        with sqlite3.connect(restored) as db:
+            view = db.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type='view' AND name='attacker_supplied_view'"
+            ).fetchone()
+        self.assertIsNone(view)
+
     def test_restore_discards_backup_index_that_shadows_application_index(self):
         source_path = Path(self.tmp.name) / "index-source.sqlite3"
         backup_path = Path(self.tmp.name) / "index-backup.sqlite3"
