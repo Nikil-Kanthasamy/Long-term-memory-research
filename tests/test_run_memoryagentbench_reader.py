@@ -1416,7 +1416,7 @@ except RuntimeError:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             target = root / "target.jsonl"
-            target.write_text('{"safe": true}\\n', encoding="utf-8")
+            target.write_text('{"safe": true}\n', encoding="utf-8")
             symlink = root / "predictions.jsonl"
             symlink.symlink_to(target)
             with self.assertRaises(OSError):
