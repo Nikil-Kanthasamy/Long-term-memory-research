@@ -1110,6 +1110,30 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(trigger)
         self.assertGreater(turn_id, 0)
 
+    def test_restore_discards_backup_index_that_shadows_application_index(self):
+        source_path = Path(self.tmp.name) / "index-source.sqlite3"
+        backup_path = Path(self.tmp.name) / "index-backup.sqlite3"
+        restored_path = Path(self.tmp.name) / "index-restored.sqlite3"
+        source = MemoryStore(str(source_path))
+        source.add_memory("alice", "First restored fact")
+        source.backup(backup_path)
+        with sqlite3.connect(backup_path) as db:
+            db.execute("DROP INDEX idx_mem_user_status")
+            db.execute(
+                "CREATE UNIQUE INDEX idx_mem_user_status ON memories(user_id)"
+            )
+
+        restored = MemoryStore.restore_from_backup(backup_path, restored_path)
+        store = MemoryStore(str(restored))
+        store.add_memory("alice", "Second restored fact")
+        with store.connect() as db:
+            index_columns = [
+                row[2] for row in db.execute(
+                    "PRAGMA index_info(idx_mem_user_status)"
+                )
+            ]
+        self.assertEqual(index_columns, ["user_id", "status"])
+
     def test_restore_rejects_cross_user_provenance_in_backup(self):
         source_path = Path(self.tmp.name) / "provenance-source.sqlite3"
         backup_path = Path(self.tmp.name) / "provenance-backup.sqlite3"
