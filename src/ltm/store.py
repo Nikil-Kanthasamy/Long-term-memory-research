@@ -773,11 +773,11 @@ END;
                 try:
                     if memory[1] is not None:
                         start = _parse_aware_timestamp(
-                            memory["valid_from"], "stored valid_from"
+                            memory[1], "stored valid_from"
                         )
                     if memory[2] is not None:
                         end = _parse_aware_timestamp(
-                            memory["valid_until"], "stored valid_until"
+                            memory[2], "stored valid_until"
                         )
                 except ValueError:
                     raise ValueError(
@@ -791,17 +791,17 @@ END;
                     raise ValueError(
                         "Database snapshot contains invalid temporal metadata"
                     )
-                if memory["supersedes_id"] is not None:
+                if memory[3] is not None:
                     predecessor = db.execute("""
                         SELECT valid_from FROM memories WHERE id=?
-                    """, (memory["supersedes_id"],)).fetchone()
+                    """, (memory[3],)).fetchone()
                     if predecessor is None or predecessor[0] is None:
                         raise ValueError(
                             "Database snapshot contains invalid temporal metadata"
                         )
                     try:
                         predecessor_start = _parse_aware_timestamp(
-                            predecessor["valid_from"], "stored predecessor valid_from"
+                            predecessor[0], "stored predecessor valid_from"
                         )
                     except ValueError:
                         raise ValueError(
