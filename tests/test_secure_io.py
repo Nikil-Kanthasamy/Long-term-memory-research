@@ -9,7 +9,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from src.ltm.secure_io import (
-    fsync_directory, open_private_log, validate_distinct_output_paths,
+    fsync_directory, open_private_log, read_private_bytes, validate_distinct_output_paths,
     write_private_json, write_private_text, write_private_text_chunks,
     write_private_torch_checkpoint,
 )
@@ -41,6 +41,28 @@ class PrivateOutputTests(unittest.TestCase):
                 write_private_text(output, {"not": "text"})
             self.assertFalse(output.exists())
             self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_private_input_reader_rejects_symlink_hardlink_and_fifo(self):
+        if os.name != "posix":
+            self.skipTest("POSIX no-follow and ownership checks")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "input.json"
+            target.write_bytes(b'{"ok": true}')
+            symlink = root / "input-link.json"
+            symlink.symlink_to(target)
+            with self.assertRaises(OSError):
+                read_private_bytes(symlink, "test input")
+            hardlink = root / "input-hardlink.json"
+            os.link(target, hardlink)
+            with self.assertRaisesRegex(ValueError, "singly-linked"):
+                read_private_bytes(hardlink, "test input")
+            hardlink.unlink()
+            fifo = root / "input.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "regular"):
+                read_private_bytes(fifo, "test input")
+            self.assertEqual(read_private_bytes(target, "test input"), b'{"ok": true}')
 
     def test_output_path_validator_rejects_input_aliases(self):
         with tempfile.TemporaryDirectory() as directory:
