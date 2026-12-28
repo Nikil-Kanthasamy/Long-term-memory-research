@@ -328,7 +328,7 @@ def main():
         parser.error("--bootstrap-resamples must be at least 100")
 
     histories = json.loads(read_private_bytes(args.histories, "PRAGMA histories").decode("utf-8"))
-    metadata = json.loads(Path(args.metadata).read_text(encoding="utf-8"))
+    metadata = json.loads(read_private_bytes(args.metadata, "PRAGMA metadata").decode("utf-8"))
     cases, build = build_pragma_cases(histories, metadata)
     if not cases:
         raise SystemExit(f"No eligible PRAGMA cases: {build}")
