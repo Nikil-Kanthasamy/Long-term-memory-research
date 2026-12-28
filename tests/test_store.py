@@ -1246,6 +1246,35 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(backup_path, restored_path)
         self.assertFalse(restored_path.exists())
 
+    def test_restore_rejects_invalid_turn_text_and_memory_scores(self):
+        cases = (
+            ("turn", "UPDATE turns SET text='' WHERE id=1", "invalid turn data"),
+            ("score", "UPDATE memories SET importance=1.5 WHERE id=1", "invalid memory data"),
+        )
+        for suffix, tamper_sql, expected in cases:
+            with self.subTest(tamper_sql=tamper_sql):
+                source_path = Path(self.tmp.name) / f"row-data-source-{suffix}.sqlite3"
+                backup_path = Path(self.tmp.name) / f"row-data-backup-{suffix}.sqlite3"
+                restored_path = Path(self.tmp.name) / f"row-data-restored-{suffix}.sqlite3"
+                source = MemoryStore(str(source_path))
+                source.add_turn("alice", "Valid source turn")
+                source.add_memory("alice", "Valid memory")
+                source.backup(backup_path)
+                with sqlite3.connect(backup_path) as db:
+                    trigger_names = [
+                        row[0] for row in db.execute(
+                            "SELECT name FROM sqlite_master WHERE type='trigger'"
+                        )
+                    ]
+                    for name in trigger_names:
+                        db.execute(
+                            'DROP TRIGGER "' + name.replace('"', '""') + '"'
+                        )
+                    db.execute(tamper_sql)
+                with self.assertRaisesRegex(ValueError, expected):
+                    MemoryStore.restore_from_backup(backup_path, restored_path)
+                self.assertFalse(restored_path.exists())
+
     def test_restore_rejects_malformed_stored_embedding(self):
         source_path = Path(self.tmp.name) / "embedding-source.sqlite3"
         backup_path = Path(self.tmp.name) / "embedding-backup.sqlite3"
