@@ -478,7 +478,7 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
     def test_sft_loader_parses_a_stable_text_snapshot(self):
         from scripts.train_tiny_lm_sft import load_examples_text
 
-        rows = load_examples_text('{"prompt":"Q:","response":"A"}\\n')
+        rows = load_examples_text('{"prompt":"Q:","response":"A"}\n')
         self.assertEqual(rows, [{"prompt": "Q:", "response": "A"}])
 
     def test_sft_loader_rejects_non_object_jsonl_rows(self):
@@ -750,7 +750,7 @@ class TinyLMSupervisedTuningTests(unittest.TestCase):
         from scripts.evaluate_tiny_lm_memory_qa import load_cases_text
 
         cases = load_cases_text(
-            '{"question":"Where?","expected_answer":"SQLite","memories":["SQLite stores memories."]}\\n'
+            '{"question":"Where?","expected_answer":"SQLite","memories":["SQLite stores memories."]}\n'
         )
         self.assertEqual(cases[0]["expected_answer"], "SQLite")
 
