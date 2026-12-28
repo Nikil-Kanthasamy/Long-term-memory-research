@@ -1,5 +1,6 @@
 """Private, atomic filesystem output helpers for user-derived artifacts."""
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 import stat
@@ -59,8 +60,9 @@ def validate_distinct_output_paths(inputs, outputs, overwrite=False):
             )
 
 
-def read_private_bytes(path, label="input"):
-    """Read an owner-owned regular file through a no-follow descriptor."""
+@contextmanager
+def open_private_read(path, label="input"):
+    """Yield an owner-owned regular file opened without following links."""
     source = Path(path)
     if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
         raise OSError("safe input reads require POSIX O_NOFOLLOW support")
@@ -75,38 +77,27 @@ def read_private_bytes(path, label="input"):
             raise PermissionError(f"{label} is not owned by the current user: {source}")
         with os.fdopen(descriptor, "rb") as handle:
             descriptor = None
-            return handle.read()
+            yield handle
     finally:
         if descriptor is not None:
             os.close(descriptor)
+
+
+def read_private_bytes(path, label="input"):
+    """Read an owner-owned regular file through a no-follow descriptor."""
+    with open_private_read(path, label) as handle:
+        return handle.read()
 
 
 def sha256_private_file(path, label="input"):
     """Fingerprint an owner-owned regular file without following links."""
-    source = Path(path)
-    if os.name == "posix" and not getattr(os, "O_NOFOLLOW", 0):
-        raise OSError("safe input fingerprints require POSIX O_NOFOLLOW support")
-    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
-    descriptor = os.open(source, flags)
-    try:
-        metadata = os.fstat(descriptor)
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
-            raise ValueError(f"{label} must be a regular, singly-linked file: {source}")
-        if os.name == "posix" and metadata.st_uid != os.geteuid():
-            raise PermissionError(f"{label} is not owned by the current user: {source}")
-        digest = hashlib.sha256()
-        size_bytes = 0
-        with os.fdopen(descriptor, "rb") as handle:
-            descriptor = None
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(chunk)
-                size_bytes += len(chunk)
-        return digest.hexdigest(), size_bytes
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
-
+    digest = hashlib.sha256()
+    size_bytes = 0
+    with open_private_read(path, label) as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+            size_bytes += len(chunk)
+    return digest.hexdigest(), size_bytes
 
 def write_private_text(path, text, overwrite=True):
     """Atomically write UTF-8 text; use overwrite=False for race-safe no-clobber."""
