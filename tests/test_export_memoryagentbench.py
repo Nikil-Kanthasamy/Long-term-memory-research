@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import scripts.export_memoryagentbench as exporter
+
 from scripts.export_memoryagentbench import (
     export_split, sha256_file, verify_export_manifest,
 )
@@ -76,17 +78,17 @@ class MemoryAgentBenchExportSafetyTests(unittest.TestCase):
             output = Path(directory) / "Accurate_Retrieval.jsonl"
             export_split(dataset, "Accurate_Retrieval", output)
             original = output.read_bytes()
-            real_read_bytes = Path.read_bytes
+            real_read_bytes = exporter.read_private_bytes
             calls = []
 
-            def read_then_mutate(path):
-                result = real_read_bytes(path)
-                if path == output:
+            def read_then_mutate(path, label="input"):
+                result = real_read_bytes(path, label)
+                if Path(path) == output:
                     calls.append(path)
-                    path.write_text('{"context":"replacement"}\\n', encoding="utf-8")
+                    Path(path).write_text('{"context":"replacement"}\\n', encoding="utf-8")
                 return result
 
-            with patch.object(Path, "read_bytes", read_then_mutate):
+            with patch.object(exporter, "read_private_bytes", read_then_mutate):
                 manifest = verify_export_manifest(output)
 
             self.assertEqual(len(calls), 1)
