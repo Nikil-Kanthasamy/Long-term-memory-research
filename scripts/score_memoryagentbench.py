@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.ltm.secure_io import fsync_directory, validate_distinct_output_paths
+from src.ltm.secure_io import fsync_directory, open_private_read, read_private_bytes, sha256_private_file, validate_distinct_output_paths
 
 ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
 
@@ -88,7 +88,7 @@ def _read_jsonl_with_sha256(path):
     """Parse JSONL and hash the exact bytes consumed from one open file."""
     rows = []
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with open_private_read(path, "benchmark JSONL") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             digest.update(raw_line)
             try:
@@ -451,7 +451,7 @@ def score(prepared_rows, prediction_rows, seed=20261129, resamples=20000, allow_
 
 def _sha256_file(path):
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with open_private_read(path, "benchmark JSONL") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
@@ -493,7 +493,7 @@ def validate_reader_manifest(
     manifest_path = Path(manifest_path)
     try:
         raw_reader_manifest = (
-            manifest_path.read_bytes()
+            read_private_bytes(manifest_path, "reader manifest")
             if reader_manifest_payload is None else reader_manifest_payload
         )
         manifest = json.loads(raw_reader_manifest.decode("utf-8"))
@@ -522,7 +522,7 @@ def validate_reader_manifest(
     prepared_manifest_path = Path(str(prepared_path) + ".manifest.json")
     try:
         raw_prepared_manifest = (
-            prepared_manifest_path.read_bytes()
+            prepared_read_private_bytes(manifest_path, "reader manifest")
             if prepared_manifest_payload is None else prepared_manifest_payload
         )
         prepared_manifest = json.loads(raw_prepared_manifest.decode("utf-8"))
@@ -731,7 +731,7 @@ def main():
     reader_manifest = None
     if args.manifest or manifest_path.exists():
         try:
-            reader_manifest_payload = manifest_path.read_bytes()
+            reader_manifest_payload = read_private_bytes(manifest_path, "reader manifest")
             prepared_manifest_payload = Path(
                 str(args.prepared) + ".manifest.json"
             ).read_bytes()
