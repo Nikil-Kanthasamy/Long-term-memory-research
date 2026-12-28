@@ -36,6 +36,22 @@ class TinyLMEvaluationUtilityTests(unittest.TestCase):
                 },
             )
 
+    def test_file_fingerprint_rejects_symlink_input(self):
+        import tempfile
+        from pathlib import Path
+        from src.ltm.tiny_lm_eval_utils import file_fingerprint
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "dataset.jsonl"
+            target.write_bytes(b'{"id":1}\\n')
+            alias = Path(directory) / "dataset-link.jsonl"
+            try:
+                alias.symlink_to(target)
+            except (NotImplementedError, OSError) as exc:
+                self.skipTest(f"symlinks are unavailable: {exc}")
+            with self.assertRaises(OSError):
+                file_fingerprint(alias)
+
     def test_next_token_windows_cover_every_target_including_final_partial_window(self):
         token_count = 513
         block_size = 256
