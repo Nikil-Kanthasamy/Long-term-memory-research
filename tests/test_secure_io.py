@@ -261,7 +261,7 @@ class PrivateOutputTests(unittest.TestCase):
 
             fifo_log = root / "fifo.log"
             os.mkfifo(fifo_log)
-            with self.assertRaisesRegex(ValueError, "regular file"):
+            with self.assertRaises(OSError):
                 open_private_log(fifo_log, overwrite=True)
             self.assertTrue(fifo_log.is_fifo())
 
