@@ -1423,12 +1423,16 @@ except RuntimeError:
                 reader.load_jsonl(symlink)
             with self.assertRaises(OSError):
                 reader.sha256_file(symlink)
+            with self.assertRaises(OSError):
+                reader.read_private_bytes(symlink, "prepared dataset")
             hardlink = root / "hardlinked.jsonl"
             os.link(target, hardlink)
             with self.assertRaisesRegex(ValueError, "singly-linked"):
                 reader.load_jsonl(hardlink)
             with self.assertRaisesRegex(ValueError, "singly-linked"):
                 reader.sha256_file(hardlink)
+            with self.assertRaisesRegex(ValueError, "singly-linked"):
+                reader.read_private_bytes(hardlink, "prepared dataset")
             self.assertEqual(reader.load_jsonl(target), [{"safe": True}])
 
     def test_reader_control_journal_rejects_symlink_and_hardlink(self):
