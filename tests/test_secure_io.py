@@ -89,6 +89,25 @@ class PrivateOutputTests(unittest.TestCase):
                 with open_private_read(fifo, "stream input"):
                     self.fail("FIFO must not be opened as a stream")
 
+    @unittest.skipUnless(os.name == "posix", "ownership checks are POSIX-specific")
+    def test_private_stream_reader_rejects_foreign_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "private-input.txt"
+            source.write_text("private", encoding="utf-8")
+            with patch("src.ltm.secure_io.os.geteuid", return_value=os.geteuid() + 1):
+                with self.assertRaisesRegex(PermissionError, "not owned by the current user"):
+                    with open_private_read(source, "stream input"):
+                        self.fail("foreign-owned input must be rejected")
+
+    def test_private_stream_reader_closes_descriptor_after_context_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "private-input.txt"
+            source.write_text("private", encoding="utf-8")
+            with open_private_read(source, "stream input") as handle:
+                self.assertFalse(handle.closed)
+                self.assertEqual(handle.read(), b"private")
+            self.assertTrue(handle.closed)
+
     def test_output_path_validator_rejects_input_aliases(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.json"
