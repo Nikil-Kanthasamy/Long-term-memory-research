@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .store import MemoryStore
-from .secure_io import write_private_text
+from .secure_io import read_private_bytes, write_private_text
 
 
 def _session_text(turns, date_text):
@@ -142,8 +142,9 @@ def run_longmemeval(dataset_path, k=5, limit=None, generate_answers=False,
         isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
     ):
         raise ValueError("limit must be a positive integer when provided")
-    with Path(dataset_path).open(encoding="utf-8") as handle:
-        dataset = json.load(handle)
+    dataset = json.loads(
+        read_private_bytes(dataset_path, "LongMemEval dataset").decode("utf-8")
+    )
     if not isinstance(dataset, list):
         raise ValueError("LongMemEval dataset must be a JSON array")
     questions = dataset[:limit] if limit else dataset
