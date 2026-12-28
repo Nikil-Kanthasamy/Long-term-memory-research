@@ -21,7 +21,8 @@ if str(ROOT) not in sys.path:
 
 from src.ltm.runtime_provenance import runtime_provenance as _runtime_provenance
 from src.ltm.secure_io import (
-    validate_distinct_output_paths, write_private_torch_checkpoint, write_private_json,
+    read_private_bytes, validate_distinct_output_paths,
+    write_private_torch_checkpoint, write_private_json,
 )
 from src.ltm.tiny_lm import ByteTokenizer, TinyLanguageModel, build_memory_prompt, tokenizer_from_checkpoint, load_checkpoint
 
@@ -46,7 +47,7 @@ def load_examples_text(text):
 
 
 def load_examples(path):
-    return load_examples_text(Path(path).read_text(encoding="utf-8"))
+    return load_examples_text(read_private_bytes(path, "SFT dataset").decode("utf-8"))
 
 
 def encode_example(prompt, response, block_size, tokenizer=None):
@@ -130,9 +131,9 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    training_bytes = Path(args.input).read_bytes()
+    training_bytes = read_private_bytes(args.input, "SFT dataset")
     rows = load_examples_text(training_bytes.decode("utf-8"))
-    checkpoint_bytes = Path(args.checkpoint).read_bytes()
+    checkpoint_bytes = read_private_bytes(args.checkpoint, "base checkpoint")
     checkpoint = load_checkpoint(io.BytesIO(checkpoint_bytes), map_location=device)
     model = TinyLanguageModel.from_checkpoint(checkpoint, map_location=device)
     tokenizer = tokenizer_from_checkpoint(checkpoint, allow_legacy_missing=args.legacy_byte_tokenizer)
