@@ -57,6 +57,9 @@ def build_turn_cases(dataset):
     seen_question_ids = set()
     duplicate_session_id_occurrences = 0
     questions_with_duplicate_session_ids = 0
+    session_level_annotation_mismatch_questions = 0
+    answer_session_ids_without_turn_labels = 0
+    turn_label_sessions_missing_from_answer_session_ids = 0
     for row_number, item in enumerate(dataset, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"dataset row {row_number}: expected an object")
@@ -198,9 +201,17 @@ def build_turn_cases(dataset):
                     "text": content.strip(),
                     "relevant": turn.get("has_answer") is True,
                 })
-        if labeled_evidence_session_ids != set(normalized_answer_ids):
-            raise ValueError(
-                f"dataset row {row_number}: has_answer turn labels must match answer_session_ids"
+        answer_session_id_set = set(normalized_answer_ids)
+        if labeled_evidence_session_ids != answer_session_id_set:
+            # The official turn-level protocol defines relevance using
+            # has_answer. Keep those labels authoritative, but disclose
+            # inconsistencies in the redundant session-level annotation.
+            session_level_annotation_mismatch_questions += 1
+            answer_session_ids_without_turn_labels += len(
+                answer_session_id_set - labeled_evidence_session_ids
+            )
+            turn_label_sessions_missing_from_answer_session_ids += len(
+                labeled_evidence_session_ids - answer_session_id_set
             )
         gold_count = sum(turn["relevant"] for turn in turns)
         if not turns:
@@ -229,6 +240,10 @@ def build_turn_cases(dataset):
         "gold_evidence_turns": sum(case["gold_turn_count"] for case in cases),
         "questions_with_duplicate_session_ids": questions_with_duplicate_session_ids,
         "duplicate_session_id_occurrences": duplicate_session_id_occurrences,
+        "session_level_annotation_mismatch_questions": session_level_annotation_mismatch_questions,
+        "answer_session_ids_without_turn_labels": answer_session_ids_without_turn_labels,
+        "turn_label_sessions_missing_from_answer_session_ids": turn_label_sessions_missing_from_answer_session_ids,
+        "session_level_annotation_note": "Session-level answer_session_ids are cross-checked but do not override or invalidate the primary turn-level has_answer labels; inconsistencies are reported here.",
         "session_identity_note": "Turn identity uses session_index and turn_index; repeated source session IDs are preserved as distinct occurrences because the cleaned LongMemEval-S corpus contains distractor duplicates.",
         "coverage_of_answerable_questions": len(cases) / (len(dataset) - abstentions) if len(dataset) > abstentions else 0.0,
     }
