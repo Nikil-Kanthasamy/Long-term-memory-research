@@ -1,2 +1,3 @@
 # Optional public starter corpus loader.
-datasets>=3,<5
+# Keep the shared datasets dependency on the patched 5.2.x-or-later line.
+datasets>=5.2.0,<6
