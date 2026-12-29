@@ -1447,6 +1447,16 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertFalse(destination.exists())
         self.assertTrue(link.is_symlink())
 
+    def test_restore_rejects_sqlite_journal_sidecars(self):
+        source = Path(self.tmp.name) / "journal-source.sqlite3"
+        destination = Path(self.tmp.name) / "journal-destination.sqlite3"
+        self.store.add_memory("alice", "Snapshot fact")
+        self.store.backup(source)
+        Path(str(source) + "-journal").write_bytes(b"untrusted journal sidecar")
+        with self.assertRaisesRegex(ValueError, "SQLite sidecar files"):
+            MemoryStore.restore_from_backup(source, destination)
+        self.assertFalse(destination.exists())
+
     def test_restore_rejects_wal_mode_source_instead_of_omitting_sidecar_data(self):
         source = Path(self.tmp.name) / "wal-source.sqlite3"
         destination = Path(self.tmp.name) / "wal-restored.sqlite3"
