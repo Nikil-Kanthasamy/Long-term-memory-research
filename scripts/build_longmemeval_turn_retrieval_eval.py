@@ -60,6 +60,9 @@ def build_turn_cases(dataset):
     session_level_annotation_mismatch_questions = 0
     answer_session_ids_without_turn_labels = 0
     turn_label_sessions_missing_from_answer_session_ids = 0
+    questions_with_future_session_dates = 0
+    future_dated_session_occurrences = 0
+    future_dated_labeled_evidence_turns = 0
     for row_number, item in enumerate(dataset, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"dataset row {row_number}: expected an object")
@@ -127,10 +130,13 @@ def build_turn_cases(dataset):
             _parse_dataset_datetime(date, f"haystack_dates[{index}]", row_number)
             for index, date in enumerate(dates)
         ]
-        if any(date > question_datetime for date in parsed_session_dates):
-            raise ValueError(
-                f"dataset row {row_number}: haystack session dates cannot be after question_date"
-            )
+        future_session_indices = {
+            index for index, date in enumerate(parsed_session_dates)
+            if date > question_datetime
+        }
+        if future_session_indices:
+            questions_with_future_session_dates += 1
+            future_dated_session_occurrences += len(future_session_indices)
         if not isinstance(answer_session_ids, list):
             raise ValueError(f"dataset row {row_number}: answer_session_ids must be a list")
         normalized_answer_ids = [
@@ -169,6 +175,8 @@ def build_turn_cases(dataset):
                     )
                 if turn.get("has_answer") is True:
                     labeled_evidence_session_ids.add(session_id)
+                    if session_index in future_session_indices:
+                        future_dated_labeled_evidence_turns += 1
                 content = turn.get("content")
                 if turn.get("has_answer") is True and (
                     not isinstance(content, str) or not content.strip()
@@ -243,6 +251,10 @@ def build_turn_cases(dataset):
         "session_level_annotation_mismatch_questions": session_level_annotation_mismatch_questions,
         "answer_session_ids_without_turn_labels": answer_session_ids_without_turn_labels,
         "turn_label_sessions_missing_from_answer_session_ids": turn_label_sessions_missing_from_answer_session_ids,
+        "questions_with_future_session_dates": questions_with_future_session_dates,
+        "future_dated_session_occurrences": future_dated_session_occurrences,
+        "future_dated_labeled_evidence_turns": future_dated_labeled_evidence_turns,
+        "temporal_anomaly_note": "All supplied haystack sessions remain retrieval candidates; sessions dated after question_date are counted, not silently filtered. Future-dated gold turns are included in the reported count.",
         "session_level_annotation_note": "Session-level answer_session_ids are cross-checked but do not override or invalidate the primary turn-level has_answer labels; inconsistencies are reported here.",
         "session_identity_note": "Turn identity uses session_index and turn_index; repeated source session IDs are preserved as distinct occurrences because the cleaned LongMemEval-S corpus contains distractor duplicates.",
         "coverage_of_answerable_questions": len(cases) / (len(dataset) - abstentions) if len(dataset) > abstentions else 0.0,
