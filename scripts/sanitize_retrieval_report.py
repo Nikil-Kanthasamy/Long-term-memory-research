@@ -58,7 +58,13 @@ SAFE_ENUM_METADATA = {
 }
 SAFE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{7,64}$")
 SAFE_PROTOCOL_PATTERN = re.compile(r"^v?[0-9]+(?:[.][0-9]+){0,2}$")
-SAFE_BOOLEAN_KEYS = {"complete", "verified", "partial", "is_aggregate"}
+SAFE_BOOLEAN_KEYS = {
+    "complete", "verified", "partial", "is_aggregate",
+    "turn_level_has_answer_is_primary",
+    "session_level_annotations_are_diagnostic_only",
+    "future_dated_sessions_retained",
+    "duplicate_session_ids_preserved_by_occurrence_index",
+}
 SAFE_NUMERIC_KEYS = {
     "correct", "total", "exact_contains_accuracy", "mean_token_f1",
     "mean_nll", "mean_perplexity", "total_scored_tokens", "k", "top_k",
