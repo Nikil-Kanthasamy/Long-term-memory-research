@@ -605,6 +605,11 @@ END;
         # the directory entry between initialization and this point.
 
     def connect(self):
+        # Revalidate the pathname before every SQLite open. A database can be
+        # unlinked or replaced after store construction; without this check,
+        # SQLite may recreate it with umask-dependent permissions or follow a
+        # replacement symlink.
+        _prepare_private_database_path(self.path)
         db = _sqlite_connect(self.path)
         db.execute("PRAGMA secure_delete=ON")
         db.execute("PRAGMA busy_timeout=5000")
