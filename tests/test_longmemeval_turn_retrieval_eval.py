@@ -113,11 +113,15 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
             build_turn_cases([item])
 
-    def test_turn_builder_requires_session_and_turn_evidence_labels_to_match(self):
+    def test_turn_builder_reports_session_level_annotation_mismatches_but_uses_turn_labels(self):
         item = self.fixture()[0]
         item["answer_session_ids"] = ["s2"]
-        with self.assertRaisesRegex(ValueError, "has_answer turn labels must match"):
-            build_turn_cases([item])
+        cases, summary = build_turn_cases([item])
+        self.assertEqual(summary["session_level_annotation_mismatch_questions"], 1)
+        self.assertEqual(summary["answer_session_ids_without_turn_labels"], 1)
+        self.assertEqual(summary["turn_label_sessions_missing_from_answer_session_ids"], 1)
+        self.assertEqual(cases[0]["gold_turn_count"], 1)
+        self.assertTrue(cases[0]["turns"][1]["relevant"])
 
         item = self.fixture()[0]
         item["haystack_sessions"][0][1]["has_answer"] = "true"
