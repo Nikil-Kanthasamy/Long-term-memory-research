@@ -76,7 +76,11 @@ def main():
         help=("Self-contained SQLite snapshot (prefer a file created by 'ltm backup'; "
               "sources with SQLite sidecars are not accepted)"),
     )
-    restore.add_argument("--force", action="store_true", help="Replace the configured live database")
+    restore.add_argument(
+        "--force", action="store_true",
+        help=("Replace the configured database file; stop all application processes first "
+              "because already-open SQLite connections keep using the old file"),
+    )
     evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True, type=_non_empty_text); evaluate.add_argument("--dataset", required=True, type=_non_empty_text); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=_positive_int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
     lme = sub.add_parser("longmemeval"); lme.add_argument("--dataset", required=True, type=_non_empty_text); lme.add_argument("--k", type=_positive_int, default=5); lme.add_argument("--retrieval-mode", choices=["lexical", "bm25"], default="lexical"); lme.add_argument("--limit", type=_positive_int); lme.add_argument("--output", default="results/longmemeval_retrieval.json"); lme.add_argument("--generate-answers", action="store_true"); lme.add_argument("--predictions", default="results/longmemeval_hypotheses.jsonl"); lme.add_argument("--overwrite", action="store_true", help="explicitly replace existing reports and predictions")
     content = sub.add_parser("content", help="Create or revise multi-format content using long-term memory")
