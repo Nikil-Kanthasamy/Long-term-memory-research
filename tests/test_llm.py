@@ -97,7 +97,7 @@ class GeminiGenerationTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             with patch("src.ltm.llm.setting", return_value="gemini-test"):
                 with patch("src.ltm.llm.urllib.request.urlopen") as urlopen:
-                    urlopen.return_value.__enter__.return_value.read.side_effect = [b"\\xff", b""]
+                    urlopen.return_value.__enter__.return_value.read.side_effect = [bytes([255]), b""]
                     with self.assertRaisesRegex(GeminiError, "invalid JSON response"):
                         generate("A private prompt")
 
