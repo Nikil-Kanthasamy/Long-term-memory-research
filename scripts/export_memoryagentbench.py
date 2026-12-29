@@ -1,7 +1,7 @@
 """Export pinned MemoryAgentBench splits to local JSONL for auditing.
 
 Install the optional upstream reader with:
-    python -m pip install "datasets>=3,<5"
+    python -m pip install "datasets>=5.2.0,<6"
 
 No benchmark rows are written to this repository. Keep exported files local and
 treat the conversation/question/answer text as benchmark data.
@@ -176,7 +176,7 @@ def main():
         from datasets import load_dataset
     except ImportError as exc:
         raise SystemExit(
-            'Missing optional dependency. Install with: pip install "datasets>=3,<5"'
+            'Missing optional dependency. Install with: pip install "datasets>=5.2.0,<6"'
         ) from exc
 
     dataset = load_dataset(DATASET_ID, revision=DATASET_REVISION)
