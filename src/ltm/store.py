@@ -976,7 +976,8 @@ END;
         with open_private_read(source, "restore source") as source_handle:
             source_before = os.fstat(source_handle.fileno())
             flags = (os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
-                     | getattr(os, "O_CLOEXEC", 0))
+                     | getattr(os, "O_CLOEXEC", 0)
+                     | getattr(os, "O_NONBLOCK", 0))
             descriptor = os.open(temporary, flags)
             try:
                 metadata = os.fstat(descriptor)
