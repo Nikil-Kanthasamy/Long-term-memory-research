@@ -1468,6 +1468,20 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(source, destination)
         self.assertFalse(destination.exists())
 
+    @unittest.skipUnless(
+        os.name == "posix" and getattr(os, "O_NONBLOCK", 0),
+        "nonblocking FIFO open is POSIX-specific",
+    )
+    def test_restore_staging_rejects_fifo_without_blocking(self):
+        source = Path(self.tmp.name) / "fifo-source.sqlite3"
+        temporary = Path(self.tmp.name) / "fifo-staging-target.tmp"
+        self.store.add_memory("alice", "Snapshot fact")
+        self.store.backup(source)
+        os.mkfifo(temporary)
+        with self.assertRaises(OSError):
+            MemoryStore._stage_restore_source(source, temporary)
+        self.assertTrue(stat.S_ISFIFO(temporary.stat().st_mode))
+
     @unittest.skipUnless(os.name == "posix", "owner checks are POSIX-specific")
     def test_restore_checks_staging_owner_before_truncating(self):
         from types import SimpleNamespace
