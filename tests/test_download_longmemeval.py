@@ -1,4 +1,5 @@
 import hashlib
+import io
 import os
 import stat
 import json
@@ -10,11 +11,23 @@ from pathlib import Path
 
 from scripts.download_longmemeval import (
     DATASET_REVISION,
+    DOWNLOAD_TIMEOUT_SECONDS,
+    _download_to_handle,
     download_dataset_file,
 )
 
 
 class LongMemEvalDownloadTests(unittest.TestCase):
+    def test_network_download_uses_a_bounded_timeout(self):
+        url = "https://example.invalid/dataset.json"
+        destination = io.BytesIO()
+        response = io.BytesIO(b"dataset bytes")
+        with patch("scripts.download_longmemeval.urlopen", return_value=response) as open_url:
+            _download_to_handle(url, destination)
+        open_url.assert_called_once_with(url, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+        self.assertEqual(destination.getvalue(), b"dataset bytes")
+        self.assertEqual(DOWNLOAD_TIMEOUT_SECONDS, 60)
+
     def test_download_uses_pinned_revision_and_writes_file_fingerprint(self):
         payload = b'{"question_id":"q1"}\\n'
         seen = {}
