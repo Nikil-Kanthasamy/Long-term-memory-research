@@ -85,7 +85,7 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "every haystack_dates entry"):
             build_turn_cases([item])
 
-    def test_turn_builder_rejects_unparseable_and_future_session_dates(self):
+    def test_turn_builder_rejects_unparseable_dates_and_reports_future_session_dates(self):
         item = self.fixture()[0]
         item["haystack_dates"] = ["not-a-date", "2024/02/01"]
         with self.assertRaisesRegex(ValueError, "haystack_dates\\[0\\] has an unsupported date format"):
@@ -93,8 +93,14 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
 
         item = self.fixture()[0]
         item["haystack_dates"] = ["2024/01/01", "2024/04/01"]
-        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
-            build_turn_cases([item])
+        item["answer_session_ids"] = ["s1", "s2"]
+        item["haystack_sessions"][1][0]["has_answer"] = True
+        cases, summary = build_turn_cases([item])
+        self.assertEqual(summary["questions_with_future_session_dates"], 1)
+        self.assertEqual(summary["future_dated_session_occurrences"], 1)
+        self.assertEqual(summary["future_dated_labeled_evidence_turns"], 1)
+        self.assertEqual(cases[0]["gold_turn_count"], 2)
+        self.assertEqual(cases[0]["turns"][-1]["date"], "2024/04/01")
 
     def test_turn_builder_accepts_documented_weekday_and_iso_date_formats(self):
         item = self.fixture()[0]
