@@ -149,11 +149,18 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             ["2024/01/01", "2024/01/01", "2024/02/01"],
         )
 
-    def test_turn_builder_rejects_duplicate_session_ids(self):
+    def test_turn_builder_preserves_duplicate_source_session_ids_as_distinct_occurrences(self):
         item = self.fixture()[0]
         item["haystack_session_ids"] = ["s1", "s1"]
-        with self.assertRaisesRegex(ValueError, "session IDs must be non-empty and unique"):
-            build_turn_cases([item])
+        cases, summary = build_turn_cases([item])
+        self.assertEqual(summary["questions_with_duplicate_session_ids"], 1)
+        self.assertEqual(summary["duplicate_session_id_occurrences"], 1)
+        self.assertEqual(
+            [(turn["turn_id"], turn["session_index"], turn["session_id"], turn["relevant"])
+             for turn in cases[0]["turns"]],
+            [("0:0", 0, "s1", False), ("0:1", 0, "s1", True), ("1:0", 1, "s1", False)],
+        )
+        self.assertEqual(cases[0]["gold_turn_count"], 1)
 
     def test_abstentions_and_unlabeled_questions_are_accounted_for(self):
         data = self.fixture() + [{
