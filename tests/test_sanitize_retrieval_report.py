@@ -14,6 +14,44 @@ from sanitize_retrieval_report import aggregate_only, sanitize_document, main
 
 
 class RetrievalReportSanitizerTests(unittest.TestCase):
+    def test_preserves_allowlisted_retrieval_metrics_and_dataset_quality_counts(self):
+        report = {
+            "build": {
+                "total_questions": 500,
+                "answerable_questions": 470,
+                "questions_with_duplicate_session_ids": 12,
+                "future_dated_labeled_evidence_turns": 64,
+                "session_level_annotation_mismatch_questions": 32,
+                "session_identity_note": "free text must not be retained",
+                "question_ids": ["private-question-id"],
+            },
+            "retrieval_bm25": {
+                "hit_at_10": 0.849,
+                "recall_at_10": 0.762,
+                "mrr": 0.663,
+                "questions": 470,
+                "by_question_type": {
+                    "temporal-reasoning": {"mrr": 0.66, "questions": 127}
+                },
+                "per_question": [{"question_id": "private", "rank": 1}],
+            },
+            "bm25_failure_analysis": {
+                "worst_examples": [{"question": "private question"}]
+            },
+        }
+        safe = aggregate_only(report)
+        self.assertEqual(safe["build"]["total_questions"], 500)
+        self.assertEqual(safe["build"]["questions_with_duplicate_session_ids"], 12)
+        self.assertEqual(safe["build"]["future_dated_labeled_evidence_turns"], 64)
+        self.assertEqual(safe["build"]["session_level_annotation_mismatch_questions"], 32)
+        self.assertNotIn("session_identity_note", safe["build"])
+        self.assertNotIn("question_ids", safe["build"])
+        self.assertEqual(safe["retrieval_bm25"]["hit_at_10"], 0.849)
+        self.assertEqual(safe["retrieval_bm25"]["recall_at_10"], 0.762)
+        self.assertEqual(safe["retrieval_bm25"]["by_question_type"]["temporal-reasoning"]["questions"], 127)
+        self.assertNotIn("per_question", safe["retrieval_bm25"])
+        self.assertNotIn("bm25_failure_analysis", safe)
+
     def test_removes_nested_example_text_and_identity_fields(self):
         report = {
             "benchmark": "Example",
