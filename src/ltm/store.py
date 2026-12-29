@@ -987,9 +987,10 @@ END;
                 # Validate the opened inode before truncating it: a writable
                 # parent directory must not let a path swap truncate a foreign
                 # file before the ownership check runs.
-                os.ftruncate(descriptor, 0)
                 with os.fdopen(descriptor, "wb") as target_handle:
                     descriptor = None
+                    target_handle.seek(0)
+                    target_handle.truncate(0)
                     header = bytearray()
                     while True:
                         chunk = source_handle.read(1024 * 1024)
