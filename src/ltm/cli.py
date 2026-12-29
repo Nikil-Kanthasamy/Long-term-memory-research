@@ -74,7 +74,7 @@ def main():
     restore.add_argument(
         "--input", required=True,
         help=("Self-contained SQLite snapshot (prefer a file created by 'ltm backup'; "
-              "WAL-mode live database files are not accepted)"),
+              "sources with SQLite sidecars are not accepted)"),
     )
     restore.add_argument("--force", action="store_true", help="Replace the configured live database")
     evaluate = sub.add_parser("evaluate"); evaluate.add_argument("--user", required=True, type=_non_empty_text); evaluate.add_argument("--dataset", required=True, type=_non_empty_text); evaluate.add_argument("--mode", choices=["lexical", "semantic", "hybrid"], default="hybrid"); evaluate.add_argument("--k", type=_positive_int, default=5); evaluate.add_argument("--output"); evaluate.add_argument("--overwrite", action="store_true", help="explicitly replace an existing report")
