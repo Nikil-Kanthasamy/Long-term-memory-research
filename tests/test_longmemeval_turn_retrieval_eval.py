@@ -116,8 +116,10 @@ class LongMemEvalTurnRetrievalTests(unittest.TestCase):
             "2024/01/01 (Mon) 09:30",
             "2024/03/01 (Fri) 12:01",
         ]
-        with self.assertRaisesRegex(ValueError, "cannot be after question_date"):
-            build_turn_cases([item])
+        cases, summary = build_turn_cases([item])
+        self.assertEqual(len(cases), 1)
+        self.assertEqual(summary["questions_with_future_session_dates"], 1)
+        self.assertEqual(summary["future_dated_session_occurrences"], 1)
 
     def test_turn_builder_reports_session_level_annotation_mismatches_but_uses_turn_labels(self):
         item = self.fixture()[0]
