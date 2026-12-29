@@ -5,6 +5,7 @@ on:
     branches:
       - research/long-term-memory-starter
       - integration/research-audit-2026-12-05
+      - fix/content-rating-manifest-validation-2026-12-25
     paths:
       - .github/workflows/locomo-retrieval.yml
       - scripts/build_locomo_turn_retrieval_eval.py
@@ -34,14 +35,17 @@ jobs:
       - name: Download pinned LoCoMo dataset
         run: |
           mkdir -p data results
-          curl --fail --location --retry 3 \
+          curl --fail --location --connect-timeout 20 --max-time 300 \
+            --retry 3 --retry-all-errors --retry-max-time 600 \
             https://raw.githubusercontent.com/snap-research/locomo/cbfbc1dba6bc53d00625212a0f22d55ffee7c1fc/data/locomo10.json \
-            --output data/locomo10.json
+            --output data/locomo10.json.tmp
           python - <<'PY'
           import json
           from pathlib import Path
-          data = json.loads(Path("data/locomo10.json").read_text(encoding="utf-8"))
+          path = Path("data/locomo10.json.tmp")
+          data = json.loads(path.read_text(encoding="utf-8"))
           assert isinstance(data, list) and len(data) == 10, "Unexpected LoCoMo dataset shape"
+          path.replace("data/locomo10.json")
           print(f"Validated {len(data)} LoCoMo conversations")
           PY
 
