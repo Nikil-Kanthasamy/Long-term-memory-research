@@ -2002,5 +2002,17 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(history[0]["id"], predecessor)
         self.assertIsNone(history[0]["valid_until"])
         self.assertEqual(history[0]["status"], "active")
+    @unittest.skipUnless(os.name == "posix", "POSIX directory permissions")
+    def test_backup_and_restore_create_private_parent_directories(self):
+        backup_parent = Path(self.tmp.name) / "new-backup-parent"
+        backup = backup_parent / "snapshot.sqlite3"
+        self.store.backup(backup)
+        self.assertEqual(stat.S_IMODE(backup_parent.stat().st_mode), 0o700)
+
+        restore_parent = Path(self.tmp.name) / "new-restore-parent"
+        restored = restore_parent / "database.sqlite3"
+        MemoryStore.restore_from_backup(backup, restored)
+        self.assertEqual(stat.S_IMODE(restore_parent.stat().st_mode), 0o700)
+
 if __name__ == "__main__":
     unittest.main()
