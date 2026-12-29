@@ -89,10 +89,12 @@ typical locations, sensitivity, and operator deletion boundaries.
 - No encryption at rest, field-level encryption, key rotation, or encrypted
   backup format is implemented.
 - Restore accepts only owner-owned, singly-linked regular source files opened
-  without following symlinks. It stages bytes from one opened descriptor,
+  without following symlinks. It validates the private staging inode's
+  ownership before truncating it, stages bytes from one opened descriptor,
   checks source metadata before and after the copy, and validates that staged
-  snapshot, preventing pathname swaps and detecting ordinary in-place changes
-  during staging. Sources with SQLite WAL, shared-memory, or rollback-journal
+  snapshot. This prevents pathname swaps, avoids truncating a foreign staging
+  target, and detects ordinary in-place changes during staging. Sources with
+  SQLite WAL, shared-memory, or rollback-journal
   sidecars are rejected; a raw main-file copy cannot safely include sidecar
   state. Create a self-contained backup with the application's backup command
   first. This narrows the restore input
