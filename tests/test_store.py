@@ -1468,6 +1468,38 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(source, destination)
         self.assertFalse(destination.exists())
 
+    @unittest.skipUnless(os.name == "posix", "owner checks are POSIX-specific")
+    def test_restore_checks_staging_owner_before_truncating(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        source = Path(self.tmp.name) / "owner-check-source.sqlite3"
+        temporary = Path(self.tmp.name) / "foreign-staging-target.tmp"
+        self.store.add_memory("alice", "Snapshot fact")
+        self.store.backup(source)
+        temporary.write_bytes(b"must not be truncated")
+
+        real_fstat = os.fstat
+        calls = 0
+
+        def foreign_staging_owner(descriptor):
+            nonlocal calls
+            calls += 1
+            metadata = real_fstat(descriptor)
+            if calls == 3:
+                return SimpleNamespace(
+                    st_mode=metadata.st_mode, st_nlink=metadata.st_nlink,
+                    st_uid=os.geteuid() + 1,
+                )
+            return metadata
+
+        with patch("src.ltm.store.os.fstat", side_effect=foreign_staging_owner):
+            with patch("src.ltm.store.os.ftruncate") as truncate:
+                with self.assertRaisesRegex(PermissionError, "not owned by the current user"):
+                    MemoryStore._stage_restore_source(source, temporary)
+                truncate.assert_not_called()
+        self.assertEqual(temporary.read_bytes(), b"must not be truncated")
+
     def test_restore_rejects_source_metadata_change_during_staging(self):
         from types import SimpleNamespace
         from unittest.mock import patch
