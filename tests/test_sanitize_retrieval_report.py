@@ -16,6 +16,7 @@ from sanitize_retrieval_report import aggregate_only, sanitize_document, main
 class RetrievalReportSanitizerTests(unittest.TestCase):
     def test_preserves_allowlisted_retrieval_metrics_and_dataset_quality_counts(self):
         report = {
+            "questions": ["private question text"],
             "build": {
                 "total_questions": 500,
                 "answerable_questions": 470,
@@ -40,6 +41,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
             },
         }
         safe = aggregate_only(report)
+        self.assertNotIn("questions", safe)
         self.assertEqual(safe["build"]["total_questions"], 500)
         self.assertEqual(safe["build"]["questions_with_duplicate_session_ids"], 12)
         self.assertEqual(safe["build"]["future_dated_labeled_evidence_turns"], 64)
