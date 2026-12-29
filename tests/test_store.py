@@ -1494,10 +1494,8 @@ class MemoryStoreTests(unittest.TestCase):
             return metadata
 
         with patch("src.ltm.store.os.fstat", side_effect=foreign_staging_owner):
-            with patch("src.ltm.store.os.ftruncate") as truncate:
-                with self.assertRaisesRegex(PermissionError, "not owned by the current user"):
-                    MemoryStore._stage_restore_source(source, temporary)
-                truncate.assert_not_called()
+            with self.assertRaisesRegex(PermissionError, "not owned by the current user"):
+                MemoryStore._stage_restore_source(source, temporary)
         self.assertEqual(temporary.read_bytes(), b"must not be truncated")
 
     def test_restore_rejects_source_metadata_change_during_staging(self):
