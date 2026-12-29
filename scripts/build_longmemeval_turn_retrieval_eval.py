@@ -55,6 +55,8 @@ def build_turn_cases(dataset):
     cases, skipped = [], Counter()
     abstentions = 0
     seen_question_ids = set()
+    duplicate_session_id_occurrences = 0
+    questions_with_duplicate_session_ids = 0
     for row_number, item in enumerate(dataset, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"dataset row {row_number}: expected an object")
@@ -99,9 +101,12 @@ def build_turn_cases(dataset):
         if (
             len(normalized_session_ids) != len(session_ids)
             or any(not session_id for session_id in normalized_session_ids)
-            or len(set(normalized_session_ids)) != len(normalized_session_ids)
         ):
-            raise ValueError(f"dataset row {row_number}: session IDs must be non-empty and unique")
+            raise ValueError(f"dataset row {row_number}: session IDs must be non-empty strings or integers")
+        duplicate_count = len(normalized_session_ids) - len(set(normalized_session_ids))
+        if duplicate_count:
+            duplicate_session_id_occurrences += duplicate_count
+            questions_with_duplicate_session_ids += 1
         dates = item.get("haystack_dates")
         if dates is None:
             dates = []
@@ -222,6 +227,9 @@ def build_turn_cases(dataset):
         "skipped_by_reason": dict(sorted(skipped.items())),
         "turns_total": sum(len(case["turns"]) for case in cases),
         "gold_evidence_turns": sum(case["gold_turn_count"] for case in cases),
+        "questions_with_duplicate_session_ids": questions_with_duplicate_session_ids,
+        "duplicate_session_id_occurrences": duplicate_session_id_occurrences,
+        "session_identity_note": "Turn identity uses session_index and turn_index; repeated source session IDs are preserved as distinct occurrences because the cleaned LongMemEval-S corpus contains distractor duplicates.",
         "coverage_of_answerable_questions": len(cases) / (len(dataset) - abstentions) if len(dataset) > abstentions else 0.0,
     }
     return cases, summary
