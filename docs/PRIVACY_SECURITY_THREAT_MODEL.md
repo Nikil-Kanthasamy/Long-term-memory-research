@@ -92,9 +92,10 @@ typical locations, sensitivity, and operator deletion boundaries.
   without following symlinks. It stages bytes from one opened descriptor,
   checks source metadata before and after the copy, and validates that staged
   snapshot, preventing pathname swaps and detecting ordinary in-place changes
-  during staging. WAL-mode source files are rejected because a raw main-file copy
-  cannot safely include a changing WAL sidecar; create a self-contained backup
-  with the application's backup command first. This narrows the restore input
+  during staging. Sources with SQLite WAL, shared-memory, or rollback-journal
+  sidecars are rejected; a raw main-file copy cannot safely include sidecar
+  state. Create a self-contained backup with the application's backup command
+  first. This narrows the restore input
   contract but does not defend against a compromised owning account or hostile
   SQLite parser vulnerabilities.
 - The read-only local artifact inventory scans only explicitly supplied paths and
