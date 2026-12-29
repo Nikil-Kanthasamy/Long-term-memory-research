@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - research/long-term-memory-starter
+      - fix/content-rating-manifest-validation-2026-12-25
     paths:
       - .github/workflows/memoryagentbench-env-smoke.yml
       - pyproject.toml
