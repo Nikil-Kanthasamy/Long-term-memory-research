@@ -31,6 +31,9 @@ AGGREGATE_MEMORY_METRIC_KEYS = {
 SAFE_CONTAINER_KEYS = {
     "metrics", "summary", "protocol", "bm25_parameter_sweep", "default",
     "metrics_by_type", "aggregate", "counts_by_type", "condition_metrics",
+    "build", "by_question_type", "retrieval_bm25", "retrieval_jaccard",
+    "retrieval_rrf_bm25_jaccard", "retrieval_bm25_stopword_ablation",
+    "retrieval_bm25_selective_stopword_ablation",
     "results_by_condition", "by_split", "by_source", "by_category",
     "configuration", "config", "parameters", "retrieval", "evaluation",
 }
@@ -39,6 +42,8 @@ SAFE_LABEL_KEYS = {
     "single_hop", "multi_hop", "bm25", "lexical", "semantic", "hybrid",
     "oracle", "ltm_lexical_store", "ltm_extracted_memory", "default",
     "accurate_retrieval", "conflict_resolution", "eventqa",
+    "knowledge-update", "multi-session", "single-session-assistant",
+    "single-session-preference", "single-session-user", "temporal-reasoning",
 }
 SAFE_ENUM_METADATA = {
     "benchmark": {"memoryagentbench", "locomo", "pragma", "longmemeval"},
@@ -59,11 +64,17 @@ SAFE_NUMERIC_KEYS = {
     "mean_nll", "mean_perplexity", "total_scored_tokens", "k", "top_k",
     "seed", "steps", "epochs", "batch_size", "questions_scored",
     "contexts_scored", "unannotated_questions", "prepared_questions",
-    "annotated_questions",
+    "annotated_questions", "questions", "total_questions", "answerable_questions",
+    "abstention_questions", "eligible_questions", "skipped_questions", "turns_total",
+    "gold_evidence_turns", "duplicate_session_id_occurrences",
+    "questions_with_duplicate_session_ids", "session_level_annotation_mismatch_questions",
+    "answer_session_ids_without_turn_labels", "turn_label_sessions_missing_from_answer_session_ids",
+    "questions_with_future_session_dates", "future_dated_session_occurrences",
+    "future_dated_labeled_evidence_turns",
 }
 METRIC_KEY_PATTERN = re.compile(
     r"^(?:mean_|median_|std_|min_|max_|total_|count_|coverage_|"
-    r"precision(?:_at_\d+|_at_k)?|recall(?:_at_\d+|_at_k)?|"
+    r"hit_at_\d+|precision(?:_at_\d+|_at_k)?|recall(?:_at_\d+|_at_k)?|"
     r"f1(?:_at_\d+|_at_k)?|mrr|map|ndcg(?:_at_\d+|_at_k)?|"
     r"hit_rate|exact_match(?:_accuracy)?|accuracy|perplexity|nll|score)$"
 )
