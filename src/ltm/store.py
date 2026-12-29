@@ -907,7 +907,7 @@ END;
 
     @staticmethod
     def _temporary_database_path(destination):
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         handle = tempfile.NamedTemporaryFile(
             prefix=f".{destination.name}.", suffix=".tmp",
             dir=destination.parent, delete=False,
