@@ -1464,7 +1464,7 @@ class MemoryStoreTests(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal")
             db.execute("CREATE TABLE sample (value TEXT)")
             db.execute("INSERT INTO sample VALUES ('committed in WAL')")
-        with self.assertRaisesRegex(ValueError, "self-contained SQLite snapshot"):
+        with self.assertRaisesRegex(ValueError, "SQLite sidecar files"):
             MemoryStore.restore_from_backup(source, destination)
         self.assertFalse(destination.exists())
 
