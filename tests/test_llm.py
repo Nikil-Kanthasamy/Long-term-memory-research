@@ -11,14 +11,14 @@ from src.ltm.llm import (
 
 class GeminiGenerationTests(unittest.TestCase):
     def test_provider_response_body_is_read_with_a_strict_size_bound(self):
-        oversized = b"x" * (MAX_PROVIDER_RESPONSE_BYTES + 1)
+        chunks = [b"x" * (1024 * 1024)] * 16 + [b"x"]
         with patch("src.ltm.llm.urllib.request.urlopen") as open_url:
-            open_url.return_value.__enter__.return_value.read.return_value = oversized
+            open_url.return_value.__enter__.return_value.read.side_effect = chunks
             with self.assertRaisesRegex(GeminiError, "exceeded the maximum permitted size"):
                 _post("https://example.invalid", {}, "test-key")
-        open_url.return_value.__enter__.return_value.read.assert_called_once_with(
-            MAX_PROVIDER_RESPONSE_BYTES + 1
-        )
+        reads = open_url.return_value.__enter__.return_value.read
+        self.assertEqual(reads.call_count, 17)
+        self.assertEqual(reads.call_args_list[-1].args, (1,))
 
     def test_generation_rejects_invalid_prompt_and_system_before_provider_call(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
