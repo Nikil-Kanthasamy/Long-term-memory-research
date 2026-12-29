@@ -88,6 +88,33 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore(str(link))
         self.assertTrue(link.is_symlink())
 
+    @unittest.skipUnless(os.name == "posix", "POSIX database permissions")
+    def test_recreated_database_remains_owner_only(self):
+        database = Path(self.store.path)
+        database.unlink()
+        previous_umask = os.umask(0)
+        try:
+            with self.store.connect() as db:
+                db.execute("CREATE TABLE recreated_probe (value TEXT)")
+        finally:
+            os.umask(previous_umask)
+        self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
+
+    @unittest.skipUnless(
+        os.name == "posix" and getattr(os, "O_NOFOLLOW", 0),
+        "POSIX O_NOFOLLOW is required",
+    )
+    def test_database_path_rejects_symlink_replacement_after_initialization(self):
+        database = Path(self.store.path)
+        target = Path(self.tmp.name) / "replacement-target.sqlite3"
+        target.write_bytes(b"preserve unrelated file")
+        os.chmod(target, 0o600)
+        database.unlink()
+        database.symlink_to(target)
+        with self.assertRaises(OSError):
+            self.store.connect()
+        self.assertEqual(target.read_bytes(), b"preserve unrelated file")
+
     def test_database_path_rejects_fifo_without_blocking(self):
         if os.name != "posix":
             self.skipTest("POSIX FIFO support is unavailable")
