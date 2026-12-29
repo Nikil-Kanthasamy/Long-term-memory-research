@@ -49,6 +49,7 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertEqual(safe["retrieval_bm25"]["hit_at_10"], 0.849)
         self.assertEqual(safe["retrieval_bm25"]["recall_at_10"], 0.762)
         self.assertEqual(safe["retrieval_bm25"]["by_question_type"]["temporal-reasoning"]["questions"], 127)
+        self.assertNotIn("questions", safe["retrieval_bm25"].get("per_question", {}))
         self.assertNotIn("per_question", safe["retrieval_bm25"])
         self.assertNotIn("bm25_failure_analysis", safe)
 
