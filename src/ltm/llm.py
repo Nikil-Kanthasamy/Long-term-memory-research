@@ -6,6 +6,7 @@ import urllib.request
 from .config import setting
 
 GEMINI_REQUEST_TIMEOUT_SECONDS = 60
+MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
 class GeminiError(RuntimeError):
@@ -17,7 +18,12 @@ def _post(url, payload, api_key):
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=GEMINI_REQUEST_TIMEOUT_SECONDS) as response:
-            return json.loads(response.read().decode())
+            raw_response = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
+            if len(raw_response) > MAX_PROVIDER_RESPONSE_BYTES:
+                raise GeminiError(
+                    "Gemini API response exceeded the maximum permitted size."
+                )
+            return json.loads(raw_response.decode())
     except urllib.error.HTTPError as exc:
         # Provider error bodies may echo submitted prompts or other private data.
         # Close the response without reading it so repeated failures do not
