@@ -1474,7 +1474,7 @@ class MemoryStoreTests(unittest.TestCase):
             nonlocal calls
             calls += 1
             metadata = real_fstat(descriptor)
-            if calls == 3:
+            if calls == 4:
                 return SimpleNamespace(
                     st_dev=metadata.st_dev, st_ino=metadata.st_ino,
                     st_size=metadata.st_size, st_mtime_ns=metadata.st_mtime_ns + 1,
