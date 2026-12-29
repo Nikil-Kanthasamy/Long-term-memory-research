@@ -56,10 +56,13 @@ typical locations, sensitivity, and operator deletion boundaries.
 - Keep the local `.env` file out of source control (it is Git-ignored) and
   restrict its filesystem permissions; this repository does not set `.env`
   permissions automatically. Prefer managed secret injection in deployment.
-- Restrict filesystem and process access. On POSIX, SQLite initialization
-  creates the database file with mode `0600`, tightens an existing regular
-  database file to `0600` before opening it, and rejects symlink database paths
-  where `O_NOFOLLOW` is available. Newly created final database parent
+- Restrict filesystem and process access. On POSIX, each SQLite
+  connection revalidates the database path, creates a missing database file
+  with mode `0600`, tightens an existing regular file before opening it, and
+  rejects symlink database paths where `O_NOFOLLOW` is available. This also
+  detects a stable path replacement between store construction and a later
+  connection; it does not eliminate a race in a parent directory writable by
+  an untrusted principal. Newly created final database parent
   directories use mode `0700`; an already-existing parent directory remains
   the operator's responsibility. Generated content/evaluation artifacts and
   backups are also written with owner-only permissions. Verify permissions and
