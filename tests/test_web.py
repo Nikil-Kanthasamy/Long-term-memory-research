@@ -145,6 +145,16 @@ class WebHandlerIntegrationTests(unittest.TestCase):
         self.assertIn('aria-label="Delete memory: ', script)
         self.assertIn("item.content.slice(0, 80)", script)
 
+    def test_add_form_supports_submission_without_explicit_submitter(self):
+        request = Request(self.base_url + "/app.js")
+        with urlopen(request, timeout=3) as response:
+            script = response.read().decode("utf-8")
+        self.assertIn('const form = $("#add-form");', script)
+        self.assertIn(
+            'const button = event.submitter || form.querySelector(\'button[type="submit"]\');',
+            script,
+        )
+
     def test_navigation_invalidates_pending_search_responses(self):
         request = Request(self.base_url + "/app.js")
         with urlopen(request, timeout=3) as response:
