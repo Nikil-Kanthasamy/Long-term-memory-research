@@ -975,7 +975,7 @@ END;
             raise ValueError("restore source must not have SQLite sidecar files")
         with open_private_read(source, "restore source") as source_handle:
             source_before = os.fstat(source_handle.fileno())
-            flags = (os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+            flags = (os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
                      | getattr(os, "O_CLOEXEC", 0))
             descriptor = os.open(temporary, flags)
             try:
@@ -984,6 +984,10 @@ END;
                     raise ValueError("restore staging path is not a private regular file")
                 if os.name == "posix" and metadata.st_uid != os.geteuid():
                     raise PermissionError("restore staging file is not owned by the current user")
+                # Validate the opened inode before truncating it: a writable
+                # parent directory must not let a path swap truncate a foreign
+                # file before the ownership check runs.
+                os.ftruncate(descriptor, 0)
                 with os.fdopen(descriptor, "wb") as target_handle:
                     descriptor = None
                     header = bytearray()
