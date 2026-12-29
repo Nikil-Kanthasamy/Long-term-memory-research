@@ -23,6 +23,10 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
                 "questions_with_duplicate_session_ids": 12,
                 "future_dated_labeled_evidence_turns": 64,
                 "session_level_annotation_mismatch_questions": 32,
+                "turn_level_has_answer_is_primary": True,
+                "session_level_annotations_are_diagnostic_only": True,
+                "future_dated_sessions_retained": True,
+                "duplicate_session_ids_preserved_by_occurrence_index": True,
                 "session_identity_note": "free text must not be retained",
                 "question_ids": ["private-question-id"],
             },
@@ -46,6 +50,10 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertEqual(safe["build"]["questions_with_duplicate_session_ids"], 12)
         self.assertEqual(safe["build"]["future_dated_labeled_evidence_turns"], 64)
         self.assertEqual(safe["build"]["session_level_annotation_mismatch_questions"], 32)
+        self.assertTrue(safe["build"]["turn_level_has_answer_is_primary"])
+        self.assertTrue(safe["build"]["session_level_annotations_are_diagnostic_only"])
+        self.assertTrue(safe["build"]["future_dated_sessions_retained"])
+        self.assertTrue(safe["build"]["duplicate_session_ids_preserved_by_occurrence_index"])
         self.assertNotIn("session_identity_note", safe["build"])
         self.assertNotIn("question_ids", safe["build"])
         self.assertEqual(safe["retrieval_bm25"]["hit_at_10"], 0.849)
