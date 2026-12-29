@@ -1,6 +1,7 @@
 import io
 import os
 import stat
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -157,6 +158,22 @@ class RetrievalReportSanitizerTests(unittest.TestCase):
         self.assertEqual(safe["retrieval_unit"], "turn")
         for key in ("source", "method", "condition", "metric_note", "dataset"):
             self.assertNotIn(key, safe)
+
+    def test_cli_runs_from_outside_repository_root(self):
+        repository_root = Path(__file__).resolve().parents[1]
+        script = repository_root / "scripts" / "sanitize_retrieval_report.py"
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            destination = Path(directory) / "aggregate.json"
+            source.write_text('{"metrics":{"recall_at_5":0.5}}', encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(script), "--input", str(source),
+                 "--output", str(destination)],
+                cwd=directory, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            payload = __import__("json").loads(destination.read_text(encoding="utf-8"))
+            self.assertEqual(payload["metrics"], {"recall_at_5": 0.5})
 
     def test_cli_rejects_input_output_alias_before_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
