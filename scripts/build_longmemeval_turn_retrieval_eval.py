@@ -238,6 +238,10 @@ def build_turn_cases(dataset):
         })
     summary = {
         "protocol": "rank individual nonempty conversation turns; relevant iff official turn label has_answer=true; no generation or semantic judging",
+        "turn_level_has_answer_is_primary": True,
+        "session_level_annotations_are_diagnostic_only": True,
+        "future_dated_sessions_retained": True,
+        "duplicate_session_ids_preserved_by_occurrence_index": True,
         "total_questions": len(dataset),
         "answerable_questions": len(dataset) - abstentions,
         "abstention_questions": abstentions,
