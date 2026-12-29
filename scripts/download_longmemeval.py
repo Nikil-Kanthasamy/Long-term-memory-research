@@ -23,11 +23,12 @@ FILES = {
 DATASET_ID = "xiaowu0162/longmemeval-cleaned"
 DATASET_REVISION = "98d7416c24c778c2fee6e6f3006e7a073259d48f"
 BASE = f"https://huggingface.co/datasets/{DATASET_ID}/resolve/{DATASET_REVISION}/"
+DOWNLOAD_TIMEOUT_SECONDS = 60
 
 
 def _download_to_handle(url, handle):
     """Stream the response into an already-open private file descriptor."""
-    with urlopen(url) as response:
+    with urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
         while True:
             chunk = response.read(1024 * 1024)
             if not chunk:
