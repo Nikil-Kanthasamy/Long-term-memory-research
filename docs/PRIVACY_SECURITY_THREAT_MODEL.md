@@ -67,6 +67,12 @@ typical locations, sensitivity, and operator deletion boundaries.
 - Use encrypted storage and encrypted, access-controlled off-host backups when
   required by the sensitivity of the data. This repository does not implement
   encryption at rest or key management.
+- Stop all application processes and other database users before restoring
+  over a live database path. Atomic replacement changes the directory entry,
+  but SQLite connections that already have the old inode open continue using
+  that old database; concurrent writers can therefore diverge from the newly
+  restored file. The restore command does not coordinate or terminate those
+  processes.
 - Do not expose the CLI or database to untrusted callers without an authenticated
   application layer, authorization checks, rate limits, and operational logging.
 - Treat provider prompts, provider retention policies, and external integrations
