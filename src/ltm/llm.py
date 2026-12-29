@@ -18,12 +18,19 @@ def _post(url, payload, api_key):
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key}, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=GEMINI_REQUEST_TIMEOUT_SECONDS) as response:
-            raw_response = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
-            if len(raw_response) > MAX_PROVIDER_RESPONSE_BYTES:
-                raise GeminiError(
-                    "Gemini API response exceeded the maximum permitted size."
-                )
-            return json.loads(raw_response.decode())
+            chunks = []
+            response_size = 0
+            while True:
+                chunk = response.read(min(1024 * 1024, MAX_PROVIDER_RESPONSE_BYTES + 1 - response_size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                response_size += len(chunk)
+                if response_size > MAX_PROVIDER_RESPONSE_BYTES:
+                    raise GeminiError(
+                        "Gemini API response exceeded the maximum permitted size."
+                    )
+            return json.loads(b"".join(chunks).decode())
     except urllib.error.HTTPError as exc:
         # Provider error bodies may echo submitted prompts or other private data.
         # Close the response without reading it so repeated failures do not
