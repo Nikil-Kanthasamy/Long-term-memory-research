@@ -968,6 +968,11 @@ END;
     @staticmethod
     def _stage_restore_source(source, temporary):
         """Copy one no-follow source descriptor into a private stable snapshot."""
+        sidecars = tuple(
+            Path(str(source) + suffix) for suffix in ("-wal", "-shm", "-journal")
+        )
+        if any(os.path.lexists(sidecar) for sidecar in sidecars):
+            raise ValueError("restore source must not have SQLite sidecar files")
         with open_private_read(source, "restore source") as source_handle:
             source_before = os.fstat(source_handle.fileno())
             flags = (os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
@@ -1012,6 +1017,8 @@ END;
                 )
                 if source_identity_after != source_identity_before:
                     raise ValueError("restore source changed while being staged")
+                if any(os.path.lexists(sidecar) for sidecar in sidecars):
+                    raise ValueError("restore source must not have SQLite sidecar files")
             finally:
                 if descriptor is not None:
                     os.close(descriptor)
