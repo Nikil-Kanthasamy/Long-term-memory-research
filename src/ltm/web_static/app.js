@@ -95,7 +95,8 @@ $("#search-input").addEventListener("input", (event) => {
 
 $("#add-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button = event.submitter;
+  const form = $("#add-form");
+  const button = event.submitter || form.querySelector('button[type="submit"]');
   button.disabled = true;
   addMessage.textContent = "Saving…";
   try {
