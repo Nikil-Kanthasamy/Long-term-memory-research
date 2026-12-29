@@ -130,7 +130,9 @@ def aggregate_only(value, key=None):
                     safe["relevant_memory"] = metrics
                 continue
             if (
-                normalized_key in PRIVATE_KEYS
+                (normalized_key in PRIVATE_KEYS and not (
+                    normalized_key == "questions" and _is_finite_number(item)
+                ))
                 or normalized_key.endswith("_examples")
                 or normalized_key.endswith("_cases")
                 or normalized_key.endswith("_by_question")
