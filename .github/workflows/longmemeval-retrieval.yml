@@ -5,6 +5,7 @@ on:
     branches:
       - research/long-term-memory-starter
       - integration/research-audit-2026-12-05
+      - fix/content-rating-manifest-validation-2026-12-25
     paths:
       - .github/workflows/longmemeval-retrieval.yml
       - src/ltm/cli.py
