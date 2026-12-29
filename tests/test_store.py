@@ -1458,6 +1458,35 @@ class MemoryStoreTests(unittest.TestCase):
             MemoryStore.restore_from_backup(source, destination)
         self.assertFalse(destination.exists())
 
+    def test_restore_rejects_source_metadata_change_during_staging(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        source = Path(self.tmp.name) / "changing-source.sqlite3"
+        destination = Path(self.tmp.name) / "changing-destination.sqlite3"
+        self.store.add_memory("alice", "Snapshot fact")
+        self.store.backup(source)
+
+        real_fstat = os.fstat
+        calls = 0
+
+        def changed_source_metadata(descriptor):
+            nonlocal calls
+            calls += 1
+            metadata = real_fstat(descriptor)
+            if calls == 3:
+                return SimpleNamespace(
+                    st_dev=metadata.st_dev, st_ino=metadata.st_ino,
+                    st_size=metadata.st_size, st_mtime_ns=metadata.st_mtime_ns + 1,
+                    st_ctime_ns=metadata.st_ctime_ns,
+                )
+            return metadata
+
+        with patch("src.ltm.store.os.fstat", side_effect=changed_source_metadata):
+            with self.assertRaisesRegex(ValueError, "changed while being staged"):
+                MemoryStore.restore_from_backup(source, destination)
+        self.assertFalse(destination.exists())
+
     def test_restore_uses_staged_bytes_if_source_path_is_replaced_after_open(self):
         original_backup = Path(self.tmp.name) / "original-backup.sqlite3"
         replacement_backup = Path(self.tmp.name) / "replacement-backup.sqlite3"
