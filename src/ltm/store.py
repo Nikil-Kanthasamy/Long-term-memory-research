@@ -969,6 +969,7 @@ END;
     def _stage_restore_source(source, temporary):
         """Copy one no-follow source descriptor into a private stable snapshot."""
         with open_private_read(source, "restore source") as source_handle:
+            source_before = os.fstat(source_handle.fileno())
             flags = (os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
                      | getattr(os, "O_CLOEXEC", 0))
             descriptor = os.open(temporary, flags)
@@ -998,6 +999,19 @@ END;
                         )
                     target_handle.flush()
                     os.fsync(target_handle.fileno())
+                source_after = os.fstat(source_handle.fileno())
+                source_identity_before = (
+                    source_before.st_dev, source_before.st_ino,
+                    source_before.st_size, source_before.st_mtime_ns,
+                    source_before.st_ctime_ns,
+                )
+                source_identity_after = (
+                    source_after.st_dev, source_after.st_ino,
+                    source_after.st_size, source_after.st_mtime_ns,
+                    source_after.st_ctime_ns,
+                )
+                if source_identity_after != source_identity_before:
+                    raise ValueError("restore source changed while being staged")
             finally:
                 if descriptor is not None:
                     os.close(descriptor)
