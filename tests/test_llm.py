@@ -4,10 +4,22 @@ import urllib.error
 import unittest
 from unittest.mock import patch
 
-from src.ltm.llm import GeminiError, embed, generate
+from src.ltm.llm import (
+    MAX_PROVIDER_RESPONSE_BYTES, GeminiError, _post, embed, generate,
+)
 
 
 class GeminiGenerationTests(unittest.TestCase):
+    def test_provider_response_body_is_read_with_a_strict_size_bound(self):
+        oversized = b"x" * (MAX_PROVIDER_RESPONSE_BYTES + 1)
+        with patch("src.ltm.llm.urllib.request.urlopen") as open_url:
+            open_url.return_value.__enter__.return_value.read.return_value = oversized
+            with self.assertRaisesRegex(GeminiError, "exceeded the maximum permitted size"):
+                _post("https://example.invalid", {}, "test-key")
+        open_url.return_value.__enter__.return_value.read.assert_called_once_with(
+            MAX_PROVIDER_RESPONSE_BYTES + 1
+        )
+
     def test_generation_rejects_invalid_prompt_and_system_before_provider_call(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             with patch("src.ltm.llm._post") as post:
